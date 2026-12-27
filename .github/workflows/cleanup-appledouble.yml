@@ -22,7 +22,7 @@ jobs:
       - name: Remove ._ files and ignore them
         run: |
           set -euo pipefail
-          find . -path ./.git -prune -o -type f -name '._*' -print -delete
+          find . -name '._*' -type f -not -path './.git/*' -print -delete || true
           if [ ! -f .gitignore ]; then
             printf '._*\n.DS_Store\n' > .gitignore
           elif ! grep -qxF '._*' .gitignore; then
