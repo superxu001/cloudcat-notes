@@ -1,0 +1,4 @@
+// 云猫笔记 Android 原生壳（纯 Java + WebView，无第三方依赖）
+plugins {
+    id 'com.android.application' version '9.1.1' apply false
+}

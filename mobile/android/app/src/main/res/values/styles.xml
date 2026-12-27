@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppThemeBase" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/app_bg</item>
+        <item name="android:colorAccent">@color/app_accent</item>
+        <item name="android:statusBarColor">@android:color/white</item>
+        <item name="android:navigationBarColor">@android:color/white</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+
+    <!-- 冷启动首帧使用与 Web 过渡页顶部一致的浅底色，不再先显示原生大图标页 -->
+    <style name="AppTheme" parent="AppThemeBase">
+        <item name="android:windowBackground">@color/app_splash_bg</item>
+        <item name="android:statusBarColor">@color/app_splash_bg</item>
+        <item name="android:navigationBarColor">@color/app_splash_bg</item>
+    </style>
+</resources>

@@ -1,0 +1,245 @@
+/* 云猫笔记 · 小记模块移动端交互（flomo 式：卡片流 + 右下悬浮 FAB 打开底部输入面板） */
+html.m-page-memo{height: 100%; -webkit-text-size-adjust: 100%;}
+html.m-page-memo body{
+  height: 100%; overflow: hidden; overscroll-behavior: none;
+  background: var(--bg, #f5f6f8) !important;
+}
+html.m-page-memo .main{height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;}
+html.m-page-memo .main-inner{
+  padding: 0 0 calc(100px + env(safe-area-inset-bottom, 0px)) !important;
+  max-width: none !important;
+}
+
+@media (max-width: 900px){
+  /* 顶部：保留统计与回顾入口，标题交给宿主顶栏 */
+  html.m-page-memo .page-head{
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 14px 2px; margin: 0;
+  }
+  html.m-page-memo .page-head > div:first-child{display: none !important;}
+  html.m-page-memo .head-actions{
+    width: 100%; display: flex; align-items: center; gap: 8px;
+  }
+  html.m-page-memo #statsText{
+    margin-right: auto; font-size: 12.5px; color: var(--muted); white-space: nowrap;
+  }
+  html.m-page-memo #helpBtn{display: none !important;}
+  html.m-page-memo #reviewBtn,
+  html.m-page-memo .page-head .btn-soft{
+    height: 34px; min-height: 34px; padding: 0 12px; border-radius: 999px;
+    font-size: 13px; gap: 4px; background: var(--soft, var(--bg-soft));
+  }
+  html.m-page-memo #reviewBtn .ic{width: 14px; height: 14px;}
+
+  /* 搜索与标签吸顶，滚动列表时不跑掉 */
+  html.m-page-memo .list-tools{
+    position: sticky; top: 0; z-index: 30;
+    margin: 0 !important; padding: 8px 14px 8px;
+    background: var(--bg, #f5f6f8);
+  }
+  html.m-page-memo .search{width: 100% !important; height: 42px !important; border-radius: 13px !important;}
+  html.m-page-memo .search > .ic{left: 12px; width: 17px; height: 17px;}
+  html.m-page-memo .search input{
+    height: 42px !important; font-size: 15px !important; border-radius: 13px !important;
+    padding: 0 38px 0 36px !important;
+    background: var(--bg, #fff) !important; border: 1px solid var(--line-2, #eef0f4) !important;
+  }
+  html.m-page-memo .chips{gap: 7px; padding: 8px 0 2px; overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; scrollbar-width: none;}
+  html.m-page-memo .chips::-webkit-scrollbar{display: none;}
+  html.m-page-memo .chip{flex: 0 0 auto; height: 34px; min-height: 34px; box-sizing: border-box; padding: 0 14px; font-size: 13.5px; font-weight: 500; line-height: 1; border-radius: 999px;}
+  html.m-page-memo .chip .n{font-size: 11.5px; font-weight: 500; opacity: .68;}
+  html.m-page-memo .feed{padding: 0 14px; gap: 10px; margin-top: 4px;}
+
+  /* 卡片流 */
+  html.m-page-memo .memo{
+    padding: 13px 14px 11px; border-radius: 16px;
+    background: var(--bg, #fff);
+    border: 1px solid var(--line-2, #eef0f4);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .03);
+  }
+  html.m-page-memo[data-theme="dark"] .memo,
+  html[data-theme="dark"].m-page-memo .memo{background: #1e2129; border-color: #2b2f39;}
+  html.m-page-memo .memo:hover{box-shadow: none;}
+  html.m-page-memo .memo:hover{border-color: var(--line-2, #eef0f4);}
+  html.m-page-memo .memo-content{font-size: 15.5px !important; line-height: 1.72;}
+  html.m-page-memo .memo-acts{opacity: 1; gap: 2px;}
+  html.m-page-memo .memo-acts button{width: 38px; height: 38px; border-radius: 10px;}
+  html.m-page-memo .memo-acts button .ic{width: 17px; height: 17px;}
+
+  /* 内联 composer 默认隐藏（底部 FAB 打开）；编辑态 composer 仍随卡片内联显示 */
+  html.m-page-memo #composer{display: none !important;}
+  html.m-page-memo .edit-composer{
+    display: block !important; position: relative !important; inset: auto !important;
+    width: auto !important; max-height: none !important; margin: 0 !important;
+    padding: 12px 12px 10px !important; border-radius: 14px !important;
+    background: var(--soft, var(--bg-soft)) !important; border: 1px solid var(--line) !important;
+    box-shadow: none !important; overflow: visible !important; z-index: auto !important;
+  }
+  html.m-page-memo .edit-composer .editor{min-height: 76px; font-size: 15.5px !important;}
+  html.m-page-memo .hint-row{display: none !important;}
+
+  /* 遮罩 + 底部输入面板 */
+  html.m-page-memo .m-compose-mask{
+    position: fixed; inset: 0; z-index: 400;
+    background: rgba(15, 19, 26, .46);
+    animation: mMemoFade .16s ease;
+  }
+  @keyframes mMemoFade{from{opacity: 0;} to{opacity: 1;}}
+  html.m-page-memo body.m-memo-compose #composer{
+    display: block !important;
+    position: fixed !important; left: 0 !important; right: 0 !important; bottom: 0 !important; top: auto !important;
+    width: 100% !important; max-height: 82dvh !important;
+    margin: 0 !important; padding: 0 14px calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+    background: var(--bg, #fff) !important;
+    border: 0 !important; border-radius: 22px 22px 0 0 !important;
+    box-shadow: 0 -14px 44px rgba(15, 23, 42, .26) !important;
+    overflow-y: auto !important; -webkit-overflow-scrolling: touch;
+    z-index: 420 !important;
+    animation: mMemoUp .22s cubic-bezier(.2, .8, .2, 1);
+  }
+  @keyframes mMemoUp{from{transform: translateY(28px); opacity: .6;} to{transform: none; opacity: 1;}}
+  html.m-page-memo body.m-memo-compose{overflow: hidden !important;}
+  html.m-page-memo .m-compose-head{
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 2px 4px;
+    position: sticky; top: 0; background: var(--bg, #fff); z-index: 2;
+  }
+  html.m-page-memo .m-compose-head > span{font-size: 16px; font-weight: 650; color: var(--ink);}
+  html.m-page-memo .m-compose-close{
+    width: 38px; height: 38px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--muted); background: transparent; margin-right: -6px;
+  }
+  html.m-page-memo .m-compose-close:active{background: var(--soft);}
+  html.m-page-memo .m-compose-close svg{width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round;}
+  html.m-page-memo body.m-memo-compose #composer .editor{
+    min-height: 116px; max-height: 34dvh; font-size: 16.5px !important; line-height: 1.7;
+    padding: 8px 2px 10px; color: var(--ink);
+  }
+  html.m-page-memo body.m-memo-compose #composer .composer-bar{
+    padding: 8px 0 2px; border-top: 1px solid var(--line-2, #eef0f4);
+  }
+  html.m-page-memo body.m-memo-compose #composer .tools{gap: 2px; margin-left: -4px;}
+  html.m-page-memo body.m-memo-compose #composer .tool{width: 40px; height: 40px; border-radius: 11px;}
+  html.m-page-memo body.m-memo-compose #composer .tool .ic{width: 19px; height: 19px;}
+  html.m-page-memo body.m-memo-compose #composer .send{width: 42px; height: 42px; border-radius: 13px;}
+  html.m-page-memo body.m-memo-compose #composer .send .ic{width: 20px; height: 20px;}
+  html.m-page-memo body.m-memo-compose #composer .counter{font-size: 12px; margin-right: 8px;}
+  html.m-page-memo body.m-memo-compose #composer .thumbs{padding-top: 4px;}
+
+  /* 小记内部弹窗 / 回顾 / 帮助：底部弹层化 */
+  html.m-page-memo .overlay{align-items: flex-end; padding: 0;}
+  html.m-page-memo .modal{
+    width: 100%; max-width: 100%; max-height: 88dvh;
+    border-radius: 22px 22px 0 0 !important;
+    padding: 18px 16px calc(14px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  html.m-page-memo .modal input,
+  html.m-page-memo .modal textarea{font-size: 16px !important;}
+  html.m-page-memo .toast{bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 460;}
+  html.m-page-memo .fab,
+  html.m-page-memo .back-top{bottom: calc(20px + env(safe-area-inset-bottom, 0px));}
+}
+/* 深色主题下的底部输入面板与吸顶工具条 */
+html.m-page-memo[data-theme="dark"] body{background: #13161c !important;}
+html.m-page-memo[data-theme="dark"] .list-tools{background: #13161c !important;}
+html.m-page-memo[data-theme="dark"] .search input{background: #1e2129 !important; border-color: #2b2f39 !important;}
+html.m-page-memo[data-theme="dark"] body.m-memo-compose #composer{background: #1e2129 !important;}
+html.m-page-memo[data-theme="dark"] .m-compose-head{background: #1e2129 !important;}
+html.m-page-memo[data-theme="dark"] .m-compose-head > span{color: var(--ink);}
+
+
+/* 全局搜索结果跳转定位到某条小记时的高亮提示 */
+.memo.m-gs-memo-hit{animation: mGsMemoHit 2.4s ease both;}
+@keyframes mGsMemoHit{
+  0%{box-shadow: 0 0 0 0 rgba(51,112,255,0);}
+  12%{box-shadow: 0 0 0 2px #3370ff, 0 0 0 7px rgba(51,112,255,.16);}
+  62%{box-shadow: 0 0 0 2px #3370ff, 0 0 0 7px rgba(51,112,255,.10);}
+  100%{box-shadow: 0 0 0 0 rgba(51,112,255,0);}
+}
+
+/* =========================================================
+   移动端精简（2026-12-26）：去掉顶部搜索条；卡片操作收进「⋯」更多菜单
+   ========================================================= */
+@media (max-width: 900px){
+  /* 搜索框被 memo.html 移到 .page-head 内，这里一并隐藏（顶栏已有全局搜索） */
+  html.m-page-memo .page-head .search,
+  html.m-page-memo .list-tools .search{display: none !important;}
+  html.m-page-memo .page-head{padding: 8px 14px 2px !important;}
+  html.m-page-memo .list-tools{padding: 4px 14px 8px;}
+  html.m-page-memo .chips{padding-top: 0;}
+
+  /* 原 4 个操作按钮隐藏，只保留一个「⋯」按钮 */
+  html.m-page-memo .memo-acts button[data-act]{display: none !important;}
+  html.m-page-memo .memo-acts .m-memo-more{
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 34px; height: 34px; border: 0; background: transparent;
+    color: var(--muted); border-radius: 9px; opacity: 1;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html.m-page-memo .memo-acts .m-memo-more:active{background: var(--soft);}
+  html.m-page-memo .memo-acts .m-memo-more svg{
+    width: 20px; height: 20px; display: block;
+    fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round;
+  }
+}
+html.m-page-memo .m-memo-more-mask{
+  position: fixed; inset: 0; z-index: 1200; background: rgba(15, 19, 26, .44);
+  display: flex; align-items: flex-end; justify-content: stretch;
+  animation: mMemoMoreFade .16s ease;
+}
+@keyframes mMemoMoreFade{from{opacity: 0;} to{opacity: 1;}}
+html.m-page-memo .m-memo-more-sheet{
+  width: 100%; background: var(--bg); border-radius: 22px 22px 0 0;
+  padding: 8px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -12px 40px rgba(15, 23, 42, .24);
+  animation: mMemoMoreUp .22s cubic-bezier(.2, .8, .2, 1);
+}
+@keyframes mMemoMoreUp{from{transform: translateY(26px); opacity: .65;} to{transform: none; opacity: 1;}}
+html.m-page-memo .m-memo-more-handle{width: 38px; height: 4px; border-radius: 2px; background: var(--line); margin: 2px auto 12px;}
+html.m-page-memo .m-memo-more-group{background: var(--bg-soft, #f7f8fa); border-radius: 15px; padding: 4px;}
+html.m-page-memo .m-memo-more-item{
+  width: 100%; min-height: 50px; border: 0; border-radius: 11px; background: transparent;
+  display: flex; align-items: center; gap: 13px; padding: 0 12px;
+  font-family: inherit; font-size: 16px; color: var(--ink); text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+html.m-page-memo .m-memo-more-item:active{background: var(--bg-hover, #eef0f3);}
+html.m-page-memo .m-memo-more-item .ico{width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink-2); flex: 0 0 auto;}
+html.m-page-memo .m-memo-more-item .ico svg{width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;}
+html.m-page-memo .m-memo-more-item.danger, html.m-page-memo .m-memo-more-item.danger .ico{color: var(--danger, #e5484d);}
+html.m-page-memo .m-memo-more-cancel{
+  width: 100%; min-height: 50px; margin-top: 10px; border: 0; border-radius: 14px;
+  background: var(--bg-soft, #f7f8fa); font-family: inherit; font-size: 16px; font-weight: 550; color: var(--ink-2);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* =========================================================
+   V4.24.1-mobile.2：小记顶部与笔记对齐——筛选 chips 置顶，统计/回顾移到 chips 下方
+   ========================================================= */
+@media (max-width: 900px){
+  html.m-page-memo .page-head{display: none !important;}
+  html.m-page-memo .list-tools{padding: 4px 14px 6px !important;}
+  html.m-page-memo .chips{margin: 0 !important; padding: 0 !important;}
+  html.m-page-memo .m-memo-statline{
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 8px 2px 0;
+  }
+  html.m-page-memo .m-memo-statline #statsText{
+    margin-right: auto; font-size: 12.5px; color: var(--muted); white-space: nowrap;
+  }
+  html.m-page-memo .m-memo-statline #reviewBtn{
+    height: 30px; min-height: 30px; padding: 0 10px; border-radius: 999px;
+    font-size: 12.5px; gap: 4px; background: var(--soft, var(--bg-soft));
+  }
+  html.m-page-memo .m-memo-statline #reviewBtn .ic{width: 13px; height: 13px;}
+  html.m-page-memo .feed{margin-top: 8px;}
+}
+
+
+/* V4.24.1-mobile.3：小记筛选 chips 随页面滚动，不再吸顶 */
+html.m-page-memo .list-tools{
+  position: static !important; top: auto !important; z-index: auto !important;
+  background: transparent !important;
+}
+html.m-page-memo[data-theme="dark"] .list-tools{background: transparent !important;}

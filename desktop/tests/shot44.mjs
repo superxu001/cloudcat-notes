@@ -1,0 +1,23 @@
+import { spawn } from 'node:child_process';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));const P=9627;
+const chrome=spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--disable-gpu','--no-sandbox','--hide-scrollbars','--remote-debugging-port='+P,'--window-size=1440,820','--user-data-dir=/tmp/s44'+P+'-'+Date.now(),'file:///path/to/cloudcat/desktop/dist/index.html'],{stdio:'ignore'});
+let t=null;for(let i=0;i<50;i++){await sleep(300);try{const l=await(await fetch(`http://127.0.0.1:${P}/json`)).json();t=l.find(x=>x.type==='page');if(t)break;}catch(e){}}
+const ws=new WebSocket(t.webSocketDebuggerUrl);let id=0;const pm=new Map();
+ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id&&pm.has(m.id)){pm.get(m.id)(m);pm.delete(m.id);}});
+await new Promise(r=>ws.addEventListener('open',r));
+const send=(m,p={})=>new Promise(r=>{const i=++id;pm.set(i,r);ws.send(JSON.stringify({id:i,method:m,params:p}));});
+const ev=async x=>{const r=await send('Runtime.evaluate',{expression:x,returnByValue:true,awaitPromise:true});return r.result?.result?.value;};
+await send('Runtime.enable');await sleep(1700);
+await ev(`(async()=>{const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const doc=getDoc(activeDocId);doc.tags=['多级审批'];
+const ed=document.querySelector('#editor');
+const tm=new Date(Date.now()+86400000).toISOString().slice(0,10);
+ed.innerHTML='<p>1、今日加班，示例需求的需求编写</p><p><span class="cc-chip cc-date has-remind" contenteditable="false" data-date="'+tm+'" data-remind="'+tm+' 09:00"><span class="cc-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9.5V13l2.5 1.8"/></svg></span><span class="cc-txt">12月15日 09:00</span></span> <span class="cc-chip cc-event" contenteditable="false" data-eid="x"><span class="cc-ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/></svg></span><span class="cc-txt">示例需求需求评审</span></span> <span class="cc-chip cc-date" contenteditable="false" data-date="2026-12-15"><span class="cc-ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/></svg></span><span class="cc-txt">12月15日</span></span></p><p>正文示例：表格字号已与正文一致。</p>';
+initAllBlocks(ed);
+renderMeta();
+await wait(200);})()`);
+await sleep(500);await send('Page.enable');
+const shot=await send('Page.captureScreenshot',{format:'png',clip:{x:0,y:90,width:1000,height:330,scale:2}});
+const fs=await import('node:fs');fs.writeFileSync('/tmp/ui-v29-chips.png',Buffer.from(shot.result.data,'base64'));
+console.log('saved');
+ws.close();chrome.kill();process.exit(0);

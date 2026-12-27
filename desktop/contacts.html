@@ -1,0 +1,2311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="description" content="云猫笔记 · 联系人模块：把联系人写进笔记，在笔记中 @ 提及。">
+<title>联系人</title>
+<style>
+/* ============================================================
+   联系人 · 单文件模块
+   0. 变量 / 基础
+   ============================================================ */
+:root{
+  --ink:#1b2030;
+  --ink-2:#3b4353;
+  --ink-3:#515b6d;
+  --muted:#6c7587;
+  --muted-2:#98a1b1;
+  --muted-3:#b8c0cd;
+  --line:#e8ecf2;
+  --line-2:#eff2f7;
+  --soft:#f5f7fb;
+  --soft-2:#eef2f7;
+  --accent:#2f6bff;
+  --accent-2:#1e56e6;
+  --accent-soft:#edf3ff;
+  --accent-line:#cfddff;
+  --amber:#e79b00;
+  --amber-soft:#fff6e3;
+  --green:#15956d;
+  --danger:#e5484d;
+  --danger-2:#cf3c41;
+  --danger-soft:#fff1f1;
+  --r-sm:8px;
+  --r-md:12px;
+  --r-lg:16px;
+  --sh-1:0 1px 2px rgba(23,29,41,.04);
+  --sh-2:0 10px 28px -16px rgba(23,29,41,.22),0 2px 6px rgba(23,29,41,.04);
+  --sh-3:0 26px 70px -24px rgba(23,29,41,.36);
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;}
+html,body{height:100%;}
+html{-webkit-text-size-adjust:100%;}
+body{
+  margin:0;color:var(--ink);
+  font-family:var(--font);font-size:14px;line-height:1.5;
+  background:
+    radial-gradient(1100px 520px at 50% -280px,#e7efff 0%,rgba(231,239,255,0) 68%),
+    #f4f6fb;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+  overflow:hidden;
+}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;}
+input,textarea{font:inherit;color:inherit;}
+textarea{resize:none;}
+a{color:inherit;}
+[hidden]{display:none !important;}
+::selection{background:#d6e3ff;}
+:focus-visible{outline:2px solid rgba(47,107,255,.58);outline-offset:2px;}
+.ic{
+  width:16px;height:16px;flex:none;display:block;
+  fill:none;stroke:currentColor;stroke-width:1.8;
+  stroke-linecap:round;stroke-linejoin:round;
+}
+.ic.ic-fill{fill:currentColor;stroke:none;}
+.sprite{position:absolute;width:0;height:0;overflow:hidden;}
+::-webkit-scrollbar{width:9px;height:9px;}
+::-webkit-scrollbar-thumb{background:#d7dde8;border-radius:8px;border:2px solid transparent;background-clip:padding-box;}
+::-webkit-scrollbar-thumb:hover{background:#c3cad7;background-clip:padding-box;}
+::-webkit-scrollbar-track{background:transparent;}
+kbd{
+  font-family:var(--font);font-size:10.5px;line-height:1;
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:18px;height:18px;padding:0 5px;border-radius:5px;
+  background:#f3f5f9;border:1px solid #e6eaf1;color:#848d9d;
+}
+.js-mod{display:inline;}
+
+/* ============================================================
+   1. 页面骨架
+   ============================================================ */
+.app{height:100vh;height:100dvh;display:flex;flex-direction:column;min-height:0;}
+.workspace{
+  flex:1;min-height:0;width:100%;max-width:1360px;margin:0 auto;
+  padding:16px 20px 20px;
+}
+.board{
+  height:100%;display:grid;grid-template-columns:336px minmax(0,1fr);
+  background:#fff;border:1px solid rgba(219,226,237,.95);
+  border-radius:20px;overflow:hidden;
+  box-shadow:0 22px 60px -36px rgba(23,29,41,.32),0 2px 8px rgba(23,29,41,.035);
+}
+
+
+/* ============================================================
+   2. 通用按钮 / 头像 / 标签
+   ============================================================ */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  height:34px;padding:0 13px;border-radius:10px;
+  font-size:13px;font-weight:550;line-height:1;white-space:nowrap;
+  transition:background .15s,color .15s,border-color .15s,box-shadow .15s,transform .08s;
+}
+.btn:active{transform:translateY(.5px);}
+.btn .ic{width:15px;height:15px;}
+.btn-primary{background:var(--accent);color:#fff;box-shadow:0 8px 16px -9px rgba(47,107,255,.8);}
+.btn-primary:hover{background:var(--accent-2);}
+.btn-soft{background:#fff;border:1px solid var(--line);color:var(--ink-2);}
+.btn-soft:hover{background:var(--soft);border-color:#dfe5ee;}
+.btn-secondary{background:#fff;border:1px solid var(--line);color:var(--ink-2);}
+.btn-secondary:hover{background:var(--soft);border-color:#dfe5ee;color:var(--ink);}
+.btn-sm{height:30px;padding:0 11px;border-radius:9px;font-size:12.5px;}
+.btn-danger{background:var(--danger);color:#fff;box-shadow:0 8px 16px -9px rgba(229,72,77,.75);}
+.btn-danger:hover{background:var(--danger-2);}
+.btn-danger-ghost{
+  display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 9px;
+  border-radius:8px;font-size:12px;color:var(--danger);transition:background .15s;
+}
+.btn-danger-ghost:hover{background:var(--danger-soft);}
+.btn-danger-ghost .ic{width:14px;height:14px;}
+.btn-link{
+  display:inline-flex;align-items:center;gap:5px;font-size:12.5px;
+  color:var(--accent);font-weight:550;padding:4px 5px;border-radius:6px;
+}
+.btn-link:hover{background:var(--accent-soft);}
+.icon-btn{
+  display:inline-flex;align-items:center;justify-content:center;flex:none;
+  width:32px;height:32px;border-radius:9px;color:var(--muted);
+  transition:background .15s,color .15s,border-color .15s;
+}
+.icon-btn:hover{background:var(--soft-2);color:var(--ink);}
+.icon-btn .ic{width:16px;height:16px;}
+.btn kbd{background:rgba(124,134,150,.09);border-color:transparent;color:currentColor;opacity:.55;}
+.avatar{
+  display:inline-grid;place-items:center;flex:none;border-radius:50%;
+  font-weight:650;line-height:1;color:#fff;letter-spacing:0;
+  text-shadow:0 1px 2px rgba(15,23,42,.12);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.18);
+  user-select:none;overflow:hidden;
+}
+.count-pill{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:22px;height:21px;padding:0 6px;border-radius:6px;
+  background:#eef2f8;color:var(--muted-2);
+  font-size:11px;font-weight:550;font-variant-numeric:tabular-nums;
+}
+.tag{
+  display:inline-flex;align-items:center;height:23px;padding:0 8px;
+  border-radius:6px;background:#f0f4fa;color:#5d6a7f;
+  font-size:11.5px;font-weight:450;white-space:nowrap;
+}
+.tag.accent{background:var(--accent-soft);color:#3f63c7;}
+
+/* ============================================================
+   3. 左侧联系人面板
+   ============================================================ */
+.people-panel{
+  display:flex;flex-direction:column;min-height:0;min-width:0;
+  background:linear-gradient(180deg,#fcfdff 0%,#f8fafd 100%);
+  border-right:1px solid #edf0f5;
+}
+.panel-head{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:20px 16px 10px 20px;
+}
+.panel-title{display:flex;align-items:baseline;gap:8px;min-width:0;}
+.panel-title h1{margin:0;font-size:19px;line-height:1.2;font-weight:680;letter-spacing:-.015em;color:var(--ink);}
+.panel-title .count-pill{font-size:11px;height:20px;}
+.panel-head .btn{flex:none;height:32px;padding:0 10px;border-radius:9px;font-size:12.5px;}
+.panel-head .btn .ic{width:14px;height:14px;}
+.search-wrap{padding:0 14px;}
+.search-box{
+  position:relative;display:flex;align-items:center;gap:7px;
+  height:36px;padding:0 7px 0 11px;border-radius:10px;
+  background:#fff;border:1px solid #e4e9f1;
+  transition:border-color .15s,box-shadow .15s;
+}
+.search-box:focus-within{border-color:#b4c9fa;box-shadow:0 0 0 3px rgba(47,107,255,.08);}
+.search-box>.ic{width:15px;height:15px;color:#8b95a5;}
+.search-box input{
+  flex:1;min-width:0;height:100%;border:0;outline:0;background:transparent;
+  font-size:13px;color:var(--ink);
+}
+.search-box input::placeholder{color:#9aa3b2;}
+.search-box input::-webkit-search-cancel-button{display:none;}
+.search-kbd{
+  font-family:var(--font);font-size:10px;line-height:1;color:#9aa3b2;
+  background:#f5f7fb;border:1px solid #e9edf4;border-radius:5px;
+  padding:4px 5px;white-space:nowrap;flex:none;
+}
+.search-clear{
+  display:inline-flex;align-items:center;justify-content:center;flex:none;
+  width:22px;height:22px;border-radius:6px;color:#9aa3b2;
+}
+.search-clear:hover{background:#f1f4f9;color:var(--ink-2);}
+.search-clear .ic{width:12px;height:12px;}
+.filter-seg{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;
+  margin:10px 14px 6px;padding:3px;border-radius:10px;background:#edf1f7;
+}
+.seg-btn{
+  display:flex;align-items:center;justify-content:center;gap:5px;
+  height:28px;border-radius:8px;font-size:12px;color:#697386;
+  transition:background .15s,color .15s,box-shadow .15s;
+  white-space:nowrap;
+}
+.seg-btn span{font-size:10.5px;color:#96a1b3;font-variant-numeric:tabular-nums;}
+.seg-btn:hover{color:var(--ink-2);}
+.seg-btn.active{background:#fff;color:var(--accent);font-weight:600;box-shadow:0 1px 4px rgba(23,29,41,.09);}
+.seg-btn.active span{color:var(--accent);}
+.people-list{
+  flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  padding:6px 10px 14px;display:flex;flex-direction:column;gap:2px;
+}
+.person-row{
+  display:flex;align-items:center;gap:10px;width:100%;min-width:0;
+  padding:8px 10px;border-radius:12px;text-align:left;
+  transition:background .15s,box-shadow .15s;
+}
+.person-row:hover{background:#f1f5fb;}
+.person-row.active{background:#eaf1ff;box-shadow:inset 0 0 0 1px rgba(47,107,255,.08);}
+.person-main{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1;}
+.person-line{display:flex;align-items:center;gap:5px;min-width:0;}
+.person-name{
+  font-size:13.5px;font-weight:600;color:var(--ink);line-height:1.35;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.person-fav{width:11px;height:11px;color:#eba01b;}
+.person-sub{
+  font-size:11.5px;color:#93a0b2;line-height:1.35;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.person-row.active .person-sub{color:#8696ae;}
+.person-count{
+  flex:none;display:inline-flex;align-items:center;gap:3px;
+  height:21px;padding:0 6px;border-radius:6px;
+  background:#eef2f8;color:#7f8c9f;font-size:10.5px;font-variant-numeric:tabular-nums;
+}
+.person-count .ic{width:11px;height:11px;}
+.person-row.active .person-count{background:#fff;color:var(--accent);}
+.list-empty{
+  margin:auto;padding:30px 16px 38px;text-align:center;max-width:270px;
+  display:flex;flex-direction:column;align-items:center;
+}
+.empty-orb{
+  width:42px;height:42px;border-radius:50%;display:grid;place-items:center;
+  background:linear-gradient(135deg,#eef4ff,#e4ecff);color:#6787d8;
+  box-shadow:inset 0 0 0 1px rgba(47,107,255,.08);
+  margin-bottom:12px;
+}
+.empty-orb.large{width:58px;height:58px;margin-bottom:16px;}
+.empty-orb .ic{width:19px;height:19px;}
+.empty-orb.large .ic{width:24px;height:24px;}
+.list-empty-title{font-size:13.5px;font-weight:600;color:var(--ink-2);line-height:1.45;word-break:break-word;}
+.list-empty-desc{font-size:12px;line-height:1.65;color:var(--muted-2);margin:6px 0 12px;}
+.list-empty-actions{display:flex;flex-direction:column;align-items:center;gap:2px;}
+
+/* ============================================================
+   4. 右侧资料 / 笔记
+   ============================================================ */
+.detail-panel{
+  position:relative;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  background:#fff;
+}
+.back-btn{
+  display:none;position:sticky;top:0;z-index:6;
+  width:100%;align-items:center;gap:6px;
+  padding:11px 16px;background:rgba(255,255,255,.93);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line-2);
+  font-size:13px;font-weight:550;color:var(--ink-2);text-align:left;
+}
+.back-btn:hover{color:var(--accent);}
+.back-btn .ic{width:16px;height:16px;}
+.detail-content{padding:28px 32px 40px;min-height:100%;}
+.detail-inner{
+  display:grid;grid-template-columns:280px minmax(0,1fr);
+  gap:34px;align-items:start;
+}
+.profile{min-width:0;}
+.profile-head{display:flex;align-items:flex-start;gap:14px;min-width:0;}
+.profile-main{min-width:0;flex:1;padding-top:2px;}
+.profile-name{
+  margin:0;font-size:25px;line-height:1.25;font-weight:680;
+  letter-spacing:-.025em;color:var(--ink);word-break:break-word;
+}
+.profile-role{
+  margin:5px 0 0;font-size:12.5px;line-height:1.5;color:var(--muted);
+  word-break:break-word;
+}
+.profile-role-add{color:var(--accent);font-weight:500;font-size:12.5px;}
+.profile-role-add:hover{text-decoration:underline;}
+.profile-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px;}
+.profile-actions{display:flex;align-items:center;gap:8px;margin-top:16px;}
+.profile-actions .btn{height:32px;padding:0 12px;font-size:12.5px;border-radius:9px;}
+.star-btn{
+  width:34px;height:34px;border-radius:10px;background:#fff;border:1px solid var(--line);
+  color:#9aa3b2;transition:background .15s,color .15s,border-color .15s;
+}
+.star-btn:hover{background:#fff9ec;border-color:#f5e2b9;color:var(--amber);}
+.star-btn.is-fav{background:#fff7e6;border-color:#f6e2b9;color:#e89a00;}
+.star-btn .ic{width:17px;height:17px;}
+.facts{
+  margin-top:18px;padding:3px 13px;border-radius:14px;
+  background:#f8fafd;border:1px solid #edf1f7;
+}
+.fact{
+  display:flex;align-items:flex-start;gap:9px;padding:10px 0;
+  border-bottom:1px solid #edf1f6;min-width:0;
+}
+.fact:last-child{border-bottom:0;}
+.fact-ic{
+  width:26px;height:26px;border-radius:8px;display:grid;place-items:center;flex:none;
+  background:#fff;color:#8795aa;border:1px solid #edf1f7;
+}
+.fact-ic .ic{width:14px;height:14px;}
+.fact-main{min-width:0;flex:1;padding-top:1px;}
+.fact-label{font-size:10.5px;color:#9aa5b6;line-height:1.35;letter-spacing:.01em;}
+.fact-value{
+  font-size:12.8px;color:#394254;line-height:1.55;margin-top:1px;
+  white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;
+}
+.fact-empty{color:#aab3c1;}
+.fact-act{
+  flex:none;width:26px;height:26px;border-radius:7px;
+  display:inline-flex;align-items:center;justify-content:center;
+  color:#9aa5b5;margin-top:2px;transition:background .15s,color .15s;
+}
+.fact-act:hover{background:#eef3fb;color:var(--accent);}
+.fact-act .ic{width:13.5px;height:13.5px;}
+.fact-add{
+  width:auto;padding:0 8px;height:24px;font-size:11.5px;color:var(--accent);
+  font-weight:500;
+}
+.fact-add:hover{background:var(--accent-soft);}
+
+.notes-col{min-width:0;}
+.notes-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;}
+.notes-title{
+  display:flex;align-items:center;gap:7px;margin:0;
+  font-size:16px;line-height:1.3;font-weight:650;letter-spacing:-.01em;color:var(--ink);
+}
+.notes-title .count-pill{height:20px;font-size:10.5px;}
+.notes-sort{
+  display:inline-flex;align-items:center;gap:4px;flex:none;
+  font-size:11.5px;color:#a0a9b8;
+}
+.notes-sort .ic{width:12.5px;height:12.5px;}
+
+/* ---------- 相关笔记 ---------- */
+.notes-list{display:flex;flex-direction:column;}
+.note-card{
+  position:relative;margin-top:12px;padding:14px 16px 12px;
+  border:1px solid #e9edf3;border-radius:14px;background:#fff;
+  cursor:pointer;transition:border-color .15s,box-shadow .15s,background .15s;
+}
+.note-card:hover{border-color:#d6e0ee;box-shadow:0 10px 26px -20px rgba(23,29,41,.35);}
+.note-title{
+  font-size:14.5px;font-weight:650;line-height:1.45;color:var(--ink);
+  margin-bottom:5px;word-break:break-word;
+}
+.note-body{
+  font-size:13.4px;line-height:1.82;color:#3e485a;
+  white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;
+}
+.note-excerpt{
+  padding-left:10px;border-left:2px solid #dfe8fb;color:#4a566a;
+}
+.note-card:hover .note-excerpt{border-left-color:#9ab7fa;}
+.note-body .mention-mark{
+  padding:1px 4px;border-radius:4px;background:#e8f0ff;color:#2258dc;
+  font-weight:650;white-space:nowrap;
+}
+.note-card:focus-visible{outline:3px solid rgba(47,107,255,.22);outline-offset:2px;}
+.note-body-empty{color:#a4aebe;font-style:italic;}
+.note-meta{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  margin-top:9px;padding-top:8px;border-top:1px solid #f2f4f8;
+}
+.note-time{
+  display:inline-flex;align-items:center;gap:4px;color:#a2adbd;
+  font-size:11px;white-space:nowrap;
+}
+.note-time .ic{width:12px;height:12px;}
+.note-open-btn{
+  display:inline-flex;align-items:center;gap:3px;flex:none;
+  padding:2px 6px;border-radius:6px;font-size:11.5px;color:#8d99ab;
+  transition:background .15s,color .15s;
+}
+.note-open-btn:hover{background:var(--accent-soft);color:var(--accent);}
+.note-open-btn .ic{width:12.5px;height:12.5px;}
+.notes-empty{
+  margin-top:14px;padding:28px 20px 30px;border:1px dashed #dfe6f0;border-radius:14px;
+  background:linear-gradient(180deg,#fbfcff,#f8faff);text-align:center;
+}
+.notes-empty .empty-orb{margin:0 auto 10px;width:38px;height:38px;}
+.notes-empty-title{font-size:13px;font-weight:600;color:#5c687b;line-height:1.5;}
+.notes-empty-desc{font-size:12px;color:#97a2b3;line-height:1.7;margin-top:4px;}
+
+/* ---------- 空联系人资料 ---------- */
+.detail-empty{
+  min-height:78vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;padding:40px 20px;
+}
+.detail-empty h2{margin:0 0 6px;font-size:18px;font-weight:650;color:var(--ink);}
+.detail-empty p{margin:0 0 18px;font-size:13px;color:var(--muted-2);line-height:1.7;max-width:300px;}
+
+/* ============================================================
+   5. 联系人预览
+   ============================================================ */
+.contact-pop{
+  position:fixed;z-index:850;width:276px;max-width:calc(100vw - 16px);
+  background:#fff;border:1px solid #e2e8f1;border-radius:14px;
+  box-shadow:0 24px 60px -26px rgba(15,23,42,.4),0 6px 18px rgba(15,23,42,.07);
+  padding:13px;animation:popIn .14s cubic-bezier(.2,.8,.2,1);
+}
+.cp-head{display:flex;align-items:center;gap:10px;min-width:0;}
+.cp-main{min-width:0;flex:1;}
+.cp-name{font-size:14px;font-weight:650;color:var(--ink);line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cp-sub{font-size:11.5px;color:#939eaf;line-height:1.4;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cp-line{
+  display:flex;align-items:center;gap:6px;margin-top:10px;
+  font-size:12px;color:#5b677a;min-width:0;
+}
+.cp-line .ic{width:13px;height:13px;color:#9aa6b7;}
+.cp-line span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
+.cp-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px;}
+.cp-tags .tag{height:21px;font-size:10.5px;}
+.cp-foot{display:flex;justify-content:flex-end;margin-top:11px;padding-top:10px;border-top:1px solid #f1f4f8;}
+.cp-foot .btn{height:29px;font-size:12px;border-radius:8px;}
+
+/* ============================================================
+   6. 弹层
+   ============================================================ */
+.modal-backdrop{
+  position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+  padding:24px;background:rgba(17,24,39,.32);
+  -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);
+  animation:fadeIn .16s ease;
+}
+#contactModalBackdrop{z-index:900;}
+#confirmBackdrop{z-index:1000;}
+.modal-card{
+  width:100%;background:#fff;border-radius:20px;
+  box-shadow:0 40px 100px -30px rgba(15,23,42,.48),0 8px 24px rgba(15,23,42,.08);
+  max-height:calc(100dvh - 40px);display:flex;flex-direction:column;overflow:hidden;
+  outline:none;animation:cardIn .2s cubic-bezier(.2,.85,.3,1);
+}
+/* ---------- 联系人编辑弹层 ---------- */
+.contact-modal{width:520px;}
+.contact-modal-head{display:flex;align-items:center;gap:12px;padding:20px 22px 8px;flex:none;}
+.contact-modal-title-wrap{min-width:0;flex:1;}
+.modal-kicker{font-size:11px;letter-spacing:.06em;color:#a0aaba;line-height:1.4;}
+.contact-modal-title{margin:2px 0 0;font-size:17.5px;font-weight:650;letter-spacing:-.01em;color:var(--ink);line-height:1.35;}
+.contact-modal-head .avatar{transition:background .15s;}
+.contact-form{display:flex;flex-direction:column;min-height:0;flex:1;}
+.form-body{overflow-y:auto;padding:4px 22px 8px;min-height:0;}
+.field{display:flex;flex-direction:column;gap:5px;margin-top:12px;font-size:12px;color:#788497;min-width:0;}
+.field:first-child{margin-top:0;}
+.field-top{display:flex;align-items:baseline;gap:4px;}
+.req{color:#e58383;}
+.field-hint{font-size:11px;color:#a5aebe;margin-left:3px;}
+.field input,.field textarea{
+  width:100%;border:1px solid #e3e8f0;border-radius:10px;background:#fff;
+  padding:9px 11px;font-size:13.5px;line-height:1.5;color:var(--ink);
+  outline:none;transition:border-color .15s,box-shadow .15s;
+  -webkit-appearance:none;appearance:none;
+}
+.field textarea{min-height:72px;line-height:1.65;}
+.field input::placeholder,.field textarea::placeholder{color:#b5bdca;}
+.field input:focus,.field textarea:focus{border-color:#b3c7f8;box-shadow:0 0 0 3px rgba(47,107,255,.08);}
+.field input.invalid{border-color:#f0b0b2;box-shadow:0 0 0 3px rgba(229,72,77,.08);}
+.field-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;}
+.field-grid .field{margin-top:12px;}
+.form-error{
+  margin:12px 0 0;padding:8px 10px;border-radius:8px;
+  background:var(--danger-soft);color:#c43d42;font-size:12px;line-height:1.5;
+}
+.form-foot{
+  display:flex;align-items:center;gap:8px;flex:none;
+  padding:14px 22px 18px;border-top:1px solid #f0f3f7;background:#fff;
+}
+.form-foot .spacer{flex:1;}
+.form-foot .btn{height:33px;font-size:12.5px;}
+/* ---------- 确认弹层 ---------- */
+.confirm-card{width:390px;padding:24px 24px 20px;border-radius:18px;align-items:stretch;}
+.confirm-icon{
+  width:38px;height:38px;border-radius:12px;display:grid;place-items:center;
+  background:var(--danger-soft);color:#d54c50;margin-bottom:13px;
+}
+.confirm-icon .ic{width:18px;height:18px;}
+.confirm-title{margin:0 0 6px;font-size:16px;font-weight:650;line-height:1.45;color:var(--ink);word-break:break-word;}
+.confirm-text{margin:0;font-size:12.5px;line-height:1.7;color:#7f8a9c;}
+.confirm-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px;}
+.confirm-actions .btn{height:33px;font-size:12.5px;}
+
+/* ---------- Toast ---------- */
+.toast{
+  position:fixed;left:50%;bottom:28px;transform:translateX(-50%);
+  z-index:1300;display:flex;align-items:center;gap:9px;
+  max-width:min(500px,calc(100vw - 24px));
+  padding:10px 13px 10px 12px;border-radius:12px;
+  background:#1d2433;color:#fff;font-size:12.8px;line-height:1.45;
+  box-shadow:0 18px 44px -16px rgba(15,23,42,.58);
+  animation:toastIn .2s ease;
+}
+.toast-icon{display:inline-flex;color:#7fe1b4;flex:none;}
+.toast-icon .ic{width:15px;height:15px;}
+.toast-text{min-width:0;word-break:break-word;}
+.toast-action{
+  flex:none;margin-left:2px;padding:2px 5px;border-radius:6px;
+  color:#9fc0ff;font-size:12px;font-weight:600;white-space:nowrap;
+}
+.toast-action:hover{background:rgba(255,255,255,.1);color:#fff;}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important;scroll-behavior:auto !important;}
+}
+@keyframes fadeIn{from{opacity:0;}to{opacity:1;}}
+@keyframes cardIn{from{opacity:0;transform:translateY(8px) scale(.99);}to{opacity:1;transform:none;}}
+@keyframes popIn{from{opacity:0;transform:translateY(-4px) scale(.985);}to{opacity:1;transform:none;}}
+@keyframes toastIn{from{opacity:0;transform:translate(-50%,8px);}to{opacity:1;transform:translate(-50%,0);}}
+
+/* ============================================================
+   7. 响应式
+   ============================================================ */
+@media (max-width:1180px){
+  .board{grid-template-columns:310px minmax(0,1fr);}
+  .detail-content{padding:24px 24px 34px;}
+  .detail-inner{grid-template-columns:minmax(0,1fr);gap:26px;}
+  .facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:18px;}
+  .profile-actions{margin-top:14px;}
+}
+@media (max-width:860px){
+  .workspace{padding:8px 10px 10px;}
+  .board{grid-template-columns:minmax(0,1fr);border-radius:16px;}
+  .people-panel{border-right:0;}
+  .detail-panel{display:none;}
+  .board.mobile-detail .people-panel{display:none;}
+  .board.mobile-detail .detail-panel{display:block;}
+  .back-btn{display:flex;}
+  .detail-content{padding:18px 16px 30px;}
+  .detail-inner{gap:22px;}
+  .facts{display:block;padding:3px 12px;}
+  .profile-name{font-size:22px;}
+  .panel-head{padding:16px 12px 9px 16px;}
+  .search-wrap{padding:0 12px;}
+  .filter-seg{margin:9px 12px 6px;}
+  .people-list{padding:6px 8px 12px;}
+  .notes-sort{display:none;}
+  .contact-backdrop{padding:10px;}
+  .contact-modal{max-height:calc(100dvh - 20px);}
+  .contact-modal-head{padding:16px 16px 8px;}
+  .form-body{padding:4px 16px 8px;}
+  .form-foot{padding:12px 16px 14px;}
+  .toast{bottom:calc(18px + env(safe-area-inset-bottom));}
+}
+@media (max-width:640px){
+  .field-grid{grid-template-columns:minmax(0,1fr);gap:0;}
+  .field-grid .field{margin-top:12px;}
+  .profile-head{gap:12px;}
+  .profile-actions .btn{flex:1;}
+  .toast{bottom:calc(16px + env(safe-area-inset-bottom));}
+  .search-kbd{display:none;}
+}
+@media (max-width:370px){
+  .notes-head{gap:8px;}
+  .confirm-card{width:calc(100vw - 20px);padding:20px 18px 16px;}
+}
+
+/* ===== 嵌入云猫笔记：铺满、去掉外层卡片外框 ===== */
+html,body{background:#fff;}
+.workspace{padding:0!important;max-width:none!important;}
+.board{border:0!important;border-radius:0!important;box-shadow:none!important;height:100%!important;}
+/* 墨黑主题：继承主窗口的深浅模式，独立打开时保持原来的浅色。 */
+html[data-theme=dark]{
+  color-scheme:dark;
+  --ink:#e8eaf0;--ink-2:#c6cad4;--ink-3:#aeb8c9;--muted:#8f95a3;--muted-2:#7c8494;--muted-3:#69707e;
+  --line:#2b2f39;--line-2:#232730;--soft:#1e2129;--soft-2:#252934;
+  --accent:#6b93ff;--accent-2:#8aabff;--accent-soft:#1e2a45;--accent-line:#33496f;
+  --amber:#f0b24a;--amber-soft:#3a2f1e;--green:#43cf84;--danger:#ff6b70;--danger-2:#ff8580;--danger-soft:#3a2224;
+  --sh-1:0 1px 2px rgba(0,0,0,.4);
+  --sh-2:0 10px 28px -16px rgba(0,0,0,.65),0 2px 6px rgba(0,0,0,.25);
+  --sh-3:0 26px 70px -24px rgba(0,0,0,.75);
+  background:#13161c;color:var(--ink);
+}
+html[data-theme=dark] body{background:#13161c;color:var(--ink);}
+[data-theme=dark] .board{background:#13161c;border-color:#2b2f39;}
+[data-theme=dark] .people-panel{background:#1e2129;border-right-color:#2b2f39;}
+[data-theme=dark] .detail-panel{background:#13161c;}
+[data-theme=dark] .back-btn{background:rgba(19,22,28,.92);}
+[data-theme=dark] .search-box{background:#242833;border-color:#2b2f39;}
+[data-theme=dark] .search-box:focus-within{border-color:#43557c;box-shadow:0 0 0 3px rgba(107,147,255,.1);}
+[data-theme=dark] .search-box>.ic,[data-theme=dark] .search-box input::placeholder,[data-theme=dark] .search-clear{color:#69707e;}
+[data-theme=dark] .search-clear:hover{background:#2d323d;color:var(--ink-2);}
+[data-theme=dark] .search-kbd{background:#23262e;border-color:#2b2f39;color:#8f95a3;}
+[data-theme=dark] .filter-seg{background:#1a1d24;}
+[data-theme=dark] .seg-btn{color:#8f95a3;}
+[data-theme=dark] .seg-btn span{color:#7c8494;}
+[data-theme=dark] .seg-btn:hover{color:var(--ink-2);}
+[data-theme=dark] .seg-btn.active{background:#252934;color:#8fb2ff;box-shadow:0 1px 4px rgba(0,0,0,.4);}
+[data-theme=dark] .seg-btn.active span{color:#8fb2ff;}
+[data-theme=dark] .person-row:hover{background:#252934;}
+[data-theme=dark] .person-row.active{background:#1e2a45;box-shadow:inset 0 0 0 1px #33496f;}
+[data-theme=dark] .person-sub{color:#8f95a3;}
+[data-theme=dark] .person-row.active .person-sub{color:#a9b6cf;}
+[data-theme=dark] .person-count{background:#252934;color:#8f95a3;}
+[data-theme=dark] .person-row.active .person-count{background:#263b5c;color:#8fb2ff;}
+[data-theme=dark] .empty-orb{background:#1e2a45;color:#8fb2ff;box-shadow:inset 0 0 0 1px #33496f;}
+[data-theme=dark] .btn-soft,[data-theme=dark] .btn-secondary{background:#1e2129;border-color:#2b2f39;color:var(--ink-2);}
+[data-theme=dark] .btn-soft:hover,[data-theme=dark] .btn-secondary:hover{background:#252934;border-color:#363b47;color:var(--ink);}
+[data-theme=dark] .icon-btn:hover{background:#252934;color:var(--ink);}
+[data-theme=dark] .btn-primary{color:#101b30;}
+[data-theme=dark] .star-btn{background:#1e2129;border-color:#2b2f39;color:#8f95a3;}
+[data-theme=dark] .star-btn:hover{background:#3a2f1e;border-color:#5e4a25;color:#f0b24a;}
+[data-theme=dark] .star-btn.is-fav{background:#3a2f1e;border-color:#5e4a25;color:#f0b24a;}
+[data-theme=dark] .tag{background:#252934;color:#8f95a3;}
+[data-theme=dark] .tag.accent{background:#1e2a45;color:#8fb2ff;}
+[data-theme=dark] .count-pill{background:#252934;color:#8f95a3;}
+[data-theme=dark] .facts{background:#1e2129;border-color:#2b2f39;}
+[data-theme=dark] .fact{border-bottom-color:#2b2f39;}
+[data-theme=dark] .fact-ic{background:#252934;border-color:#2b2f39;color:#8f95a3;}
+[data-theme=dark] .fact-label,[data-theme=dark] .notes-sort,[data-theme=dark] .note-time{color:#8f95a3;}
+[data-theme=dark] .fact-value,[data-theme=dark] .note-body,[data-theme=dark] .confirm-text{color:#c6cad4;}
+[data-theme=dark] .fact-empty,[data-theme=dark] .note-body-empty{color:#69707e;}
+[data-theme=dark] .fact-act{color:#8f95a3;}
+[data-theme=dark] .fact-act:hover{background:#252934;color:#8fb2ff;}
+[data-theme=dark] .note-card{background:#1e2129;border-color:#2b2f39;}
+[data-theme=dark] .note-card:hover{border-color:#363b47;box-shadow:0 10px 26px -20px rgba(0,0,0,.7);}
+[data-theme=dark] .note-excerpt{border-left-color:#33496f;color:#a9b6c9;}
+[data-theme=dark] .note-card:hover .note-excerpt{border-left-color:#5c7fc4;}
+[data-theme=dark] .note-body .mention-mark{background:#1e2a45;color:#8fb2ff;}
+[data-theme=dark] .note-meta{border-top-color:#2b2f39;}
+[data-theme=dark] .note-open-btn{color:#a0aec7;}
+[data-theme=dark] .note-open-btn:hover{background:#1e2a45;color:#8fb2ff;}
+[data-theme=dark] .notes-empty{background:#1e2129;border-color:#2b2f39;}
+[data-theme=dark] .notes-empty-title{color:#c6cad4;}
+[data-theme=dark] .notes-empty-desc{color:#8f95a3;}
+[data-theme=dark] .contact-pop{background:#1e2129;border-color:#2b2f39;box-shadow:0 24px 60px -26px rgba(0,0,0,.8),0 6px 18px rgba(0,0,0,.35);}
+[data-theme=dark] .cp-sub{color:#8f95a3;}
+[data-theme=dark] .cp-line{color:#a9b6c9;}
+[data-theme=dark] .cp-line .ic{color:#8f95a3;}
+[data-theme=dark] .cp-foot{border-top-color:#2b2f39;}
+[data-theme=dark] .modal-backdrop{background:rgba(4,6,10,.58);}
+[data-theme=dark] .modal-card{background:#1e2129;box-shadow:0 40px 100px -30px rgba(0,0,0,.85),0 8px 24px rgba(0,0,0,.35);}
+[data-theme=dark] .modal-kicker,[data-theme=dark] .field,[data-theme=dark] .field-hint{color:#8f95a3;}
+[data-theme=dark] .field input,[data-theme=dark] .field textarea{background:#171a21;border-color:#2b2f39;color:var(--ink);}
+[data-theme=dark] .field input::placeholder,[data-theme=dark] .field textarea::placeholder{color:#565d69;}
+[data-theme=dark] .field input:focus,[data-theme=dark] .field textarea:focus{border-color:#43557c;box-shadow:0 0 0 3px rgba(107,147,255,.1);}
+[data-theme=dark] .form-foot{border-top-color:#2b2f39;background:#1e2129;}
+[data-theme=dark] .form-error{color:#ff8580;}
+[data-theme=dark] .confirm-icon{color:#ff8580;}
+[data-theme=dark] .toast{background:#2c313b;color:#eef1f6;}
+[data-theme=dark] ::selection{background:#2c3d63;}
+[data-theme=dark] ::-webkit-scrollbar-thumb{background:#333741;border:2px solid transparent;background-clip:padding-box;}
+[data-theme=dark] ::-webkit-scrollbar-thumb:hover{background:#414652;background-clip:padding-box;}
+</style>
+</head>
+<body>
+
+<!-- 图标 sprite -->
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.6 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.9Z"/></symbol>
+  <symbol id="i-star-fill" viewBox="0 0 24 24"><path d="m12 3.6 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.9Z"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2Z"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></symbol>
+  <symbol id="i-building" viewBox="0 0 24 24"><path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M2 21h20"/><path d="M8 7h4M8 11h4M8 15h4"/><path d="M16 9h2a2 2 0 0 1 2 2v10"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
+  <symbol id="i-at" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></symbol>
+</svg>
+
+<div class="app" id="app">
+
+  <main class="workspace">
+    <section class="board" id="board" aria-label="联系人">
+      <aside class="people-panel" aria-label="联系人列表">
+        <div class="panel-head">
+          <div class="panel-title">
+            <h1>联系人</h1>
+            <span class="count-pill" id="peopleCount">0</span>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="addContactBtnSide" title="添加联系人（N）" aria-label="添加联系人">
+            <svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>
+            <span>添加联系人</span>
+          </button>
+        </div>
+        <div class="search-wrap">
+          <div class="search-box">
+            <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+            <input id="searchInput" type="text" placeholder="搜索姓名、部门、标签…" role="searchbox" aria-label="搜索联系人" autocomplete="off" spellcheck="false" enterkeyhint="search">
+            <button type="button" class="search-clear" id="searchClear" hidden aria-label="清空搜索" title="清空搜索">
+              <svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>
+            </button>
+            <span class="search-kbd" id="searchKbd"><span class="js-mod">⌘</span> K</span>
+          </div>
+        </div>
+        <div class="filter-seg" role="tablist" aria-label="联系人筛选">
+          <button type="button" class="seg-btn active" data-filter="all" role="tab" aria-selected="true">全部 <span id="countAll">0</span></button>
+          <button type="button" class="seg-btn" data-filter="fav" role="tab" aria-selected="false">常用 <span id="countFav">0</span></button>
+          <button type="button" class="seg-btn" data-filter="notes" role="tab" aria-selected="false">有引用 <span id="countNotes">0</span></button>
+        </div>
+        <div class="people-list" id="peopleList"></div>
+      </aside>
+
+      <section class="detail-panel" id="detailPanel" aria-label="联系人资料与笔记引用">
+        <button type="button" class="back-btn" id="backBtn">
+          <svg class="ic" aria-hidden="true"><use href="#i-arrow-left"/></svg>
+          <span>联系人</span>
+        </button>
+        <div class="detail-content" id="detailContent"></div>
+      </section>
+    </section>
+  </main>
+</div>
+
+<!-- 添加 / 编辑联系人 -->
+<div class="modal-backdrop contact-backdrop" id="contactModalBackdrop" hidden>
+  <div class="modal-card contact-modal" id="contactModalCard" role="dialog" aria-modal="true" aria-labelledby="contactModalTitle" tabindex="-1">
+    <div class="contact-modal-head">
+      <div class="avatar" id="contactAvatarPreview" style="width:46px;height:46px;font-size:19px;background:linear-gradient(135deg,#6f9bff,#3f6fe8)">?</div>
+      <div class="contact-modal-title-wrap">
+        <div class="modal-kicker">联系人</div>
+        <h2 class="contact-modal-title" id="contactModalTitle">添加联系人</h2>
+      </div>
+      <button type="button" class="icon-btn" id="contactModalClose" title="关闭" aria-label="关闭">
+        <svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <form class="contact-form" id="contactForm" novalidate>
+      <div class="form-body">
+        <label class="field">
+          <span class="field-top"><span>姓名</span><span class="req">*</span></span>
+          <input type="text" name="name" maxlength="40" placeholder="例如：林知夏" autocomplete="off">
+        </label>
+        <div class="field-grid">
+          <label class="field">
+            <span class="field-top">手机号</span>
+            <input type="text" name="phone" maxlength="30" inputmode="tel" placeholder="选填" autocomplete="off">
+          </label>
+          <label class="field">
+            <span class="field-top">邮箱</span>
+            <input type="email" name="email" maxlength="80" placeholder="选填" autocomplete="off">
+          </label>
+        </div>
+        <div class="field-grid">
+          <label class="field">
+            <span class="field-top">部门</span>
+            <input type="text" name="dept" maxlength="40" placeholder="选填" autocomplete="off">
+          </label>
+          <label class="field">
+            <span class="field-top">职位</span>
+            <input type="text" name="role" maxlength="60" placeholder="选填" autocomplete="off">
+          </label>
+        </div>
+        <label class="field">
+          <span class="field-top">公司</span>
+          <input type="text" name="company" maxlength="60" placeholder="选填" autocomplete="off">
+        </label>
+        <label class="field">
+          <span class="field-top">标签<span class="field-hint">用逗号分隔</span></span>
+          <input type="text" name="tags" maxlength="120" placeholder="例如：设计, 访谈" autocomplete="off">
+        </label>
+        <label class="field">
+          <span class="field-top">备注</span>
+          <textarea name="note" maxlength="300" rows="3" placeholder="记录和 TA 相关的背景、偏好或待跟进的事…"></textarea>
+        </label>
+        <p class="form-error" id="contactFormError" hidden></p>
+      </div>
+      <div class="form-foot">
+        <button type="button" class="btn-danger-ghost" id="deleteContactBtn" hidden>
+          <svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>
+          <span>删除联系人</span>
+        </button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-soft" id="contactCancelBtn">取消</button>
+        <button type="submit" class="btn btn-primary" id="contactSaveBtn">保存</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- 确认弹层 -->
+<div class="modal-backdrop" id="confirmBackdrop" hidden>
+  <div class="modal-card confirm-card" id="confirmCard" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmText" tabindex="-1">
+    <div class="confirm-icon" id="confirmIcon" aria-hidden="true"></div>
+    <h2 class="confirm-title" id="confirmTitle"></h2>
+    <p class="confirm-text" id="confirmText"></p>
+    <div class="confirm-actions">
+      <button type="button" class="btn btn-soft" id="confirmCancelBtn">取消</button>
+      <button type="button" class="btn btn-danger" id="confirmOkBtn">删除</button>
+    </div>
+  </div>
+</div>
+
+<div class="contact-pop" id="contactPop" role="dialog" aria-label="联系人预览" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden>
+  <span class="toast-icon" id="toastIcon"></span>
+  <span class="toast-text" id="toastText"></span>
+  <button type="button" class="toast-action" id="toastAction" hidden></button>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ============================================================
+     工具
+     ============================================================ */
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const STORAGE_KEY = 'contacts.v1';
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const IS_MAC = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+
+  const PALETTES = [
+    ['#ff9d7a', '#ef6a4d'],
+    ['#7da2ff', '#4b72e9'],
+    ['#c391ff', '#8b5cf6'],
+    ['#63d3aa', '#2fa77a'],
+    ['#f8bc5c', '#e7901e'],
+    ['#f696c3', '#e2589a'],
+    ['#66c8e8', '#2f9ec2'],
+    ['#9ba7ff', '#6376e8']
+  ];
+
+  let state = null;
+  let confirmState = null;
+  let toastTimer = null;
+  let toastAction = null;
+  let contactModalState = null;
+  let storageWarned = false;
+
+  const dom = {};
+
+  const el = (tag, cls, text) => {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = text;
+    return node;
+  };
+
+  const icon = (name, cls) => {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('class', 'ic' + (cls ? ' ' + cls : ''));
+    svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS(SVG_NS, 'use');
+    use.setAttribute('href', '#i-' + name);
+    svg.appendChild(use);
+    return svg;
+  };
+
+  const setIcon = (node, name) => {
+    node.textContent = '';
+    node.appendChild(icon(name));
+  };
+
+  const uid = (prefix) => prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+
+  const truncate = (text, length) => {
+    const value = String(text || '');
+    return value.length > length ? value.slice(0, length) + '…' : value;
+  };
+
+  const norm = (text) => String(text || '').replace(/\u200B/g, '').replace(/\u00A0/g, ' ');
+
+  const clone = (value) => JSON.parse(JSON.stringify(value));
+
+  const nowIso = () => new Date().toISOString();
+
+  const ago = (ms, extra = 0) => new Date(Date.now() - ms + extra).toISOString();
+
+  const pad = (n) => String(n).padStart(2, '0');
+
+  function formatTime(iso) {
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return '';
+    const now = new Date();
+    const diff = now.getTime() - date.getTime();
+    if (diff < 60 * 1000) return '刚刚';
+    if (diff < 60 * 60 * 1000) return Math.floor(diff / 60000) + ' 分钟前';
+    if (diff < 24 * 60 * 60 * 1000 && now.getDate() === date.getDate() && now.getMonth() === date.getMonth() && now.getFullYear() === date.getFullYear()) {
+      return Math.floor(diff / 3600000) + ' 小时前';
+    }
+    if (diff < 48 * 3600 * 1000) return '昨天 ' + pad(date.getHours()) + ':' + pad(date.getMinutes());
+    if (now.getFullYear() === date.getFullYear()) return (date.getMonth() + 1) + '月' + date.getDate() + '日';
+    return date.getFullYear() + '年' + (date.getMonth() + 1) + '月' + date.getDate() + '日';
+  }
+
+  function parseTags(value) {
+    const seen = new Set();
+    return String(value || '')
+      .split(/[,，、;；\n]/)
+      .map((item) => item.trim())
+      .filter((item) => {
+        if (!item || seen.has(item)) return false;
+        seen.add(item);
+        return true;
+      });
+  }
+
+  function initialOf(name) {
+    const value = String(name || '').trim();
+    return value ? value.charAt(0).toUpperCase() : '?';
+  }
+
+  function paletteFor(name) {
+    const value = String(name || '');
+    let hash = 0;
+    for (let i = 0; i < value.length; i++) hash = (hash * 31 + value.charCodeAt(i)) >>> 0;
+    return PALETTES[hash % PALETTES.length];
+  }
+
+  function applyAvatar(node, name, size) {
+    const p = paletteFor(name);
+    node.style.width = size + 'px';
+    node.style.height = size + 'px';
+    node.style.fontSize = Math.round(size * 0.4) + 'px';
+    node.style.background = 'linear-gradient(135deg, ' + p[0] + ', ' + p[1] + ')';
+    node.textContent = initialOf(name);
+    node.setAttribute('aria-hidden', 'true');
+  }
+
+  function makeAvatar(name, size) {
+    const node = el('span', 'avatar');
+    applyAvatar(node, name, size);
+    return node;
+  }
+
+  /* ============================================================
+     数据
+     ============================================================ */
+function seedContacts() {
+    const base = nowIso();
+    return [
+      {
+        id: 'sample_c1', name: '林知夏', role: '产品经理', dept: '产品部', company: '示例工作室',
+        phone: '138 0000 0101', email: 'lin.zhixia@example.com', tags: ['产品', '示例'],
+        favorite: true, note: '示例联系人：负责需求梳理与项目进度同步。',
+        createdAt: base, updatedAt: base
+      },
+      {
+        id: 'sample_c2', name: '周予安', role: '研发工程师', dept: '研发部', company: '示例工作室',
+        phone: '138 0000 0102', email: 'zhou.yuan@example.com', tags: ['研发', '示例'],
+        favorite: false, note: '示例联系人：负责技术方案与接口联调。',
+        createdAt: ago(86400000 * 2), updatedAt: ago(86400000 * 2)
+      },
+      {
+        id: 'sample_c3', name: '陈一诺', role: '交互设计师', dept: '设计部', company: '示例工作室',
+        phone: '138 0000 0103', email: 'chen.yinuo@example.com', tags: ['设计', '示例'],
+        favorite: true, note: '示例联系人：负责界面与交互体验。',
+        createdAt: ago(86400000 * 5), updatedAt: ago(86400000 * 5)
+      },
+      {
+        id: 'sample_c4', name: '苏明远', role: '测试工程师', dept: '质量部', company: '示例工作室',
+        phone: '138 0000 0104', email: 'su.mingyuan@example.com', tags: ['测试', '示例'],
+        favorite: false, note: '',
+        createdAt: ago(86400000 * 6), updatedAt: ago(86400000 * 6)
+      },
+      {
+        id: 'sample_c5', name: '顾清和', role: '运营经理', dept: '运营部', company: '示例工作室',
+        phone: '138 0000 0105', email: 'gu.qinghe@example.com', tags: ['运营', '示例'],
+        favorite: false, note: '',
+        createdAt: ago(86400000 * 7), updatedAt: ago(86400000 * 7)
+      },
+      {
+        id: 'sample_c6', name: '沈知夏', role: '项目经理', dept: '项目管理部', company: '示例工作室',
+        phone: '138 0000 0106', email: 'shen.zhixia@example.com', tags: ['项目', '示例'],
+        favorite: false, note: '',
+        createdAt: ago(86400000 * 8), updatedAt: ago(86400000 * 8)
+      }
+    ];
+  }
+
+  function seedNotes() {
+    return [
+      {
+        id: 'sample_cn1', title: '示例 · 项目启动会',
+        segments: [
+          { type: 'text', text: '和 ' },
+          { type: 'mention', id: 'sample_c1', name: '林知夏' },
+          { type: 'text', text: ' 对齐了本轮迭代范围，约定周五前完成需求评审。\n\n下一步：' },
+          { type: 'mention', id: 'sample_c2', name: '周予安' },
+          { type: 'text', text: ' 补充技术评估。' }
+        ],
+        createdAt: ago(3600000 * 26), updatedAt: ago(3600000 * 3)
+      },
+      {
+        id: 'sample_cn2', title: '示例 · 评审准备',
+        segments: [
+          { type: 'text', text: '请 ' },
+          { type: 'mention', id: 'sample_c3', name: '陈一诺' },
+          { type: 'text', text: ' 更新交互稿，并请 ' },
+          { type: 'mention', id: 'sample_c4', name: '苏明远' },
+          { type: 'text', text: ' 准备验收清单。' }
+        ],
+        createdAt: ago(3600000 * 50), updatedAt: ago(3600000 * 20)
+      }
+    ];
+  }
+
+  function seedState() {
+    return {
+      version: 1,
+      contacts: seedContacts(),
+      notes: seedNotes(),
+      selectedId: 'c1'
+    };
+  }
+
+  function normalizeSegments(segments) {
+    if (!Array.isArray(segments)) return [];
+    const result = [];
+    segments.forEach((segment) => {
+      if (!segment) return;
+      if (segment.type === 'mention') {
+        const id = String(segment.id || '');
+        if (!id) return;
+        result.push({ type: 'mention', id, name: String(segment.name || '') });
+      } else {
+        const text = String(segment.text || '');
+        if (!text) return;
+        const last = result[result.length - 1];
+        if (last && last.type === 'text') last.text += text;
+        else result.push({ type: 'text', text });
+      }
+    });
+    return result;
+  }
+
+  function contactSubtitle(contact) {
+    return [contact.role, contact.dept].filter(Boolean).join(' · ') || '资料待补充';
+  }
+
+  function getContact(id) {
+    return state.contacts.find((contact) => contact.id === id) || null;
+  }
+
+  function getNote(id) {
+    return state.notes.find((note) => note.id === id) || null;
+  }
+
+  function resolveMentionName(segment) {
+    const contact = getContact(segment.id);
+    return contact ? contact.name : (segment.name || '已删除联系人');
+  }
+
+  function mentionRefsForNote(note, contactId) {
+    const refs = [];
+    let mentionIndex = 0;
+    normalizeSegments(note.segments).forEach((segment, segmentIndex) => {
+      if (segment.type === 'mention' && segment.id === contactId) {
+        refs.push({ segmentIndex, mentionIndex });
+        mentionIndex += 1;
+      }
+    });
+    return refs;
+  }
+
+  function noteHasContact(note, contactId) {
+    return (note.segments || []).some((segment) => segment.type === 'mention' && segment.id === contactId);
+  }
+
+  function notesForContact(contactId) {
+    return state.notes
+      .filter((note) => noteHasContact(note, contactId))
+      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+  }
+
+  function noteCountForContact(contactId) {
+    return state.notes.reduce((count, note) => count + (noteHasContact(note, contactId) ? 1 : 0), 0);
+  }
+
+  function normalizeNote(note) {
+    return {
+      id: String(note.id || uid('n')),
+      title: String(note.title || '未命名笔记'),
+      segments: normalizeSegments(note.segments),
+      createdAt: note.createdAt || nowIso(),
+      updatedAt: note.updatedAt || note.createdAt || nowIso()
+    };
+  }
+
+  function buildNoteExcerpt(note, contactId, ref) {
+    const segments = normalizeSegments(note.segments);
+    let full = '';
+    const parts = segments.map((segment, index) => {
+      const text = segment.type === 'mention' ? '@' + resolveMentionName(segment) : segment.text;
+      const start = full.length;
+      full += text;
+      return { index, segment, start, end: full.length, text };
+    });
+    const target = ref ? parts[ref.segmentIndex] : null;
+    if (!target) return [];
+
+    const boundaryChars = '。！？!?；;\n';
+    const startLimit = Math.max(0, target.start - 56);
+    const before = full.slice(startLimit, target.start);
+    let boundary = -1;
+    for (let i = before.length - 1; i >= 0; i -= 1) {
+      if (boundaryChars.includes(before[i])) { boundary = i; break; }
+    }
+    const start = boundary >= 0 ? startLimit + boundary + 1 : startLimit;
+
+    const after = full.slice(target.end, Math.min(full.length, target.end + 120));
+    let endBoundary = -1;
+    for (let i = 0; i < after.length; i += 1) {
+      if (boundaryChars.includes(after[i])) { endBoundary = i; break; }
+    }
+    const end = endBoundary >= 0 ? target.end + endBoundary + 1 : Math.min(full.length, target.end + 120);
+
+    const excerpt = [];
+    parts.forEach((part) => {
+      const from = Math.max(start, part.start);
+      const to = Math.min(end, part.end);
+      if (to <= from) return;
+      if (part.segment.type === 'mention') {
+        excerpt.push({
+          type: 'mention',
+          id: part.segment.id,
+          name: part.segment.name,
+          target: part.index === ref.segmentIndex
+        });
+      } else {
+        const text = part.text.slice(from - part.start, to - part.start).replace(/\s+/g, ' ');
+        if (!text) return;
+        const last = excerpt[excerpt.length - 1];
+        if (last && last.type === 'text') last.text += text;
+        else excerpt.push({ type: 'text', text });
+      }
+    });
+
+    if (start > 0) {
+      if (excerpt[0] && excerpt[0].type === 'text') excerpt[0].text = '…' + excerpt[0].text.replace(/^\s+/, '');
+      else excerpt.unshift({ type: 'text', text: '…' });
+    }
+    if (end < full.length) {
+      const last = excerpt[excerpt.length - 1];
+      if (last && last.type === 'text') last.text = last.text.replace(/\s+$/, '') + '…';
+      else excerpt.push({ type: 'text', text: '…' });
+    }
+    if (excerpt[0] && excerpt[0].type === 'text') excerpt[0].text = excerpt[0].text.replace(/^\s+/, '');
+    const last = excerpt[excerpt.length - 1];
+    if (last && last.type === 'text') last.text = last.text.replace(/\s+$/, '');
+    return excerpt;
+  }
+
+  function contactSearchText(contact) {
+    return [contact.name, contact.role, contact.dept, contact.company, contact.phone, contact.email, (contact.tags || []).join(' '), contact.note]
+      .join(' ')
+      .toLowerCase();
+  }
+
+  function emit(name, detail) {
+    try {
+      window.dispatchEvent(new CustomEvent('contacts:' + name, { detail }));
+    } catch (error) { /* ignore */ }
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
+      const data = JSON.parse(raw);
+      if (!data || !Array.isArray(data.contacts) || !Array.isArray(data.notes)) return null;
+      const contacts = data.contacts.map((contact) => ({
+        id: String(contact.id || uid('c')),
+        name: String(contact.name || '未命名联系人'),
+        role: String(contact.role || ''),
+        dept: String(contact.dept || ''),
+        company: String(contact.company || ''),
+        phone: String(contact.phone || ''),
+        email: String(contact.email || ''),
+        tags: Array.isArray(contact.tags) ? contact.tags.map((tag) => String(tag)) : [],
+        favorite: Boolean(contact.favorite),
+        note: String(contact.note || ''),
+        createdAt: contact.createdAt || nowIso(),
+        updatedAt: contact.updatedAt || contact.createdAt || nowIso()
+      }));
+      const notes = data.notes.map(normalizeNote);
+      return {
+        version: 1,
+        contacts,
+        notes,
+        selectedId: data.selectedId && contacts.some((contact) => contact.id === data.selectedId) ? data.selectedId : (contacts[0] ? contacts[0].id : null)
+      };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        version: 1,
+        contacts: state.contacts,
+        notes: state.notes,
+        selectedId: state.selectedId
+      }));
+      return true;
+    } catch (error) {
+      if (!storageWarned) {
+        storageWarned = true;
+        showToast('本地保存失败，刷新后数据可能丢失', { type: 'error', duration: 5000 });
+      }
+      return false;
+    }
+  }
+
+  function visibleContacts() {
+    const query = (state.ui && state.ui.query ? state.ui.query : '').trim().toLowerCase();
+    const filter = state.ui ? state.ui.filter : 'all';
+    let list = state.contacts.slice();
+    if (filter === 'fav') list = list.filter((contact) => contact.favorite);
+    if (filter === 'notes') list = list.filter((contact) => noteCountForContact(contact.id) > 0);
+    if (query) list = list.filter((contact) => contactSearchText(contact).includes(query));
+    list.sort((a, b) => Number(b.favorite) - Number(a.favorite));
+    return list;
+  }
+
+  /* ============================================================
+     组件：联系人预览浮层
+     ============================================================ */
+  function closeContactPop() {
+    if (dom.contactPop) dom.contactPop.hidden = true;
+  }
+
+  function showContactPop(contactId, anchor) {
+    const contact = getContact(contactId);
+    if (!contact) return;
+    closeContactPop();
+    const pop = dom.contactPop;
+    pop.textContent = '';
+
+    const head = el('div', 'cp-head');
+    head.appendChild(makeAvatar(contact.name, 38));
+    const main = el('div', 'cp-main');
+    main.appendChild(el('div', 'cp-name', contact.name));
+    main.appendChild(el('div', 'cp-sub', contactSubtitle(contact)));
+    head.appendChild(main);
+    pop.appendChild(head);
+
+    if (contact.phone) {
+      const line = el('div', 'cp-line');
+      line.appendChild(icon('phone'));
+      line.appendChild(el('span', '', contact.phone));
+      pop.appendChild(line);
+    }
+    if (contact.email) {
+      const line = el('div', 'cp-line');
+      line.appendChild(icon('mail'));
+      line.appendChild(el('span', '', contact.email));
+      pop.appendChild(line);
+    }
+    if (contact.tags && contact.tags.length) {
+      const tags = el('div', 'cp-tags');
+      contact.tags.slice(0, 6).forEach((tag) => tags.appendChild(el('span', 'tag', tag)));
+      pop.appendChild(tags);
+    }
+    const foot = el('div', 'cp-foot');
+    const viewBtn = el('button', 'btn btn-soft btn-sm', '查看资料');
+    viewBtn.type = 'button';
+    viewBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      closeContactPop();
+      selectContact(contactId);
+    });
+    foot.appendChild(viewBtn);
+    pop.appendChild(foot);
+
+    pop.hidden = false;
+    const popRect = pop.getBoundingClientRect();
+    const anchorRect = anchor.getBoundingClientRect();
+    const margin = 8;
+    let left = anchorRect.left;
+    left = Math.min(left, window.innerWidth - popRect.width - margin);
+    left = Math.max(margin, left);
+    let top = anchorRect.bottom + 8;
+    if (top + popRect.height > window.innerHeight - margin) {
+      top = anchorRect.top - popRect.height - 8;
+    }
+    top = Math.max(margin, Math.min(top, window.innerHeight - popRect.height - margin));
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+  }
+
+  /* ============================================================
+     Toast / 确认弹层
+     ============================================================ */
+  function hideToast() {
+    if (!dom.toast) return;
+    dom.toast.hidden = true;
+    toastAction = null;
+    if (toastTimer) {
+      clearTimeout(toastTimer);
+      toastTimer = null;
+    }
+  }
+
+  function showToast(message, options) {
+    const opts = options || {};
+    if (!dom.toast) return;
+    if (toastTimer) clearTimeout(toastTimer);
+    dom.toastText.textContent = message;
+    dom.toastIcon.textContent = '';
+    dom.toastIcon.appendChild(icon(opts.type === 'error' ? 'alert' : 'check'));
+    dom.toastIcon.style.color = opts.type === 'error' ? '#ffb4b6' : '#7fe1b4';
+    if (opts.actionLabel && typeof opts.onAction === 'function') {
+      dom.toastAction.hidden = false;
+      dom.toastAction.textContent = opts.actionLabel;
+      toastAction = opts.onAction;
+    } else {
+      dom.toastAction.hidden = true;
+      dom.toastAction.textContent = '';
+      toastAction = null;
+    }
+    dom.toast.hidden = false;
+    dom.toast.style.animation = 'none';
+    void dom.toast.offsetHeight;
+    dom.toast.style.animation = '';
+    toastTimer = setTimeout(() => {
+      dom.toast.hidden = true;
+      toastTimer = null;
+      toastAction = null;
+    }, opts.duration || 4500);
+  }
+
+  function askConfirm(options) {
+    const opts = options || {};
+    closeContactPop();
+    confirmState = {
+      onConfirm: opts.onConfirm || null,
+      onCancel: opts.onCancel || null,
+      restoreFocus: document.activeElement
+    };
+    dom.confirmTitle.textContent = opts.title || '确认操作';
+    dom.confirmText.textContent = opts.text || '';
+    dom.confirmOkBtn.textContent = opts.confirmLabel || '删除';
+    dom.confirmCancelBtn.textContent = opts.cancelLabel || '取消';
+    setIcon(dom.confirmIcon, opts.icon || 'trash');
+    dom.confirmBackdrop.hidden = false;
+    setTimeout(() => {
+      if (!dom.confirmBackdrop.hidden) dom.confirmCancelBtn.focus();
+    }, 0);
+  }
+
+  function closeConfirm(confirmed) {
+    if (!confirmState) return;
+    const st = confirmState;
+    confirmState = null;
+    dom.confirmBackdrop.hidden = true;
+    if (!confirmed && st.restoreFocus && st.restoreFocus.isConnected) {
+      try { st.restoreFocus.focus(); } catch (error) { /* ignore */ }
+    }
+    if (confirmed && st.onConfirm) st.onConfirm();
+    if (!confirmed && st.onCancel) st.onCancel();
+  }
+
+  /* ============================================================
+     联系人列表
+     ============================================================ */
+  function updateCounts() {
+    const total = state.contacts.length;
+    const fav = state.contacts.filter((contact) => contact.favorite).length;
+    const withNotes = state.contacts.filter((contact) => noteCountForContact(contact.id) > 0).length;
+    dom.peopleCount.textContent = String(total);
+    dom.countAll.textContent = String(total);
+    dom.countFav.textContent = String(fav);
+    dom.countNotes.textContent = String(withNotes);
+    dom.filterBtns.forEach((button) => {
+      const active = button.dataset.filter === state.ui.filter;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', String(active));
+    });
+  }
+
+  function updateSearchUI() {
+    const value = state.ui.query || '';
+    dom.searchClear.hidden = !value;
+    dom.searchKbd.hidden = !!value;
+  }
+
+  function renderEmptyList(options) {
+    const box = el('div', 'list-empty');
+    const orb = el('div', 'empty-orb');
+    orb.appendChild(icon(options.icon || 'users'));
+    box.appendChild(orb);
+    box.appendChild(el('div', 'list-empty-title', options.title));
+    if (options.desc) box.appendChild(el('div', 'list-empty-desc', options.desc));
+    if (options.actionLabel && options.onAction) {
+      const actions = el('div', 'list-empty-actions');
+      const button = el('button', 'btn-link', options.actionLabel);
+      button.type = 'button';
+      button.addEventListener('click', options.onAction);
+      actions.appendChild(button);
+      box.appendChild(actions);
+    }
+    dom.peopleList.appendChild(box);
+  }
+
+  function renderPeople() {
+    updateCounts();
+    dom.peopleList.textContent = '';
+    const contacts = visibleContacts();
+    const query = (state.ui.query || '').trim();
+
+    if (!state.contacts.length) {
+      renderEmptyList({
+        icon: 'users',
+        title: '还没有联系人',
+        desc: '先添加一位常用联系人，之后在笔记里输入 @ 就能直接提及。',
+        actionLabel: '添加联系人',
+        onAction: () => openContactModal(null, {})
+      });
+      return;
+    }
+    if (!contacts.length) {
+      if (query) {
+        renderEmptyList({
+          icon: 'search',
+          title: '没有找到“' + truncate(query, 14) + '”',
+          desc: '换个关键词试试，或者新增一位联系人。',
+          actionLabel: '清空搜索',
+          onAction: () => {
+            state.ui.query = '';
+            dom.searchInput.value = '';
+            updateSearchUI();
+            renderPeople();
+            dom.searchInput.focus();
+          }
+        });
+      } else if (state.ui.filter === 'fav') {
+        renderEmptyList({
+          icon: 'star',
+          title: '还没有常用联系人',
+          desc: '点击联系人旁的星标，把常联系的人固定在这里。',
+          actionLabel: '查看全部',
+          onAction: () => setFilter('all')
+        });
+      } else {
+        renderEmptyList({
+          icon: 'note',
+          title: '还没有联系人被引用',
+          desc: '在笔记里输入 @ 提及联系人后，这里会自动出现。',
+          actionLabel: '查看全部',
+          onAction: () => setFilter('all')
+        });
+      }
+      return;
+    }
+
+    const fragment = document.createDocumentFragment();
+    contacts.forEach((contact) => {
+      const row = el('button', 'person-row' + (contact.id === state.selectedId ? ' active' : ''));
+      row.type = 'button';
+      row.dataset.id = contact.id;
+      if (contact.id === state.selectedId) row.setAttribute('aria-current', 'true');
+      row.appendChild(makeAvatar(contact.name, 38));
+
+      const main = el('span', 'person-main');
+      const line = el('span', 'person-line');
+      line.appendChild(el('span', 'person-name', contact.name));
+      if (contact.favorite) line.appendChild(icon('star-fill', 'person-fav'));
+      main.appendChild(line);
+      main.appendChild(el('span', 'person-sub', contactSubtitle(contact)));
+      row.appendChild(main);
+
+      const count = noteCountForContact(contact.id);
+      if (count > 0) {
+        const pill = el('span', 'person-count');
+        pill.title = '被引用 ' + count + ' 篇笔记';
+        pill.appendChild(icon('note'));
+        pill.appendChild(document.createTextNode(String(count)));
+        row.appendChild(pill);
+      }
+      row.addEventListener('click', () => selectContact(contact.id));
+      fragment.appendChild(row);
+    });
+    dom.peopleList.appendChild(fragment);
+  }
+
+  function setFilter(filter) {
+    if (!['all', 'fav', 'notes'].includes(filter)) return;
+    state.ui.filter = filter;
+    renderPeople();
+  }
+
+  /* ============================================================
+     联系人详情与相关笔记
+     ============================================================ */
+  function renderEmptyDetail() {
+    const hasContacts = state.contacts.length > 0;
+    const box = el('div', 'detail-empty');
+    const orb = el('div', 'empty-orb large');
+    orb.appendChild(icon(hasContacts ? 'users' : 'plus'));
+    box.appendChild(orb);
+    box.appendChild(el('h2', '', hasContacts ? '选择一位联系人' : '从添加联系人开始'));
+    box.appendChild(el('p', '', hasContacts
+      ? '在左侧选择联系人，查看资料和笔记中引用 TA 的片段。'
+      : '添加联系人后，笔记中 @ 提及 TA 的片段会汇总在这里。'));
+    const button = el('button', 'btn btn-primary', hasContacts ? '查看全部联系人' : '添加联系人');
+    button.type = 'button';
+    button.addEventListener('click', () => {
+      if (!hasContacts) openContactModal(null, {});
+      else {
+        setFilter('all');
+        if (state.ui.query) {
+          state.ui.query = '';
+          dom.searchInput.value = '';
+          updateSearchUI();
+          renderPeople();
+        }
+      }
+    });
+    box.appendChild(button);
+    dom.detailContent.appendChild(box);
+  }
+
+  function addFact(parent, contact, options) {
+    const row = el('div', 'fact');
+    const ic = el('div', 'fact-ic');
+    ic.appendChild(icon(options.icon));
+    row.appendChild(ic);
+    const main = el('div', 'fact-main');
+    main.appendChild(el('div', 'fact-label', options.label));
+    const value = el('div', 'fact-value' + (options.empty ? ' fact-empty' : ''));
+    if (options.empty) value.textContent = options.emptyText || '未填写';
+    else if (options.node) value.appendChild(options.node);
+    else value.textContent = options.value;
+    main.appendChild(value);
+    row.appendChild(main);
+
+    if (options.empty) {
+      const add = el('button', 'fact-act fact-add', '添加');
+      add.type = 'button';
+      add.title = '添加' + options.label;
+      add.addEventListener('click', () => openContactModal(contact, { focusField: options.field }));
+      row.appendChild(add);
+    } else if (options.copyText) {
+      const copy = el('button', 'fact-act');
+      copy.type = 'button';
+      copy.title = '复制' + options.label;
+      copy.setAttribute('aria-label', '复制' + options.label);
+      copy.appendChild(icon('copy'));
+      copy.addEventListener('click', () => copyText(options.copyText, options.label));
+      row.appendChild(copy);
+    } else {
+      const edit = el('button', 'fact-act');
+      edit.type = 'button';
+      edit.title = '编辑' + options.label;
+      edit.setAttribute('aria-label', '编辑' + options.label);
+      edit.appendChild(icon('edit'));
+      edit.addEventListener('click', () => openContactModal(contact, { focusField: options.field }));
+      row.appendChild(edit);
+    }
+    parent.appendChild(row);
+  }
+
+  function copyText(text, label) {
+    const done = () => showToast('已复制' + label);
+    const fallback = () => {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      area.style.pointerEvents = 'none';
+      document.body.appendChild(area);
+      area.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (error) { ok = false; }
+      area.remove();
+      if (ok) done();
+      else showToast('复制失败，请手动复制', { type: 'error' });
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  function openNoteReference(note, contactId, ref) {
+    const detail = {
+      id: note.id,
+      noteId: note.id,
+      title: note.title || '未命名笔记',
+      contactId: contactId || null,
+      mentionIndex: ref ? ref.mentionIndex : 0,
+      segmentIndex: ref ? ref.segmentIndex : -1,
+      anchor: contactId ? 'mention-' + contactId + '-' + (ref ? ref.mentionIndex : 0) : null
+    };
+    closeContactPop();
+    emit('note-open', detail);
+    const config = window.contactsConfig = window.contactsConfig || {};
+    if (typeof config.onOpenNote === 'function') {
+      config.onOpenNote(detail);
+      return;
+    }
+    showToast('打开笔记「' + truncate(detail.title, 18) + '」', { duration: 2600 });
+  }
+
+  function createNoteCard(note, contactId, ref) {
+    const card = el('div', 'note-card');
+    card.tabIndex = 0;
+    card.setAttribute('role', 'button');
+    card.setAttribute('aria-label', '打开笔记：' + (note.title || '未命名笔记'));
+    card.appendChild(el('div', 'note-title', note.title || '未命名笔记'));
+
+    const body = el('div', 'note-body note-excerpt');
+    const excerpt = ref ? buildNoteExcerpt(note, contactId, ref) : [];
+    if (!excerpt.length) {
+      body.classList.add('note-body-empty');
+      body.textContent = '（引用内容为空）';
+    } else {
+      excerpt.forEach((segment) => {
+        if (segment.type === 'mention') {
+          const label = '@' + resolveMentionName(segment);
+          if (segment.target) body.appendChild(el('mark', 'mention-mark', label));
+          else body.appendChild(document.createTextNode(label));
+        } else {
+          body.appendChild(document.createTextNode(segment.text));
+        }
+      });
+    }
+    card.appendChild(body);
+
+    const meta = el('div', 'note-meta');
+    const time = el('span', 'note-time');
+    time.appendChild(icon('clock'));
+    time.appendChild(document.createTextNode('更新于 ' + formatTime(note.updatedAt)));
+    meta.appendChild(time);
+    const open = el('span', 'note-open-btn');
+    open.appendChild(document.createTextNode('打开笔记'));
+    open.appendChild(icon('arrow-right'));
+    meta.appendChild(open);
+    card.appendChild(meta);
+
+    const activate = (event) => {
+      if (event) event.preventDefault();
+      openNoteReference(note, contactId, ref);
+    };
+    card.addEventListener('click', activate);
+    card.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        activate(event);
+      }
+    });
+    return card;
+  }
+
+  function renderDetail() {
+    closeContactPop();
+    dom.detailContent.textContent = '';
+    const contact = state.selectedId ? getContact(state.selectedId) : null;
+    if (!contact) {
+      renderEmptyDetail();
+      return;
+    }
+
+    const inner = el('div', 'detail-inner');
+    const profile = el('div', 'profile');
+
+    const head = el('div', 'profile-head');
+    head.appendChild(makeAvatar(contact.name, 64));
+    const main = el('div', 'profile-main');
+    main.appendChild(el('h2', 'profile-name', contact.name));
+    main.appendChild(el('p', 'profile-role', contactSubtitle(contact)));
+    if (contact.tags && contact.tags.length) {
+      const tags = el('div', 'profile-tags');
+      contact.tags.forEach((tag) => tags.appendChild(el('span', 'tag', tag)));
+      main.appendChild(tags);
+    }
+    head.appendChild(main);
+    profile.appendChild(head);
+
+    const actions = el('div', 'profile-actions');
+    const star = el('button', 'icon-btn star-btn' + (contact.favorite ? ' is-fav' : ''));
+    star.type = 'button';
+    star.setAttribute('aria-pressed', String(Boolean(contact.favorite)));
+    star.title = contact.favorite ? '取消常用' : '设为常用';
+    star.setAttribute('aria-label', star.title);
+    star.appendChild(icon('star', contact.favorite ? 'ic-fill' : ''));
+    star.addEventListener('click', () => {
+      contact.favorite = !contact.favorite;
+      saveState();
+      renderPeople();
+      star.classList.toggle('is-fav', contact.favorite);
+      star.setAttribute('aria-pressed', String(contact.favorite));
+      star.title = contact.favorite ? '取消常用' : '设为常用';
+      star.setAttribute('aria-label', star.title);
+      star.textContent = '';
+      star.appendChild(icon('star', contact.favorite ? 'ic-fill' : ''));
+      showToast(contact.favorite ? '已将「' + contact.name + '」设为常用' : '已取消常用');
+    });
+    actions.appendChild(star);
+
+    const editBtn = el('button', 'btn btn-soft btn-sm');
+    editBtn.type = 'button';
+    editBtn.appendChild(icon('edit'));
+    editBtn.appendChild(document.createTextNode('编辑'));
+    editBtn.addEventListener('click', () => openContactModal(contact, {}));
+    actions.appendChild(editBtn);
+    profile.appendChild(actions);
+
+    const facts = el('div', 'facts');
+    addFact(facts, contact, {
+      icon: 'phone', label: '手机号', field: 'phone', value: contact.phone,
+      empty: !contact.phone, emptyText: '未填写手机号', copyText: contact.phone
+    });
+    addFact(facts, contact, {
+      icon: 'mail', label: '邮箱', field: 'email', value: contact.email,
+      empty: !contact.email, emptyText: '未填写邮箱', copyText: contact.email
+    });
+    const deptValue = [contact.dept, contact.role].filter(Boolean).join(' · ');
+    addFact(facts, contact, {
+      icon: 'users', label: '部门 / 职位', field: 'dept', value: deptValue,
+      empty: !deptValue, emptyText: '未设置部门与职位'
+    });
+    addFact(facts, contact, {
+      icon: 'building', label: '公司', field: 'company', value: contact.company,
+      empty: !contact.company, emptyText: '未填写公司'
+    });
+    addFact(facts, contact, {
+      icon: 'note', label: '备注', field: 'note', value: contact.note,
+      empty: !contact.note, emptyText: '没有备注'
+    });
+    profile.appendChild(facts);
+    inner.appendChild(profile);
+
+    const notesCol = el('div', 'notes-col');
+    const notes = notesForContact(contact.id);
+
+    const notesHead = el('div', 'notes-head');
+    const notesTitle = el('h3', 'notes-title');
+    notesTitle.appendChild(icon('note'));
+    notesTitle.appendChild(document.createTextNode('相关笔记'));
+    notesTitle.appendChild(el('span', 'count-pill', String(notes.length)));
+    notesHead.appendChild(notesTitle);
+    const sort = el('span', 'notes-sort');
+    sort.appendChild(icon('clock'));
+    sort.appendChild(document.createTextNode('按最近更新'));
+    notesHead.appendChild(sort);
+    notesCol.appendChild(notesHead);
+
+
+    if (!notes.length) {
+      const empty = el('div', 'notes-empty');
+      const orb = el('div', 'empty-orb');
+      orb.appendChild(icon('note'));
+      empty.appendChild(orb);
+      empty.appendChild(el('div', 'notes-empty-title', '还没有笔记引用'));
+      empty.appendChild(el('div', 'notes-empty-desc', '在笔记里输入 @ 提及 ' + contact.name + ' 后，对应的引用片段会显示在这里。'));
+      notesCol.appendChild(empty);
+    } else {
+      const list = el('div', 'notes-list');
+      notes.forEach((note) => {
+        const refs = mentionRefsForNote(note, contact.id);
+        if (refs.length) list.appendChild(createNoteCard(note, contact.id, refs[0]));
+      });
+      notesCol.appendChild(list);
+    }
+
+    inner.appendChild(notesCol);
+    dom.detailContent.appendChild(inner);
+  }
+
+  function selectContact(id) {
+    if (!getContact(id)) return;
+    closeContactPop();
+    state.selectedId = id;
+    if (!visibleContacts().some((contact) => contact.id === id)) {
+      state.ui.query = '';
+      state.ui.filter = 'all';
+      dom.searchInput.value = '';
+      updateSearchUI();
+    }
+    saveState();
+    if (window.matchMedia('(max-width: 860px)').matches) dom.board.classList.add('mobile-detail');
+    renderAll();
+    dom.detailPanel.scrollTop = 0;
+    emit('select', { id });
+  }
+
+  function renderAll() {
+    renderPeople();
+    renderDetail();
+  }
+
+  /* ============================================================
+     联系人表单
+     ============================================================ */
+  function showContactFormError(message, fieldName) {
+    dom.contactFormError.textContent = message;
+    dom.contactFormError.hidden = false;
+    $$('input,textarea', dom.contactForm).forEach((input) => input.classList.remove('invalid'));
+    const field = dom.contactForm.elements[fieldName];
+    if (field) {
+      field.classList.add('invalid');
+      field.focus();
+    }
+  }
+
+  function clearContactFormError() {
+    dom.contactFormError.hidden = true;
+    dom.contactFormError.textContent = '';
+    $$('input,textarea', dom.contactForm).forEach((input) => input.classList.remove('invalid'));
+  }
+
+  function openContactModal(contact, options) {
+    const opts = options || {};
+    const isEdit = Boolean(contact);
+    contactModalState = {
+      mode: isEdit ? 'edit' : 'create',
+      contactId: isEdit ? contact.id : null,
+      options: opts,
+      restoreFocus: document.activeElement
+    };
+    dom.contactForm.reset();
+    clearContactFormError();
+    const form = dom.contactForm.elements;
+    if (isEdit) {
+      form.name.value = contact.name || '';
+      form.phone.value = contact.phone || '';
+      form.email.value = contact.email || '';
+      form.dept.value = contact.dept || '';
+      form.role.value = contact.role || '';
+      form.company.value = contact.company || '';
+      form.tags.value = (contact.tags || []).join(', ');
+      form.note.value = contact.note || '';
+    } else {
+      const preset = opts.preset || {};
+      form.name.value = preset.name || '';
+      if (preset.phone) form.phone.value = preset.phone;
+      if (preset.email) form.email.value = preset.email;
+      if (preset.dept) form.dept.value = preset.dept;
+      if (preset.role) form.role.value = preset.role;
+      if (preset.company) form.company.value = preset.company;
+      if (preset.tags) form.tags.value = Array.isArray(preset.tags) ? preset.tags.join(', ') : String(preset.tags);
+      if (preset.note) form.note.value = preset.note;
+    }
+    applyAvatar(dom.contactAvatarPreview, form.name.value, 46);
+    dom.contactModalTitle.textContent = isEdit ? '编辑联系人' : '添加联系人';
+    dom.contactSaveBtn.textContent = opts.saveLabel || (isEdit ? '保存修改' : '添加联系人');
+    dom.deleteContactBtn.hidden = !isEdit;
+    dom.contactModalBackdrop.hidden = false;
+    setTimeout(() => {
+      if (dom.contactModalBackdrop.hidden) return;
+      const targetName = opts.focusField || 'name';
+      const target = dom.contactForm.elements[targetName] || dom.contactForm.elements.name;
+      if (target) {
+        try { target.focus(); if (target.select && targetName !== 'note') target.select(); } catch (error) { /* ignore */ }
+      }
+    }, 20);
+  }
+
+  function closeContactModal(options) {
+    const opts = options || {};
+    if (dom.contactModalBackdrop.hidden) return;
+    const st = contactModalState;
+    contactModalState = null;
+    dom.contactModalBackdrop.hidden = true;
+    clearContactFormError();
+    if (!opts.skipCancel && st && st.options && st.options.onCancel) st.options.onCancel();
+    if (opts.restoreFocus !== false && st && st.restoreFocus && st.restoreFocus.isConnected) {
+      setTimeout(() => { try { st.restoreFocus.focus(); } catch (error) { /* ignore */ } }, 0);
+    }
+  }
+
+  function handleContactSubmit(event) {
+    event.preventDefault();
+    if (!contactModalState) return;
+    const form = dom.contactForm.elements;
+    const name = form.name.value.trim();
+    if (!name) {
+      showContactFormError('请填写联系人姓名', 'name');
+      return;
+    }
+    const email = form.email.value.trim();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showContactFormError('邮箱格式看起来不太对', 'email');
+      return;
+    }
+    const st = contactModalState;
+    const opts = st.options || {};
+    const now = nowIso();
+    let contact;
+    if (st.mode === 'edit') {
+      contact = getContact(st.contactId);
+      if (!contact) {
+        closeContactModal({ skipCancel: true, restoreFocus: false });
+        return;
+      }
+      contact.name = name;
+      contact.phone = form.phone.value.trim();
+      contact.email = email;
+      contact.dept = form.dept.value.trim();
+      contact.role = form.role.value.trim();
+      contact.company = form.company.value.trim();
+      contact.tags = parseTags(form.tags.value);
+      contact.note = form.note.value.trim();
+      contact.updatedAt = now;
+    } else {
+      contact = {
+        id: uid('c'),
+        name,
+        phone: form.phone.value.trim(),
+        email,
+        dept: form.dept.value.trim(),
+        role: form.role.value.trim(),
+        company: form.company.value.trim(),
+        tags: parseTags(form.tags.value),
+        favorite: false,
+        note: form.note.value.trim(),
+        createdAt: now,
+        updatedAt: now
+      };
+      state.contacts.unshift(contact);
+    }
+    closeContactModal({ skipCancel: true, restoreFocus: false });
+    closeContactPop();
+    if (st.mode === 'create' && opts.select !== false) {
+      state.selectedId = contact.id;
+    } else if (!state.selectedId) {
+      state.selectedId = contact.id;
+    }
+    saveState();
+    renderAll();
+    showToast(st.mode === 'edit' ? '已保存联系人' : '已添加联系人');
+    emit('contact', { id: contact.id, action: st.mode === 'edit' ? 'updated' : 'created' });
+  }
+
+  function toggleFavorite(contact) {
+    contact.favorite = !contact.favorite;
+    saveState();
+    renderPeople();
+  }
+
+  /* ============================================================
+     删除与撤销
+     ============================================================ */
+  function performDeleteContact(contactId) {
+    const contact = getContact(contactId);
+    if (!contact) return;
+    const backup = clone({
+      contacts: state.contacts,
+      notes: state.notes,
+      selectedId: state.selectedId
+    });
+    const index = state.contacts.findIndex((item) => item.id === contactId);
+    const name = contact.name;
+    state.contacts = state.contacts.filter((item) => item.id !== contactId);
+    state.notes.forEach((note) => {
+      if (Array.isArray(note.segments)) {
+        const converted = [];
+        note.segments.forEach((segment) => {
+          if (segment.type === 'mention' && segment.id === contactId) {
+            const last = converted[converted.length - 1];
+            const text = '@' + name;
+            if (last && last.type === 'text') last.text += text;
+            else converted.push({ type: 'text', text });
+          } else {
+            converted.push(segment);
+          }
+        });
+        note.segments = normalizeSegments(converted);
+      }
+    });
+    if (state.selectedId === contactId) {
+      const next = state.contacts[Math.min(index, state.contacts.length - 1)];
+      state.selectedId = next ? next.id : null;
+      if (!next) dom.board.classList.remove('mobile-detail');
+    }
+    saveState();
+    closeContactPop();
+    renderAll();
+    showToast('已删除联系人「' + name + '」', {
+      actionLabel: '撤销',
+      duration: 7000,
+      onAction: () => {
+        state.contacts = backup.contacts;
+        state.notes = backup.notes;
+        state.selectedId = backup.selectedId;
+        saveState();
+        renderAll();
+        showToast('已恢复联系人');
+      }
+    });
+    emit('contact', { id: contactId, action: 'deleted' });
+  }
+
+  /* ============================================================
+     事件绑定
+     ============================================================ */
+  function bindEvents() {
+    dom.searchInput.addEventListener('input', () => {
+      state.ui.query = dom.searchInput.value;
+      updateSearchUI();
+      renderPeople();
+    });
+    dom.searchInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        const first = visibleContacts()[0];
+        if (first) {
+          event.preventDefault();
+          selectContact(first.id);
+        }
+      } else if (event.key === 'Escape' && dom.searchInput.value) {
+        event.preventDefault();
+        dom.searchInput.value = '';
+        state.ui.query = '';
+        updateSearchUI();
+        renderPeople();
+      }
+    });
+    dom.searchClear.addEventListener('click', () => {
+      dom.searchInput.value = '';
+      state.ui.query = '';
+      updateSearchUI();
+      renderPeople();
+      dom.searchInput.focus();
+    });
+    dom.filterBtns.forEach((button) => {
+      button.addEventListener('click', () => setFilter(button.dataset.filter));
+    });
+
+    dom.addContactBtnSide.addEventListener('click', () => openContactModal(null, {}));
+    dom.backBtn.addEventListener('click', () => {
+      dom.board.classList.remove('mobile-detail');
+    });
+
+    dom.contactForm.addEventListener('submit', handleContactSubmit);
+    dom.contactModalClose.addEventListener('click', () => closeContactModal({}));
+    dom.contactCancelBtn.addEventListener('click', () => closeContactModal({}));
+    dom.contactModalBackdrop.addEventListener('pointerdown', (event) => {
+      if (event.target === dom.contactModalBackdrop) closeContactModal({});
+    });
+    dom.contactForm.elements.name.addEventListener('input', () => {
+      applyAvatar(dom.contactAvatarPreview, dom.contactForm.elements.name.value, 46);
+      dom.contactForm.elements.name.classList.remove('invalid');
+      if (!dom.contactFormError.hidden) clearContactFormError();
+    });
+    $$('input,textarea', dom.contactForm).forEach((input) => {
+      input.addEventListener('input', () => {
+        input.classList.remove('invalid');
+      });
+    });
+    dom.deleteContactBtn.addEventListener('click', () => {
+      if (!contactModalState || contactModalState.mode !== 'edit') return;
+      const contact = getContact(contactModalState.contactId);
+      if (!contact) return;
+      askConfirm({
+        icon: 'trash',
+        title: '删除联系人「' + contact.name + '」？',
+        text: '相关笔记会保留，笔记里对 TA 的 @ 提及会转为普通文字。删除后可在提示消失前撤销。',
+        confirmLabel: '删除联系人',
+        onConfirm: () => {
+          closeContactModal({ skipCancel: true, restoreFocus: false });
+          performDeleteContact(contact.id);
+        }
+      });
+    });
+
+    dom.confirmCancelBtn.addEventListener('click', () => closeConfirm(false));
+    dom.confirmOkBtn.addEventListener('click', () => closeConfirm(true));
+    dom.confirmBackdrop.addEventListener('pointerdown', (event) => {
+      if (event.target === dom.confirmBackdrop) closeConfirm(false);
+    });
+
+    dom.toastAction.addEventListener('click', () => {
+      const action = toastAction;
+      hideToast();
+      if (action) action();
+    });
+
+    document.addEventListener('pointerdown', (event) => {
+      if (dom.contactPop && !dom.contactPop.hidden && !dom.contactPop.contains(event.target)) {
+        closeContactPop();
+      }
+    });
+
+    document.addEventListener('keydown', handleGlobalKeydown);
+
+  }
+
+  function handleGlobalKeydown(event) {
+    if (!dom.confirmBackdrop.hidden) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeConfirm(false);
+      } else if (event.key === 'Tab') {
+        trapFocus(event, dom.confirmCard);
+      }
+      return;
+    }
+    if (event.key === 'Escape') {
+      if (dom.contactPop && !dom.contactPop.hidden) {
+        event.preventDefault();
+        closeContactPop();
+        return;
+      }
+      if (!dom.contactModalBackdrop.hidden) {
+        event.preventDefault();
+        closeContactModal({});
+        return;
+      }
+    }
+    if (!dom.contactModalBackdrop.hidden && event.key === 'Tab') {
+      trapFocus(event, dom.contactModalCard);
+      return;
+    }
+    if (dom.contactModalBackdrop.hidden && dom.confirmBackdrop.hidden) {
+      const inEditable = event.target && event.target.closest && event.target.closest('input,textarea,[contenteditable="true"]');
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        dom.searchInput.focus();
+        dom.searchInput.select();
+        return;
+      }
+      if (!inEditable && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        if (event.key === 'n' || event.key === 'N') {
+          event.preventDefault();
+          openContactModal(null, {});
+          return;
+        }
+        if (event.key === '/') {
+          event.preventDefault();
+          dom.searchInput.focus();
+          dom.searchInput.select();
+          return;
+        }
+      }
+    }
+  }
+
+  function trapFocus(event, container) {
+    const focusables = $$('button:not([disabled]):not([hidden]), input:not([disabled]), textarea:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])', container)
+      .filter((el) => el.offsetParent !== null || el === document.activeElement);
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  /* ============================================================
+     初始化
+     ============================================================ */
+  function captureDom() {
+    dom.board = $('#board');
+    dom.peopleList = $('#peopleList');
+    dom.peopleCount = $('#peopleCount');
+    dom.detailPanel = $('#detailPanel');
+    dom.detailContent = $('#detailContent');
+    dom.searchInput = $('#searchInput');
+    dom.searchClear = $('#searchClear');
+    dom.searchKbd = $('#searchKbd');
+    dom.filterBtns = $$('.seg-btn');
+    dom.countAll = $('#countAll');
+    dom.countFav = $('#countFav');
+    dom.countNotes = $('#countNotes');
+    dom.addContactBtnSide = $('#addContactBtnSide');
+    dom.backBtn = $('#backBtn');
+
+    dom.contactModalBackdrop = $('#contactModalBackdrop');
+    dom.contactModalCard = $('#contactModalCard');
+    dom.contactModalTitle = $('#contactModalTitle');
+    dom.contactAvatarPreview = $('#contactAvatarPreview');
+    dom.contactModalClose = $('#contactModalClose');
+    dom.contactForm = $('#contactForm');
+    dom.contactFormError = $('#contactFormError');
+    dom.contactSaveBtn = $('#contactSaveBtn');
+    dom.contactCancelBtn = $('#contactCancelBtn');
+    dom.deleteContactBtn = $('#deleteContactBtn');
+
+    dom.confirmBackdrop = $('#confirmBackdrop');
+    dom.confirmCard = $('#confirmCard');
+    dom.confirmIcon = $('#confirmIcon');
+    dom.confirmTitle = $('#confirmTitle');
+    dom.confirmText = $('#confirmText');
+    dom.confirmCancelBtn = $('#confirmCancelBtn');
+    dom.confirmOkBtn = $('#confirmOkBtn');
+
+    dom.contactPop = $('#contactPop');
+    dom.toast = $('#toast');
+    dom.toastIcon = $('#toastIcon');
+    dom.toastText = $('#toastText');
+    dom.toastAction = $('#toastAction');
+
+  }
+
+  function applyParams() {
+    const params = new URLSearchParams(location.search);
+    if (params.get('reset') === '1') {
+      try { localStorage.removeItem(STORAGE_KEY); } catch (error) { /* ignore */ }
+      params.delete('reset');
+      const query = params.toString();
+      try {
+        history.replaceState({}, '', location.pathname + (query ? '?' + query : '') + location.hash);
+      } catch (error) { /* ignore */ }
+    }
+    $$('.js-mod').forEach((span) => { span.textContent = IS_MAC ? '⌘' : 'Ctrl'; });
+  }
+
+  function bindApi() {
+    window.contactsApp = {
+      version: '1.1.0',
+      openContact(idOrName) {
+        const key = String(idOrName || '').trim();
+        if (!key) return false;
+        let contact = getContact(key);
+        if (!contact) contact = state.contacts.find((c) => String(c.name || '').trim() === key);
+        if (!contact) return false;
+        selectContact(contact.id);
+        return true;
+      },
+      openNote(noteId, contactId) {
+        const note = getNote(noteId);
+        if (!note) return false;
+        let targetId = contactId || state.selectedId;
+        let refs = targetId ? mentionRefsForNote(note, targetId) : [];
+        if (!refs.length) {
+          const segments = normalizeSegments(note.segments);
+          const firstIndex = segments.findIndex((segment) => segment.type === 'mention');
+          if (firstIndex >= 0) {
+            targetId = segments[firstIndex].id;
+            refs = [{ segmentIndex: firstIndex, mentionIndex: 0 }];
+          }
+        }
+        openNoteReference(note, targetId, refs[0] || null);
+        return true;
+      },
+      openAddContact() { openContactModal(null, {}); },
+      search(query) {
+        state.ui.query = String(query || '');
+        dom.searchInput.value = state.ui.query;
+        updateSearchUI();
+        renderPeople();
+      },
+      setNotes(notes) {
+        state.notes = (Array.isArray(notes) ? notes : []).map(normalizeNote);
+        saveState();
+        renderAll();
+        return true;
+      },
+      getData() {
+        return clone({ contacts: state.contacts, notes: state.notes, selectedId: state.selectedId });
+      },
+      setTheme(theme) {
+        const dark = theme === 'dark' || theme === 'ink';
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        try { localStorage.setItem('contacts.theme', dark ? 'dark' : 'light'); } catch (e) {}
+        return dark ? 'dark' : 'light';
+      },
+      getTheme() {
+        return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+      },
+      reset() {
+        state = seedState();
+        state.ui = { query: '', filter: 'all' };
+        saveState();
+        renderAll();
+      }
+    };
+  }
+
+  function init() {
+    applyParams();
+    try {
+      const savedTheme = new URLSearchParams(location.search).get('theme') || localStorage.getItem('contacts.theme');
+      if (savedTheme === 'dark' || savedTheme === 'ink') document.documentElement.dataset.theme = 'dark';
+    } catch (e) {}
+    captureDom();
+    const loaded = loadState();
+    state = loaded || seedState();
+    state.ui = { query: '', filter: 'all' };
+    if (!state.selectedId && state.contacts.length) state.selectedId = state.contacts[0].id;
+    saveState();
+    updateSearchUI();
+    bindEvents();
+    bindApi();
+    renderAll();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+
+</script>
+</body>
+</html>

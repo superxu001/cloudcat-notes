@@ -1,0 +1,169 @@
+/* 云猫笔记 · 待办模块移动端适配（仅 todo.html 加载） */
+html.m-page-todo{height: 100%; -webkit-text-size-adjust: 100%;}
+html.m-page-todo body{height: 100%; overflow: hidden; overscroll-behavior: none;}
+@media (max-width: 900px){
+  html.m-page-todo .app{height: 100%; overflow: hidden;}
+  html.m-page-todo .rail{display: none !important;}
+
+  /* 主侧栏改为抽屉（覆盖 host 模式下强制常驻的桌面规则） */
+  html.m-page-todo .sidebar{
+    position: fixed !important; left: 0 !important; top: 0 !important; bottom: 0 !important;
+    width: min(84vw, 310px) !important; height: 100%; z-index: 960 !important;
+    display: flex !important; flex: none !important;
+    transform: translateX(-104%) !important; transition: transform .24s cubic-bezier(.2,.75,.25,1) !important;
+    box-shadow: none !important;
+    background: var(--bg-side);
+  }
+  html.m-page-todo .app.side-open .sidebar{transform: none !important; box-shadow: 10px 0 36px rgba(15, 23, 42, .22) !important;}
+  html.m-page-todo .side-panel{width: 100% !important; flex: 1 1 auto !important; height: 100%; border-right: 0; padding-bottom: env(safe-area-inset-bottom, 0px);}
+  html.m-page-todo .side-scroll{overflow-y: auto; -webkit-overflow-scrolling: touch; padding-top: 42px;}
+  html.m-page-todo .side-close{
+    display: grid !important; position: absolute; top: 8px; right: 8px;
+    width: 40px; height: 40px; border-radius: 10px; z-index: 5;
+    background: var(--bg); color: var(--ink-2);
+  }
+  html.m-page-todo .side-close .ic{width: 18px; height: 18px;}
+  html.m-page-todo .side-scrim{display: none; position: fixed; inset: 0; background: rgba(15, 19, 26, .44); z-index: 950;}
+  html.m-page-todo .app.side-open .side-scrim{display: block;}
+  /* 移动端侧栏底部不显示主题/键盘/撤销等信息行 */
+  html.m-page-todo .side-foot,
+  html.m-page-todo.is-host .side-foot{display: none !important;}
+  html.m-page-todo .nav-item{min-height: 44px; font-size: 15px; border-radius: 9px;}
+  html.m-page-todo .nav-item .nav-more{width: 32px; height: 32px; opacity: 1;}
+  html.m-page-todo .side-sec-add{opacity: 1; width: 32px; height: 32px;}
+  html.m-page-todo .side-list-row,.html.m-page-todo .side-list-item{min-height: 42px; font-size: 14.5px;}
+  html.m-page-todo .side-tags .tag-chip,.html.m-page-todo .side-tags button{min-height: 32px; font-size: 13px;}
+
+  /* 顶部工具栏：适配二级栏，大触控区域 */
+  html.m-page-todo.is-host .menu-btn{display: grid !important;}
+  html.m-page-todo .topbar{height: 52px;}
+  html.m-page-todo .topbar-in{height: 52px; padding: 0 6px; gap: 2px;}
+  html.m-page-todo .menu-btn{width: 42px; height: 42px; border-radius: 10px;}
+  html.m-page-todo .icon-btn{width: 40px; height: 40px; border-radius: 9px;}
+  html.m-page-todo .icon-btn .ic{width: 19px; height: 19px;}
+  html.m-page-todo .tb-title{font-size: 18px; max-width: none; flex: 1 1 auto; margin-left: 2px;}
+  html.m-page-todo .tb-actions{gap: 3px;}
+  html.m-page-todo .seg{margin-right: 2px;}
+  html.m-page-todo .seg button{width: 38px; height: 38px; border-radius: 9px;}
+  html.m-page-todo .topbar.search-open .tb-search{
+    display: flex; position: absolute; left: 8px; right: 8px; top: 5px;
+    height: 42px; margin: 0; padding: 0 12px; z-index: 8; border-radius: 11px;
+    background: var(--bg); border: 1px solid var(--line);
+    box-shadow: 0 6px 20px rgba(15, 23, 42, .14);
+  }
+  html.m-page-todo .tb-search input{font-size: 16px;}
+
+  /* 内容区 */
+  html.m-page-todo .content{-webkit-overflow-scrolling: touch;}
+  html.m-page-todo .content-inner{padding: 2px 12px calc(100px + env(safe-area-inset-bottom, 0px)) 12px;}
+  html.m-page-todo .addbar{border-radius: 12px; min-height: 46px;}
+  html.m-page-todo #quickInput,.html.m-page-todo .add-line textarea{font-size: 16px !important; line-height: 1.5;}
+  html.m-page-todo .task{padding-top: 12px; padding-bottom: 12px; min-height: 48px;}
+  html.m-page-todo .task .t-check,
+  html.m-page-todo .t-check{width: 24px; height: 24px; min-width: 24px;}
+  html.m-page-todo .task .t-title{font-size: 15.5px; line-height: 1.5;}
+  html.m-page-todo .task .t-more{width: 38px; height: 38px; opacity: .8 !important; pointer-events: auto !important; border-radius: 9px;}
+  html.m-page-todo .task .t-meta{font-size: 12px;}
+  html.m-page-todo .task .prio-bar{width: 3px;}
+
+  /* 任务详情抽屉 → 全屏 */
+  html.m-page-todo .drawer{
+    position: fixed !important; left: 0 !important; right: 0 !important; top: 0 !important; bottom: 0 !important;
+    width: 100% !important; max-width: 100% !important; flex-basis: auto !important; height: 100dvh;
+    z-index: 980 !important; border-left: 0 !important;
+    padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  html.m-page-todo .drawer.is-wide{width: 100% !important; max-width: 100% !important;}
+  html.m-page-todo .d-head{padding: 10px 12px; min-height: 54px; gap: 6px; flex-wrap: wrap;}
+  html.m-page-todo .d-ic-btn{width: 40px; height: 40px; border-radius: 10px;}
+  html.m-page-todo .d-title{font-size: 19px;}
+  html.m-page-todo .d-scroll{padding: 8px 14px 20px 14px !important;}
+  html.m-page-todo .d-foot{padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px)); gap: 6px;}
+  html.m-page-todo .d-foot button{min-width: 38px; min-height: 38px; border-radius: 9px;}
+  /* 文本样式工具条默认收起，只有点底部「Aa」才展开 */
+  html.m-page-todo .d-md-tools{display: none !important; overflow-x: auto; gap: 2px; padding: 4px 2px;}
+  html.m-page-todo .d-md-tools.is-open{display: flex !important;}
+  html.m-page-todo .d-md-tools button{width: 38px; height: 38px; flex: 0 0 auto;}
+  /* 底部归属清单只保留一个图标，避免清单图标 + 工作区图标重复 */
+  html.m-page-todo #dListIcon{display: none !important;}
+  html.m-page-todo .d-foot-list .ic{width: 18px; height: 18px;}
+  html.m-page-todo .d-foot-list{gap: 6px; font-size: 14px;}
+  /* 「更多」菜单中移动端不需要的项 */
+  html.m-page-todo .menu-pop .m-menu-hidden{display: none !important;}
+  html.m-page-todo #dNotes.notes-live{font-size: 15.5px; line-height: 1.7; min-height: 120px;}
+
+  html.m-page-todo .board-cols{gap: 10px; overflow-x: auto; padding-bottom: 8px; -webkit-overflow-scrolling: touch;}
+  html.m-page-todo .board-col{min-width: 78vw;}
+  html.m-page-todo .task-pop,.html.m-page-todo .pop-menu,.html.m-page-todo .ctx-menu{left: 8px !important; right: 8px !important; bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important; top: auto !important; max-width: none !important;}
+  html.m-page-todo .toast{bottom: calc(24px + env(safe-area-inset-bottom, 0px));}
+}
+
+/* ===== 移动端交互重构：滴答清单式底部快速添加面板 ===== */
+@media (max-width: 900px){
+  html.m-page-todo .topbar{height: 46px !important; border-bottom: 0 !important; background: var(--bg);}
+  html.m-page-todo .topbar-in{height: 46px !important; padding: 0 8px !important;}
+  html.m-page-todo .tb-title{font-size: 20px !important; font-weight: 700 !important; letter-spacing: -.2px; margin-left: 2px;}
+  html.m-page-todo .content-inner{padding: 0 12px calc(100px + env(safe-area-inset-bottom, 0px)) 12px !important;}
+
+  /* 默认隐藏内联添加框，由宿主右下角 FAB 打开底部面板 */
+  html.m-page-todo #addWrap{display: none !important;}
+  html.m-page-todo .m-todo-add-mask{
+    position: fixed; inset: 0; z-index: 1000;
+    background: rgba(15, 19, 26, .46);
+    animation: mTodoFade .16s ease;
+  }
+  @keyframes mTodoFade{from{opacity: 0;} to{opacity: 1;}}
+  html.m-page-todo body.m-todo-add-open #addWrap{
+    display: block !important;
+    position: fixed !important; left: 0 !important; right: 0 !important; bottom: 0 !important; top: auto !important;
+    width: 100% !important; margin: 0 !important; padding: 0 14px calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+    box-sizing: border-box; z-index: 1050 !important;
+    background: var(--bg) !important;
+    border-radius: 22px 22px 0 0 !important;
+    box-shadow: 0 -14px 44px rgba(15, 23, 42, .26) !important;
+    max-height: 82dvh; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    animation: mTodoUp .22s cubic-bezier(.2, .8, .2, 1);
+  }
+  @keyframes mTodoUp{from{transform: translateY(28px); opacity: .6;} to{transform: none; opacity: 1;}}
+  html.m-page-todo .m-todo-sheet-head{
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 2px 4px;
+    position: sticky; top: 0; background: var(--bg); z-index: 3;
+  }
+  html.m-page-todo .m-todo-sheet-head > span{font-size: 16px; font-weight: 650; color: var(--ink);}
+  html.m-page-todo .m-todo-sheet-close{
+    width: 38px; height: 38px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--muted); margin-right: -6px;
+  }
+  html.m-page-todo .m-todo-sheet-close:active{background: var(--hover);}
+  html.m-page-todo .m-todo-sheet-close svg{width: 19px; height: 19px;}
+  html.m-page-todo #addWrap .addbar{
+    margin: 0 !important; background: transparent !important; border: 0 !important; box-shadow: none !important;
+  }
+  html.m-page-todo #addWrap .add-line{padding: 0 2px !important; min-height: 48px !important; gap: 8px;}
+  html.m-page-todo #addWrap .add-plus{color: var(--blue);}
+  html.m-page-todo #addWrap .add-plus .ic{width: 18px; height: 18px;}
+  html.m-page-todo #addWrap #quickInput{
+    font-size: 16.5px !important; line-height: 1.55 !important; min-height: 48px !important;
+    max-height: 30dvh !important; padding: 10px 0 !important;
+  }
+  html.m-page-todo #addWrap .add-expand{padding: 2px 2px 4px !important;}
+  html.m-page-todo #addWrap .add-hint{gap: 6px; padding-bottom: 9px;}
+  html.m-page-todo #addWrap .hint-chip{height: 28px; padding: 0 8px; border-radius: 7px; font-size: 12.5px; gap: 5px;}
+  html.m-page-todo #addWrap .hint-chip button{width: 18px; height: 18px;}
+  html.m-page-todo #addWrap .add-tools{padding-top: 10px; gap: 4px; border-top: 1px solid var(--line-2);}
+  html.m-page-todo #addWrap .add-tool{
+    width: 42px; height: 42px; border-radius: 12px;
+    background: var(--field, var(--soft, #f4f5f7));
+  }
+  html.m-page-todo #addWrap .add-tool .ic{width: 20px; height: 20px;}
+  html.m-page-todo #addWrap .add-cancel{height: 40px; padding: 0 14px; border-radius: 11px; font-size: 14.5px;}
+  html.m-page-todo #addWrap .add-save{
+    height: 40px; padding: 0 20px; border-radius: 11px;
+    background: var(--blue); color: #fff; font-size: 14.5px; font-weight: 600;
+  }
+  html.m-page-todo body.m-todo-add-open .popover{z-index: 1500 !important;}
+  html.m-page-todo .drawer{z-index: 980;}
+  html.m-page-todo .modal-mask{z-index: 1100;}
+}

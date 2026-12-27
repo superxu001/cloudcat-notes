@@ -1,0 +1,46 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.yunmao.notes.mobile'
+    compileSdk 37
+    buildToolsVersion '37.0.0'
+
+    defaultConfig {
+        applicationId 'com.yunmao.notes.mobile'
+        minSdk 26
+        targetSdk 37
+        versionCode 10100
+        versionName 'v1.1.0'
+    }
+
+    // 直接打包 mobile/www，避免复制一份 Web 产物
+    sourceSets {
+        main {
+            assets.srcDirs = ['../../www']
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+            // 个人自用安装包：使用本机 debug 签名，保证可直接安装且后续升级签名一致
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packaging {
+        resources.excludes += ['META-INF/*']
+    }
+}
+
+dependencies {
+    implementation 'com.google.zxing:core:3.5.3'
+}

@@ -1,0 +1,708 @@
+/* 云猫笔记 · 项目模块移动端适配（仅 projects.html 加载） */
+html.m-page-projects{height: 100%; -webkit-text-size-adjust: 100%;}
+html.m-page-projects body{height: 100%; overflow: hidden; overscroll-behavior: none;}
+
+html.m-page-projects #app{height: 100%; display: flex; flex-direction: column; min-height: 0; position: relative;}
+html.m-page-projects .m-projbar{
+  display: none; flex: 0 0 auto; align-items: center; gap: 6px;
+  height: 50px; padding: 0 8px; background: var(--bg);
+  border-bottom: 1px solid var(--line); position: relative; z-index: 30;
+}
+html.m-page-projects .m-projbar-btn{
+  width: 42px; height: 42px; border-radius: 10px; flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center; color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+}
+html.m-page-projects .m-projbar-btn:active{background: var(--hover);}
+html.m-page-projects .m-projbar-btn svg{width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round;}
+html.m-page-projects .m-projbar-title{flex: 1 1 auto; min-width: 0; font-size: 15.5px; font-weight: 650; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px;}
+html.m-page-projects .m-proj-switch{
+  flex: 1 1 auto; min-width: 0; min-height: 42px; padding: 0 8px; border-radius: 10px;
+  display: flex; align-items: center; gap: 7px; color: var(--ink); font-size: 15.5px; font-weight: 650; text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+html.m-page-projects .m-proj-switch:active{background: var(--hover);}
+html.m-page-projects .m-proj-ico{width: 18px; height: 18px; flex: 0 0 auto; color: var(--accent); stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;}
+html.m-page-projects .m-proj-chev{width: 15px; height: 15px; flex: 0 0 auto; color: var(--muted); stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;}
+html.m-page-projects #mProjTitle{flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+html.m-page-projects .m-projbar-add{color: var(--accent);}
+html.m-page-projects .m-proj-scrim{
+  display: none; position: fixed; inset: 0; z-index: 930; background: rgba(15, 19, 26, .44);
+  opacity: 0; pointer-events: none; transition: opacity .2s;
+}
+@media (max-width: 900px){
+  html.m-page-projects .m-projbar{display: flex;}
+  html.m-page-projects .m-proj-scrim{display: block;}
+  html.m-page-projects body.m-side-open .m-proj-scrim{opacity: 1; pointer-events: auto;}
+  html.m-page-projects .side{
+    display: flex !important; position: fixed; left: 0; top: 0; bottom: 0;
+    width: min(84vw, 320px); flex: none; height: auto; z-index: 940;
+    background: var(--side); border-right: 1px solid var(--line);
+    box-shadow: 10px 0 36px rgba(15, 23, 42, .2);
+    transform: translateX(-104%); transition: transform .24s cubic-bezier(.2, .75, .25, 1);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  html.m-page-projects body.m-side-open .side{transform: none;}
+  html.m-page-projects .side-top{padding: 14px 16px 10px;}
+  html.m-page-projects .side-title{font-size: 18px;}
+  html.m-page-projects .side-sub{font-size: 12.5px;}
+  html.m-page-projects .btn-new{width: 100%; height: 44px; margin-top: 12px; border-radius: 10px; font-size: 15px;}
+  html.m-page-projects .side-tools{padding: 4px 14px 10px;}
+  html.m-page-projects .side-search{height: 42px; border-radius: 10px; padding: 0 11px;}
+  html.m-page-projects .side-search input{font-size: 15px;}
+  html.m-page-projects .side-filters{gap: 6px; padding: 0 14px 10px;}
+  html.m-page-projects .f-chip{height: 34px; padding: 0 11px; border-radius: 9px; font-size: 13px;}
+  html.m-page-projects .proj-list{padding: 0 10px 12px; gap: 5px;}
+  html.m-page-projects .p-item{padding: 12px 10px 12px 15px; border-radius: 11px;}
+  html.m-page-projects .p-name{font-size: 15px; margin-top: 4px; white-space: normal; line-height: 1.4;}
+  html.m-page-projects .p-key, html.m-page-projects .p-status, html.m-page-projects .p-pct, html.m-page-projects .p-due{font-size: 12px;}
+  html.m-page-projects .side-foot{padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));}
+  html.m-page-projects .link-btn{min-height: 38px; font-size: 13.5px; padding: 6px 8px;}
+
+  /* 主内容区 */
+  html.m-page-projects .work{flex: 1 1 auto; min-height: 0; width: 100%;}
+  html.m-page-projects .detail{padding: 14px 14px 90px !important;-webkit-overflow-scrolling: touch;}
+  html.m-page-projects .detail-inner{max-width: none;}
+  html.m-page-projects .dh{flex-direction: column; gap: 10px;}
+  html.m-page-projects .dh-key{font-size: 12.5px; flex-wrap: wrap; gap: 5px;}
+  html.m-page-projects .dh h1{font-size: 23px; margin: 6px 0 4px;}
+  html.m-page-projects .dh-desc{font-size: 13.5px !important; line-height: 1.6;}
+  html.m-page-projects .dh-acts{width: 100%; gap: 8px;}
+  html.m-page-projects .dh-acts .btn{flex: 1 1 auto; height: 42px; font-size: 14px; border-radius: 10px;}
+  html.m-page-projects .dh-acts .btn.icon{flex: 0 0 44px; width: 44px; height: 42px;}
+  html.m-page-projects .meta-bar{gap: 7px 6px; margin-top: 10px;}
+  html.m-page-projects .pill-sel select{height: 36px; font-size: 13px; padding-left: 11px; padding-right: 25px;}
+  html.m-page-projects .meta-date{height: 34px; font-size: 12.5px; padding: 0 10px;}
+  html.m-page-projects .meta-prog{margin-left: 0; width: 100%; min-width: 0; margin-top: 2px;}
+  html.m-page-projects .tabs{
+    position: sticky; top: 0; z-index: 9; background: var(--bg);
+    margin: 12px -14px 0; padding: 0 8px; gap: 0;
+    border-bottom: 1px solid var(--line);
+    -webkit-overflow-scrolling: touch;
+  }
+  html.m-page-projects .tab{
+    flex: 0 0 auto; padding: 12px 12px 10px; min-height: 46px; font-size: 15px; white-space: nowrap;
+  }
+  html.m-page-projects .tab-body{padding-top: 14px;}
+  html.m-page-projects .btn{min-height: 40px; padding: 0 13px; font-size: 14px; border-radius: 9px;}
+  html.m-page-projects .btn.sm{min-height: 34px; padding: 0 10px; font-size: 13px;}
+  html.m-page-projects .btn.icon{width: 40px; height: 40px; padding: 0; min-height: 40px;}
+
+  /* 概览 */
+  html.m-page-projects .ov-hero{padding: 14px; border-radius: 13px; flex-wrap: wrap; gap: 10px;}
+  html.m-page-projects .ov-grid{gap: 12px;}
+  html.m-page-projects .ov-stats{padding-left: 0; border-left: 0; width: 100%; justify-content: space-around; border-top: 1px solid var(--line-soft); padding-top: 10px;}
+  html.m-page-projects .ov-stat{padding: 4px 6px;}
+
+  /* 需求页签 */
+  html.m-page-projects .req-view-head{flex-wrap: wrap; gap: 6px 8px; align-items: center;}
+  html.m-page-projects .req-vh-title{font-size: 19px; flex: 1 1 auto; gap: 6px; flex-wrap: wrap;}
+  html.m-page-projects .req-vh-title .n{font-size: 12px; white-space: nowrap;}
+  html.m-page-projects .req-head-search{order: 0;}
+  html.m-page-projects .req-head-search.open{flex: 1 1 100%; order: -1;}
+  html.m-page-projects .req-search-toggle{width: 38px; height: 38px; border-radius: 10px;}
+  html.m-page-projects .req-head-search .req-search{width: 100% !important; height: 42px; border-radius: 10px; padding: 0 11px;}
+  html.m-page-projects .req-head-search .req-search input{font-size: 16px;}
+  html.m-page-projects .req-head-acts{gap: 6px; flex: 0 0 auto; margin-left: auto;}
+  html.m-page-projects .req-head-acts .btn{height: 38px; padding: 0 11px; font-size: 13px; gap: 4px;}
+  html.m-page-projects .req-head-acts .btn svg{width: 15px; height: 15px;}
+  html.m-page-projects .req-toolbar{margin-top: 10px; gap: 8px 6px; align-items: center;}
+  html.m-page-projects .req-filters{gap: 6px; flex: 1 1 auto;}
+  html.m-page-projects .req-chip{height: 36px; padding: 0 10px; border-radius: 9px; font-size: 13px; gap: 4px;}
+  html.m-page-projects .req-chip .n{font-size: 11.5px;}
+  html.m-page-projects .req-chip-extra{height: 36px;}
+  html.m-page-projects .req-tools{gap: 2px; margin-left: auto;}
+  html.m-page-projects .req-tool-btn{height: 38px; padding: 0 10px; font-size: 13px; border-radius: 9px;}
+  html.m-page-projects .req-dd{min-width: 176px !important; border-radius: 12px; padding: 6px; box-shadow: 0 10px 30px rgba(15, 23, 42, .18);}
+  html.m-page-projects .req-dd-head{font-size: 12px; padding: 6px 9px;}
+  html.m-page-projects .req-dd-item{height: 42px; padding: 0 10px; font-size: 14.5px; border-radius: 8px; gap: 8px;}
+  html.m-page-projects .req-dd-item .cnt{font-size: 12px;}
+  html.m-page-projects .req-sort-row{gap: 6px; padding: 3px 4px;}
+  html.m-page-projects .req-sort-name{font-size: 13.5px;}
+  html.m-page-projects .req-sort-dir{min-height: 34px; font-size: 12.5px; padding: 0 9px;}
+  html.m-page-projects .req-groups{margin-top: 12px; gap: 12px;}
+  html.m-page-projects .req-grp-head{min-height: 34px; font-size: 13.5px;}
+  html.m-page-projects .req-card{padding: 13px 10px 12px 15px; border-radius: 12px;}
+  html.m-page-projects .req-card .req-title{font-size: 15.5px; line-height: 1.45;}
+  html.m-page-projects .req-more-btn{opacity: 1 !important; width: 38px; height: 38px; border-radius: 9px;}
+  html.m-page-projects .req-status-pill,
+  html.m-page-projects .req-status-btn{min-height: 34px !important; height: 34px !important; padding: 0 9px !important; font-size: 12.5px !important; border-radius: 9px !important;}
+  html.m-page-projects .req-tags,
+  html.m-page-projects .req-meta{gap: 6px;}
+  html.m-page-projects .req-prio{height: 24px; padding: 0 7px; font-size: 12px;}
+  html.m-page-projects .req-date{font-size: 12.5px;}
+  html.m-page-projects .req-av{width: 26px; height: 26px; font-size: 11px;}
+  html.m-page-projects .req-res-row{gap: 6px; flex-wrap: wrap;}
+  html.m-page-projects .req-res{min-height: 34px; padding: 0 9px; font-size: 12.5px; border-radius: 9px;}
+  html.m-page-projects .req-dd.req-card-menu{left: auto !important; right: 6px !important; top: 42px !important; min-width: 158px !important;}
+
+  /* 列表 / 里程碑 / 参与人 / 关联资源 */
+  html.m-page-projects .list-row,
+  html.m-page-projects .note-row,
+  html.m-page-projects .member-row,
+  html.m-page-projects .ms-row{padding: 11px 4px; min-height: 46px;}
+  html.m-page-projects .ms-row .ms-del,
+  html.m-page-projects .ms-row .ms-edit{display: inline-flex; width: 34px; height: 34px;}
+  html.m-page-projects .chip-opt{height: 36px; padding: 0 11px; font-size: 13.5px;}
+  html.m-page-projects .picked-btn{height: 42px; font-size: 14px;}
+  html.m-page-projects .reconcile-actions,
+  html.m-page-projects .link-row{flex-wrap: wrap; gap: 6px;}
+  html.m-page-projects .picked-box{min-height: 42px;}
+
+  /* 弹窗 → 底部抽屉 */
+  html.m-page-projects .modal-layer{align-items: flex-end !important; justify-content: stretch !important; padding: 0 !important;}
+  html.m-page-projects .modal{
+    width: 100% !important; max-width: 100% !important; max-height: 92dvh !important;
+    border-radius: 20px 20px 0 0 !important; border-left: 0; border-right: 0; border-bottom: 0;
+    animation: mProjSheetUp .22s cubic-bezier(.2, .8, .2, 1);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  @keyframes mProjSheetUp{from{transform: translateY(26px); opacity: .5;} to{transform: none; opacity: 1;}}
+  html.m-page-projects .modal-hd{padding: 16px 16px 8px;}
+  html.m-page-projects .modal-hd h3{font-size: 17px;}
+  html.m-page-projects .modal-bd{padding: 6px 16px 14px !important;}
+  html.m-page-projects .modal-ft{padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px)); gap: 8px; flex-wrap: wrap;}
+  html.m-page-projects .modal-ft .btn{min-height: 42px; font-size: 14.5px; padding: 0 15px; flex: 1 1 auto;}
+  html.m-page-projects .modal-ft .ft-left{margin-right: auto; flex: 0 0 auto;}
+  html.m-page-projects .field input,
+  html.m-page-projects .field select,
+  html.m-page-projects .field textarea,
+  html.m-page-projects .modal input[type=text],
+  html.m-page-projects .modal input[type=date],
+  html.m-page-projects .modal input[type=number],
+  html.m-page-projects .modal select,
+  html.m-page-projects .modal textarea{font-size: 16px !important; min-height: 44px; border-radius: 10px;}
+  html.m-page-projects .field label{font-size: 13px;}
+  html.m-page-projects .field textarea{height: 82px; padding: 10px 11px;}
+  html.m-page-projects .form-grid{grid-template-columns: 1fr !important; gap: 10px;}
+  html.m-page-projects .import-example{max-height: 180px; font-size: 11.5px; padding: 10px;}
+  html.m-page-projects .import-text{height: 160px; font-size: 13px; padding: 10px;}
+  html.m-page-projects .import-head{flex-wrap: wrap; gap: 6px;}
+  html.m-page-projects .import-head-acts .btn{height: 34px; padding: 0 10px; font-size: 13px;}
+  html.m-page-projects .modal .req-head-search .req-search input{font-size: 16px;}
+  html.m-page-projects .subpick .modal{height: 78dvh;}
+  html.m-page-projects .subpick .selected-list{max-height: 30vh; overflow-y: auto;}
+  html.m-page-projects .modal .search-box input{font-size: 16px; height: 42px;}
+  html.m-page-projects .empty-page{padding: 24px 6px;}
+  html.m-page-projects .empty-page h2{font-size: 20px;}
+  html.m-page-projects .feat-grid{grid-template-columns: 1fr 1fr !important;}
+  html.m-page-projects .ep-acts{flex-wrap: wrap; gap: 8px;}
+  html.m-page-projects .ep-acts .btn{flex: 1 1 auto; min-height: 44px;}
+}
+/* 需求卡片「更多 / 状态」菜单：手机端改为底部操作面板，避免贴卡片底边被截断 */
+@media (max-width: 900px){
+  html.m-page-projects .req-more-menu,
+  html.m-page-projects .req-status-menu{
+    position: fixed !important; left: 8px !important; right: 8px !important;
+    top: auto !important; bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+    width: auto !important; min-width: 0 !important; max-height: 62dvh; overflow-y: auto;
+    border-radius: 16px !important; padding: 8px !important; z-index: 120 !important;
+    box-shadow: 0 -10px 36px rgba(15, 23, 42, .24) !important;
+  }
+  html.m-page-projects .req-more-menu .req-dd-item,
+  html.m-page-projects .req-status-menu .req-dd-item{
+    height: 48px; font-size: 15.5px; padding: 0 12px; border-radius: 10px; gap: 10px;
+  }
+  html.m-page-projects .req-more-menu .req-dd-item svg,
+  html.m-page-projects .req-status-menu .req-dd-item svg{width: 17px; height: 17px;}
+  html.m-page-projects .req-more-menu .req-dd-sep{margin: 5px 8px;}
+}
+
+/* 移动端交互重构：项目栏只保留项目切换，次要新增入口交给宿主 FAB */
+@media (max-width: 900px){
+  html.m-page-projects .m-projbar{height: 46px; padding: 0 10px; border-bottom: 1px solid var(--line-2);}
+  html.m-page-projects .m-projbar-add{display: none !important;}
+  html.m-page-projects .m-proj-switch{min-height: 38px; padding: 0 4px;}
+  html.m-page-projects .m-proj-ico{width: 17px; height: 17px;}
+  html.m-page-projects .m-proj-switch #mProjTitle{font-size: 15px;}
+}
+
+/* =========================================================
+   手机端项目面板重排：去重复标题、Tab 完整可滑动、筛选与按钮不拥挤
+   ========================================================= */
+@media (max-width: 900px){
+  /* 顶部项目切换栏：只展示一次项目名称 + 编辑图标 */
+  html.m-page-projects .m-projbar{
+    height: 48px; padding: 0 8px 0 6px; gap: 4px;
+    border-bottom: 1px solid var(--line); background: var(--bg);
+  }
+  html.m-page-projects .m-proj-switch{min-height: 40px; padding: 0 6px; gap: 7px;}
+  html.m-page-projects .m-proj-switch #mProjTitle{font-size: 15.5px; font-weight: 650;}
+  html.m-page-projects .m-projbar-btn.m-proj-edit{
+    width: 38px; height: 38px; border-radius: 10px; color: var(--text-2); flex: 0 0 38px;
+  }
+  html.m-page-projects .m-projbar-btn.m-proj-edit:active{background: var(--bg-hover);}
+  html.m-page-projects .m-projbar-btn.m-proj-edit[hidden]{display: none !important;}
+
+  /* 内容区：隐藏 iframe 内重复的项目标题 / 顶部操作按钮，只保留项目说明 */
+  html.m-page-projects .work{flex: 1 1 auto; min-height: 0; width: 100%; overflow: hidden;}
+  html.m-page-projects .detail{
+    padding: 0 14px 96px !important; overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  html.m-page-projects .detail-inner{max-width: none; width: 100%; padding-top: 10px;}
+  /* 项目说明在「概览 → 项目目标与范围」展示，顶部不再重复标题和说明 */
+  html.m-page-projects .dh{display: none !important;}
+
+  /* 元信息条：3 个状态选择器一行，日期与进度各占一整行 */
+  html.m-page-projects .meta-bar{
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 6px; margin-top: 8px;
+  }
+  html.m-page-projects .meta-bar .pill-sel{flex: 1 1 calc(33.333% - 4px); min-width: 86px;}
+  html.m-page-projects .meta-bar .pill-sel select{
+    width: 100%; height: 38px; font-size: 13px; border-radius: 10px;
+    padding: 0 26px 0 10px; background-color: var(--bg); border: 1px solid var(--line);
+  }
+  html.m-page-projects .meta-date{
+    flex: 1 1 100%; width: 100%; height: 38px; min-height: 38px; padding: 0 10px;
+    justify-content: center; font-size: 13px; border-radius: 10px;
+  }
+  html.m-page-projects .meta-prog{flex: 1 1 100%; width: 100%; min-width: 0; margin: 2px 0 0;}
+
+  /* Tab：手机端默认全部完整露出；极窄屏才在 Tab 行内部横向滑动 */
+  html.m-page-projects .tabs{
+    position: sticky; top: 0; z-index: 9; display: flex; flex-wrap: nowrap; align-items: stretch;
+    width: calc(100% + 28px); max-width: calc(100% + 28px); box-sizing: border-box;
+    margin: 10px -14px 0; padding: 0 14px; gap: 0;
+    overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+    background: var(--bg); border-bottom: 1px solid var(--line);
+  }
+  html.m-page-projects .tabs::-webkit-scrollbar{display: none;}
+  html.m-page-projects .tab{
+    flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 6px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+    font-size: 14px; white-space: nowrap; text-align: center;
+  }
+  html.m-page-projects .tab .tc{
+    height: 17px; min-width: 17px; padding: 0 4px; font-size: 10.5px;
+  }
+  html.m-page-projects .tab-body{padding-top: 12px;}
+
+  /* 需求页签头部：标题 + 搜索图标 + 新建/导入一行，搜索框展开时独占下一行 */
+  html.m-page-projects .req-view-head{
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 0;
+  }
+  html.m-page-projects .req-vh-title{
+    flex: 1 1 0; min-width: 0; display: flex; align-items: baseline; gap: 6px;
+    flex-wrap: nowrap; overflow: hidden; font-size: 17px; line-height: 1.3;
+  }
+  html.m-page-projects .req-vh-title .n{
+    font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+  }
+  html.m-page-projects .req-head-search{order: 2; flex: 0 0 auto; display: flex; align-items: center;}
+  html.m-page-projects .req-search-toggle{
+    width: 36px; height: 36px; border-radius: 10px;
+    background: var(--panel); border: 1px solid var(--line); color: var(--text-2);
+  }
+  html.m-page-projects .req-head-search.open{order: 10; flex: 1 1 100%;}
+  html.m-page-projects .req-head-search.open .req-search{
+    width: 100% !important; display: flex; align-items: center;
+    height: 40px; border-radius: 10px; padding: 0 11px;
+    background: var(--panel); border: 1px solid var(--line);
+  }
+  html.m-page-projects .req-head-search .req-search input{font-size: 16px; min-width: 0; flex: 1 1 auto;}
+  html.m-page-projects .req-head-acts{
+    order: 3; flex: 0 0 auto; display: flex; align-items: center; gap: 6px; margin-left: 0;
+  }
+  html.m-page-projects .req-head-acts .btn{
+    height: 36px; min-height: 36px; padding: 0 10px; font-size: 13px; gap: 4px;
+    border-radius: 10px; white-space: nowrap;
+  }
+  html.m-page-projects .req-head-acts .btn.icon{
+    width: 36px; flex: 0 0 36px; padding: 0;
+    background: var(--panel); border: 1px solid var(--line); color: var(--text-2);
+  }
+  html.m-page-projects .req-head-acts .btn svg{width: 15px; height: 15px;}
+
+  /* 需求工具条：状态筛选横向滑动一排，分组/排序两等分下一行 */
+  html.m-page-projects .req-toolbar{
+    display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin-top: 10px;
+  }
+  html.m-page-projects .req-filters{
+    flex: 0 0 auto; align-self: stretch; box-sizing: border-box; min-width: 0;
+    display: flex; flex-wrap: nowrap; align-items: center; gap: 6px;
+    width: calc(100% + 28px); max-width: calc(100% + 28px);
+    margin: 0 -14px; padding: 2px 14px;
+    overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch;
+  }
+  html.m-page-projects .req-chip{
+    flex: 0 0 auto; height: 34px; padding: 0 11px; border-radius: 999px;
+    font-size: 13px; gap: 4px; border: 1px solid var(--line); background: var(--panel);
+  }
+  html.m-page-projects .req-chip .n{font-size: 11px;}
+  html.m-page-projects .req-chip-extra{height: 34px; flex: 0 0 auto;}
+  html.m-page-projects .req-tool-spacer{display: none;}
+  html.m-page-projects .req-tools{width: 100%; margin-left: 0; display: flex; align-items: stretch; gap: 8px;}
+  html.m-page-projects .req-tool-wrap{flex: 1 1 0; min-width: 0; display: flex;}
+  html.m-page-projects .req-tool-btn{
+    flex: 1 1 auto; min-width: 0; height: 36px; padding: 0 10px; border-radius: 10px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    border: 1px solid var(--line); background: var(--panel);
+    font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  html.m-page-projects .req-tool-btn .chev-ic{display: inline-flex; flex: 0 0 auto;}
+
+  /* 需求卡片：标题行更紧凑，状态胶囊与更多按钮不挤压标题 */
+  html.m-page-projects .req-groups{margin-top: 12px; gap: 14px;}
+  html.m-page-projects .req-grp-head{min-height: 32px;}
+  html.m-page-projects .req-card{padding: 12px 9px 11px 15px; border-radius: 13px;}
+  html.m-page-projects .req-card::before{top: 12px; bottom: 12px;}
+  html.m-page-projects .req-top{gap: 7px; align-items: flex-start;}
+  html.m-page-projects .req-key{height: 20px; margin-top: 1px; padding: 0 6px; font-size: 10.5px;}
+  html.m-page-projects .req-card .req-title{font-size: 15px; line-height: 1.44;}
+  html.m-page-projects .req-actions{gap: 2px; margin-top: -1px;}
+  html.m-page-projects .req-more-btn{opacity: 1 !important; width: 32px; height: 32px; border-radius: 8px;}
+  html.m-page-projects .req-status-btn,
+  html.m-page-projects .req-status-pill{
+    height: 30px !important; min-height: 30px !important; padding: 0 8px !important;
+    font-size: 12px !important; border-radius: 999px !important; gap: 4px !important;
+  }
+  html.m-page-projects .req-meta{gap: 6px; margin-top: 8px; min-height: 22px;}
+  html.m-page-projects .req-meta-item{font-size: 12px;}
+  html.m-page-projects .req-prio{height: 22px; padding: 0 6px; font-size: 11px;}
+  html.m-page-projects .req-roles-tag{font-size: 10px;}
+  html.m-page-projects .req-role,
+  html.m-page-projects .req-av{width: 24px; height: 24px; font-size: 11px;}
+  html.m-page-projects .req-res{margin-top: 8px; padding-top: 8px; gap: 6px;}
+  html.m-page-projects .res-chip{height: 30px; max-width: 100%; font-size: 12px; border-radius: 8px;}
+  html.m-page-projects .req-empty-state{padding: 30px 14px;}
+}
+
+/* 需求卡片 / 需求工具 / 状态菜单：手机端统一改为底部操作面板 */
+@media (max-width: 900px){
+  html.m-page-projects .req-more-menu,
+  html.m-page-projects .req-status-menu,
+  html.m-page-projects .req-tool-menu{
+    position: fixed !important; left: 8px !important; right: 8px !important;
+    top: auto !important; bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+    width: auto !important; min-width: 0 !important; max-height: 62dvh !important; overflow-y: auto;
+    border-radius: 16px !important; padding: 8px !important; z-index: 125 !important;
+    box-shadow: 0 -10px 36px rgba(15, 23, 42, .24) !important;
+    background: var(--panel) !important;
+  }
+  html.m-page-projects .req-more-menu .req-dd-item,
+  html.m-page-projects .req-status-menu .req-dd-item,
+  html.m-page-projects .req-tool-menu .req-dd-item{
+    height: 46px; font-size: 15px; padding: 0 12px; border-radius: 10px; gap: 10px;
+  }
+  html.m-page-projects .req-tool-menu .req-sort-row{padding: 2px 4px;}
+}
+
+/* 项目抽屉：搜索入口与手机触控尺寸对齐 */
+@media (max-width: 900px){
+  html.m-page-projects .side-head{gap: 10px;}
+  html.m-page-projects .side-search-btn{
+    width: 40px; height: 40px; border-radius: 11px;
+    border: 1px solid var(--line) !important; background: var(--panel) !important; color: var(--text-2) !important;
+  }
+  html.m-page-projects .side-search-btn svg{width: 18px; height: 18px;}
+}
+
+/* 需求卡片（手机）：隐藏需求编号，标题最多两行，避免超长标题把卡片撑高 */
+@media (max-width: 900px){
+  html.m-page-projects .req-card .req-key{display: none;}
+  html.m-page-projects .req-card .req-title{
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    overflow: hidden; text-overflow: ellipsis; word-break: break-word;
+    max-height: calc(1.44em * 2);
+  }
+  html.m-page-projects .req-card .req-top{align-items: flex-start;}
+}
+
+/* 项目 / 需求 / 里程碑 / 导入需求等表单弹窗（手机）：全屏页，顶部固定「取消 / 标题 / 保存」 */
+@media (max-width: 900px){
+  html.m-page-projects #modalRoot > .modal-layer.m-proj-form{
+    display: flex !important; align-items: stretch !important; justify-content: stretch !important;
+    padding: 0 !important; background: var(--bg) !important; animation: none !important;
+  }
+  html.m-page-projects .modal-layer.m-proj-form > .modal{
+    width: 100% !important; max-width: none !important; height: 100% !important; max-height: none !important;
+    border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+    background: var(--bg) !important; animation: none !important; display: flex; flex-direction: column;
+  }
+  html.m-page-projects .modal-layer.m-proj-form .modal-hd{display: none !important;}
+  html.m-page-projects .modal-layer.m-proj-form > .modal > form{
+    flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
+  }
+  html.m-page-projects .m-proj-mtop{
+    flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: calc(var(--m-form-safe-top, env(safe-area-inset-top, 0px)) + 6px) 8px 6px;
+    min-height: calc(56px + var(--m-form-safe-top, env(safe-area-inset-top, 0px)));
+    box-sizing: border-box; background: var(--bg); border-bottom: 1px solid var(--line-soft);
+  }
+  html.m-page-projects .m-proj-mtop button{
+    min-width: 64px; height: 40px; padding: 0 12px; border: 0; border-radius: 10px;
+    background: transparent; font-family: inherit; font-size: 15.5px; font-weight: 600;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html.m-page-projects .m-proj-mcancel{color: var(--text-2); text-align: left;}
+  html.m-page-projects .m-proj-mcancel:active{background: var(--bg-hover);}
+  html.m-page-projects .m-proj-msave{color: var(--accent); text-align: right;}
+  html.m-page-projects .m-proj-msave:active{background: rgba(51, 112, 255, .1);}
+  html.m-page-projects .m-proj-mtitle{
+    flex: 1 1 auto; min-width: 0; text-align: center;
+    font-size: 16px; font-weight: 650; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  html.m-page-projects .modal-layer.m-proj-form .modal-bd{
+    padding: 14px 14px calc(28px + env(safe-area-inset-bottom, 0px)) !important;
+    background: var(--bg); overflow-y: auto; -webkit-overflow-scrolling: touch;
+  }
+  html.m-page-projects .modal-layer.m-proj-form .form-grid{
+    grid-template-columns: 1fr !important; gap: 14px;
+  }
+  html.m-page-projects .modal-layer.m-proj-form .field label{font-size: 13px;}
+  html.m-page-projects .modal-layer.m-proj-form input,
+  html.m-page-projects .modal-layer.m-proj-form select,
+  html.m-page-projects .modal-layer.m-proj-form textarea{font-size: 16px !important;}
+  html.m-page-projects .modal-layer.m-proj-form .modal-ft{display: none !important;}
+  html.m-page-projects .m-proj-mleft{margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--line-soft);}
+  html.m-page-projects .m-proj-mleft .ft-left{
+    width: 100%; min-height: 44px; justify-content: center; margin: 0; background: transparent;
+  }
+}
+
+/* =========================================================
+   移动端精简（2026-12-26）
+   ========================================================= */
+
+/* 概览头部：编辑/删除收成右上角小图标；状态/健康度/优先级/日期/进度压成紧凑两行 */
+@media (max-width: 900px){
+  html.m-page-projects .dh{position: relative;}
+  html.m-page-projects .dh-main{padding-right: 68px;}
+  html.m-page-projects .dh h1{font-size: 21px; margin: 5px 0 3px;}
+  html.m-page-projects .dh-acts{
+    position: absolute; right: 0; top: -2px; width: auto; flex-direction: row; gap: 2px; padding-top: 0;
+  }
+  html.m-page-projects .dh-acts .btn.icon{
+    flex: 0 0 32px; width: 32px; height: 32px; min-height: 32px; padding: 0;
+    border: 0; background: transparent; color: var(--muted);
+  }
+  html.m-page-projects .dh-acts .btn.icon[data-act="del-project"]{color: var(--muted);}
+  html.m-page-projects .dh-acts .btn.icon:active{background: var(--hover);}
+  html.m-page-projects .dh-acts .btn.icon svg{width: 16px; height: 16px;}
+
+  /* 元信息条：3 个下拉一行(30px)，日期与进度并到第二行(28px)，整体从 ~119px 压到 ~68px */
+  html.m-page-projects .meta-bar{
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 5px;
+    margin-top: 2px; padding: 7px 8px; border-radius: 12px;
+  }
+  html.m-page-projects .meta-bar .pill-sel{flex: 1 1 calc(33.333% - 4px); min-width: 0;}
+  html.m-page-projects .meta-bar .pill-sel select{
+    width: 100%; height: 30px; font-size: 12.5px; border-radius: 9px;
+    padding: 0 22px 0 9px;
+  }
+  html.m-page-projects .meta-bar .pill-sel > svg{right: 7px; width: 11px; height: 11px;}
+  html.m-page-projects .meta-bar .pill-sel.with-dot select{padding-left: 21px;}
+  html.m-page-projects .meta-bar .pill-sel.with-dot .health-dot{left: 9px; width: 6px; height: 6px;}
+  html.m-page-projects .meta-bar .meta-date{
+    flex: 0 1 auto; width: auto; height: 28px; min-height: 0; padding: 0 8px;
+    justify-content: flex-start; font-size: 11.5px; gap: 4px; border-radius: 8px;
+    white-space: nowrap;
+  }
+  html.m-page-projects .meta-bar .meta-date svg{width: 11px; height: 11px;}
+  html.m-page-projects .meta-bar .meta-prog{
+    flex: 1 1 86px; width: auto; min-width: 76px; margin: 0 0 0 auto; gap: 5px;
+  }
+  html.m-page-projects .meta-bar .meta-prog .trk{height: 4px;}
+  html.m-page-projects .meta-bar .meta-prog b{font-size: 11px; min-width: 28px;}
+  html.m-page-projects .tabs{margin-top: 10px;}
+
+  /* 各模块空态只保留顶部一套「关联已有 / 新建」按钮，去掉空态内重复按钮 */
+  html.m-page-projects .empty-box .eb-acts{display: none !important;}
+  html.m-page-projects .tab-hd{margin-bottom: 10px; gap: 8px;}
+  html.m-page-projects .tab-hd .th-r{gap: 6px;}
+  html.m-page-projects .tab-hd .th-r .btn{min-height: 36px; padding: 0 11px; font-size: 13px;}
+
+  /* 需求页：移除标题下方批量导入 / 搜索 / 新建需求按钮 */
+  html.m-page-projects .req-head-acts,
+  html.m-page-projects .req-head-search{display: none !important;}
+  html.m-page-projects .req-view-head{margin-top: 0;}
+
+  /* 需求卡片：标题最多 2 行 + 信息 1 行 + 文档/链接 1 行，整体控制在 4 行内 */
+  html.m-page-projects .req-card{padding: 11px 9px 10px 14px;}
+  html.m-page-projects .req-meta{
+    flex-wrap: nowrap; overflow: hidden; gap: 5px; margin-top: 6px; min-height: 20px;
+  }
+  html.m-page-projects .req-meta > *{flex: 0 0 auto;}
+  html.m-page-projects .req-avatars{margin-left: 0;}
+  html.m-page-projects .req-res{
+    flex-wrap: nowrap; overflow: hidden; margin-top: 7px; padding-top: 7px; gap: 5px;
+  }
+  html.m-page-projects .req-res .res-chip{
+    flex: 0 1 auto; min-width: 0; max-width: 100%; height: 26px; padding: 0 6px;
+    font-size: 11.5px; border-radius: 7px;
+  }
+  html.m-page-projects .req-res .res-chip.doc-chip{flex: 1 1 auto; max-width: 100%;}
+  html.m-page-projects .req-res .res-chip.link-chip{flex: 0 1 auto; max-width: 46%;}
+  html.m-page-projects .req-res .res-chip:only-child{flex: 0 1 auto; max-width: 100%;}
+
+  /* 参与人看板：姓名不再被挤压；角色 / 设为负责人 == 小图标；删除改红色垃圾桶 */
+  html.m-page-projects .mem-row{gap: 6px; padding: 10px 10px 10px 12px; min-height: 54px;}
+  html.m-page-projects .mem-row .av.lg{width: 32px; height: 32px; font-size: 12.5px;}
+  html.m-page-projects .mem-main{flex: 1 1 auto; min-width: 0;}
+  html.m-page-projects .mem-name{
+    flex-wrap: nowrap; gap: 4px; font-size: 14.5px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  html.m-page-projects .mem-name .owner-tag{flex: 0 0 auto; font-size: 9.5px; padding: 1px 4px;}
+  html.m-page-projects .mem-info{font-size: 11px; margin-top: 1px;}
+  html.m-page-projects .mem-role{
+    position: relative; width: 32px; height: 32px; flex: 0 0 32px; border-radius: 9px;
+    background: var(--soft); color: var(--ink-2); display: inline-flex; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  html.m-page-projects .mem-role select{
+    position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; padding: 0; margin: 0;
+    border: 0; cursor: pointer; appearance: none; -webkit-appearance: none;
+  }
+  html.m-page-projects .mem-role svg{display: none;}
+  html.m-page-projects .mem-role::before{
+    content: ""; width: 17px; height: 17px; background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8' r='3.5'/%3E%3Cpath d='M4.8 20c0-3.4 3.1-5.6 7.2-5.6s7.2 2.2 7.2 5.6'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8' r='3.5'/%3E%3Cpath d='M4.8 20c0-3.4 3.1-5.6 7.2-5.6s7.2 2.2 7.2 5.6'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  html.m-page-projects .mem-role:has(select:disabled){background: var(--accent-soft); color: var(--accent);}
+  html.m-page-projects .m-owner-act{
+    width: 32px; height: 32px; min-width: 32px; min-height: 32px; flex: 0 0 32px;
+    padding: 0 !important; border: 0 !important; border-radius: 9px; background: transparent !important;
+    color: var(--muted); display: inline-flex; align-items: center; justify-content: center;
+  }
+  html.m-page-projects .m-owner-act:active{background: var(--soft) !important;}
+  html.m-page-projects .m-owner-act svg{width: 18px; height: 18px; display: block;}
+  html.m-page-projects .x-btn{width: 32px; height: 32px; border-radius: 9px; flex: 0 0 32px; color: var(--muted);}
+  html.m-page-projects .unlink-btn{
+    height: 32px; padding: 0 9px; border-radius: 8px; flex: 0 0 auto;
+    color: var(--muted); font-size: 12.5px; font-weight: 500;
+  }
+  html.m-page-projects .unlink-btn:active{background: var(--danger-soft); color: var(--danger);}
+  /* 项目日程行去掉「日程中查看」按钮 */
+  html.m-page-projects .open-btn[data-act="open-event"]{display: none !important;}
+  /* 各页签去掉标题下与空态里的小字描述 */
+  html.m-page-projects .tab-hd .th-l p,
+  html.m-page-projects .empty-box p,
+  html.m-page-projects .req-empty-state > span{display: none !important;}
+  html.m-page-projects .tab-hd{align-items: center;}
+  html.m-page-projects .unlink-btn{color: var(--text-2);}
+
+  /* 笔记看板：隐藏「打开」按钮，点击整行直接打开；标题行更宽 */
+  html.m-page-projects .open-btn[data-act="open-doc"]{display: none !important;}
+  html.m-page-projects .rel-row{padding: 11px 10px; gap: 9px; cursor: pointer;}
+  html.m-page-projects .rel-row .rel-title{font-size: 14px;}
+  html.m-page-projects .rel-row .rel-meta{font-size: 11px; gap: 5px;}
+  html.m-page-projects .rel-row .rel-act{gap: 0;}
+  html.m-page-projects .rel-row .rel-ic.doc{width: 32px; height: 32px; border-radius: 9px;}
+}
+
+/* =========================================================
+   V4.23.1-mobile.3：项目头部只读精简 / 进度上移至标题与分割线
+   ========================================================= */
+@media (max-width: 900px){
+  /* 顶栏标题 + 进度百分比；底部分割线显示细进度条 */
+  html.m-page-projects .m-proj-switch #mProjTitle{flex: 1 1 auto; min-width: 0;}
+  html.m-page-projects .m-proj-pct{
+    flex: 0 0 auto; display: inline-flex; align-items: center; height: 21px; padding: 0 7px;
+    border-radius: 999px; background: var(--accent-soft); color: var(--accent-strong);
+    font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0;
+  }
+  html.m-page-projects .m-proj-pct[hidden]{display: none !important;}
+  html.m-page-projects .m-projbar::after{
+    content: ""; position: absolute; left: 0; bottom: -1px; height: 2px;
+    width: var(--proj-pct, 0%); max-width: 100%;
+    background: var(--proj-color, var(--accent)); border-radius: 0 2px 2px 0;
+    pointer-events: none; z-index: 2; transition: width .24s ease;
+  }
+
+  /* 项目元信息：全只读，尽量单行展示 */
+  html.m-page-projects .meta-bar{
+    display: flex !important; flex-wrap: nowrap !important; align-items: center !important;
+    gap: 5px !important; margin: 0 !important; padding: 0 !important;
+    border: 0 !important; background: transparent !important; border-radius: 0 !important;
+    overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  html.m-page-projects .meta-bar::-webkit-scrollbar{display: none;}
+  html.m-page-projects .meta-bar .m-meta-pill{
+    flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px;
+    height: 25px; padding: 0 8px; border-radius: 999px;
+    background: var(--soft); color: var(--text-2);
+    font-size: 11.5px; font-weight: 500; line-height: 1; white-space: nowrap;
+  }
+  html.m-page-projects .meta-bar .m-meta-pill svg{width: 11px; height: 11px; flex: 0 0 auto; color: var(--muted);}
+  html.m-page-projects .meta-bar .m-meta-health .health-dot{
+    position: static !important; left: auto !important; top: auto !important;
+    width: 6px !important; height: 6px !important; margin: 0 !important; flex: 0 0 auto;
+  }
+  html.m-page-projects .meta-bar .m-meta-date.od{color: var(--danger); background: var(--danger-soft);}
+  html.m-page-projects .meta-bar .m-meta-date.od svg{color: var(--danger);}
+  html.m-page-projects .meta-bar .meta-prog{display: none !important;}
+  html.m-page-projects .meta-bar .pill-sel,
+  html.m-page-projects .meta-bar .meta-date{display: none !important;}
+
+  /* 需求页签：标题 + 无框分组/排序，去掉数量汇总 */
+  html.m-page-projects .req-view-head{flex-wrap: nowrap !important; align-items: center !important; gap: 4px !important;}
+  html.m-page-projects .req-vh-title.m-req-title-row{
+    flex: 1 1 auto; min-width: 0; display: flex !important; align-items: center !important;
+    flex-wrap: nowrap !important; gap: 4px !important; overflow: visible !important;
+    font-size: 17px !important; line-height: 1.3;
+  }
+  html.m-page-projects .req-vh-title.m-req-title-row > .n,
+  html.m-page-projects .req-vh-title.m-req-title-row .n{display: none !important;}
+  html.m-page-projects .req-vh-title #reqTools{
+    display: flex !important; align-items: center; gap: 0; flex: 0 1 auto; min-width: 0;
+    width: auto !important; margin-left: 2px; overflow: visible !important;
+  }
+  html.m-page-projects .req-vh-title #reqTools .req-tool-wrap{
+    flex: 0 0 auto; display: inline-flex; min-width: 0;
+  }
+  html.m-page-projects .req-vh-title #reqTools .req-tool-btn{
+    height: 30px !important; padding: 0 5px !important; border: 0 !important;
+    background: transparent !important; box-shadow: none !important;
+    color: var(--muted) !important; font-size: 11.5px !important; font-weight: 500 !important;
+    gap: 3px !important; border-radius: 8px !important;
+  }
+  html.m-page-projects .req-vh-title #reqTools .req-tool-btn:active{background: var(--hover) !important;}
+  html.m-page-projects .req-vh-title #reqTools .req-tool-btn.on,
+  html.m-page-projects .req-vh-title #reqTools .req-tool-btn.open{
+    background: transparent !important; color: var(--accent-strong) !important; font-weight: 600 !important;
+  }
+  html.m-page-projects .req-vh-title #reqTools .req-tool-btn > svg.ic{width: 13px; height: 13px; flex: 0 0 auto;}
+  html.m-page-projects .req-vh-title #reqTools .req-tool-btn .chev-ic svg{width: 11px; height: 11px;}
+  html.m-page-projects .req-toolbar{margin-top: 8px !important;}
+}
+
+/* =========================================================
+   V4.23.1-mobile.3：需求卡片状态色细边框 + 右侧浅渐变，去粗线条
+   ========================================================= */
+html.m-page-projects .req-card.st-backlog{--st-rgb: 148, 163, 184;}
+html.m-page-projects .req-card.st-planned{--st-rgb: 59, 130, 246;}
+html.m-page-projects .req-card.st-developing{--st-rgb: 245, 158, 11;}
+html.m-page-projects .req-card.st-testing{--st-rgb: 139, 92, 246;}
+html.m-page-projects .req-card.st-released{--st-rgb: 34, 197, 94;}
+html.m-page-projects .req-card.st-canceled{--st-rgb: 156, 163, 175;}
+html.m-page-projects[data-theme="dark"] .req-card.st-backlog{--st-rgb: 124, 135, 152;}
+html.m-page-projects[data-theme="dark"] .req-card.st-planned{--st-rgb: 107, 147, 255;}
+html.m-page-projects[data-theme="dark"] .req-card.st-developing{--st-rgb: 240, 178, 74;}
+html.m-page-projects[data-theme="dark"] .req-card.st-testing{--st-rgb: 165, 140, 255;}
+html.m-page-projects[data-theme="dark"] .req-card.st-released{--st-rgb: 67, 207, 132;}
+html.m-page-projects[data-theme="dark"] .req-card.st-canceled{--st-rgb: 107, 114, 128;}
+
+@media (max-width: 900px){
+  html.m-page-projects .req-card{
+    border: 1px solid var(--st, var(--line)) !important;
+    padding: 11px 10px 10px 12px !important;
+    border-radius: 12px !important;
+    background: linear-gradient(90deg, var(--panel) 0%, var(--panel) 60%, rgba(var(--st-rgb, 148, 163, 184), .10) 100%) !important;
+    box-shadow: none !important;
+    overflow: hidden;
+  }
+  html.m-page-projects .req-card:hover,
+  html.m-page-projects .req-card.menu-open{
+    border-color: var(--st, var(--line)) !important;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, .08) !important;
+  }
+  html.m-page-projects[data-theme="dark"] .req-card{
+    background: linear-gradient(90deg, var(--panel) 0%, var(--panel) 56%, rgba(var(--st-rgb, 148, 163, 184), .16) 100%) !important;
+  }
+  html.m-page-projects .req-card::before{display: none !important;}
+  html.m-page-projects .req-card .req-accent{display: none !important;}
+}

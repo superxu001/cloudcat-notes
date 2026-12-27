@@ -1,0 +1,21 @@
+import { spawn } from 'node:child_process';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));const P=9625;
+const chrome=spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--disable-gpu','--no-sandbox','--hide-scrollbars','--remote-debugging-port='+P,'--window-size=1440,760','--user-data-dir=/tmp/s43'+P+'-'+Date.now(),'file:///path/to/cloudcat/desktop/dist/index.html'],{stdio:'ignore'});
+let t=null;for(let i=0;i<50;i++){await sleep(300);try{const l=await(await fetch(`http://127.0.0.1:${P}/json`)).json();t=l.find(x=>x.type==='page');if(t)break;}catch(e){}}
+const ws=new WebSocket(t.webSocketDebuggerUrl);let id=0;const pm=new Map();
+ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id&&pm.has(m.id)){pm.get(m.id)(m);pm.delete(m.id);}});
+await new Promise(r=>ws.addEventListener('open',r));
+const send=(m,p={})=>new Promise(r=>{const i=++id;pm.set(i,r);ws.send(JSON.stringify({id:i,method:m,params:p}));});
+const ev=async x=>{const r=await send('Runtime.evaluate',{expression:x,returnByValue:true,awaitPromise:true});return r.result?.result?.value;};
+await send('Runtime.enable');await sleep(1700);
+await ev(`(()=>{const ed=document.querySelector('#editor');
+const tm=new Date(Date.now()+86400000).toISOString().slice(0,10);
+ed.innerHTML='<ol><li>运费校验：批量导入增加应收运费校验</li><li>开票金额取应付示例费用</li></ol><p>提醒：<span class="cc-chip cc-date has-remind" contenteditable="false" data-date="'+tm+'" data-remind="'+tm+' 14:00"><span class="cc-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9.5V13l2.5 1.8"/><path d="M7.5 4.2l1.6 1.6M16.5 4.2l-1.6 1.6"/></svg></span><span class="cc-txt">明天 14:00</span></span></p><ul><li>无序项一</li><li>无序项二</li></ul>';initAllBlocks(ed);})()`);
+await sleep(300);
+const pos=await ev(`(()=>{const li=document.querySelector('#editor ol li');const r=li.getBoundingClientRect();return{x:Math.round(r.left+40),y:Math.round(r.top+10)};})()`);
+await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:pos.x,y:pos.y});
+await sleep(600);await send('Page.enable');
+const shot=await send('Page.captureScreenshot',{format:'png',clip:{x:0,y:120,width:900,height:480,scale:2}});
+const fs=await import('node:fs');fs.writeFileSync('/tmp/ui-v28-list.png',Buffer.from(shot.result.data,'base64'));
+console.log('saved');
+ws.close();chrome.kill();process.exit(0);

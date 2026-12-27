@@ -1,0 +1,21 @@
+# 依赖
+node_modules/
+src-tauri/target/
+
+# 构建产物
+dist/
+
+# 系统
+.DS_Store
+__pycache__/
+*.pyc
+
+# 数据与密钥（不要提交）
+cloudcat.db
+cloudcat.db-wal
+cloudcat.db-shm
+oss-config.json
+.oss-sync-state.json
+
+# 历史归档
+_历史版本/

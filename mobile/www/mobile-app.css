@@ -1,0 +1,581 @@
+/* 云猫笔记 · 移动端主应用适配（Android WebView / 手机宽度 ≤ 900px）
+   只在主应用 index.html 中加载，前缀 html.m-app 避免影响 iframe 子模块。 */
+
+html.m-app{
+  --m-top: 52px;
+  --m-safe-b: env(safe-area-inset-bottom, 0px);
+  --m-safe-t: env(safe-area-inset-top, 0px);
+  height: 100%;
+  overflow: hidden;
+  -webkit-text-size-adjust: 100%;
+}
+html.m-app body{height: 100%; overflow: hidden; overscroll-behavior: none; font-size: 14px;}
+html.m-app .app{height: 100dvh; height: 100vh; width: 100%; overflow: hidden; position: relative; display: flex; flex-direction: column;}
+
+/* ---------- 顶部应用栏（所有视图共用：抽屉入口 + 标题 + 当前视图操作） ---------- */
+.m-topbar{
+  display: flex; align-items: center; gap: 6px; flex: 0 0 auto;
+  height: calc(var(--m-top) + var(--m-safe-t));
+  padding: var(--m-safe-t) 6px 0;
+  background: var(--bg); border-bottom: 1px solid var(--line-2);
+  position: relative; z-index: 50;
+}
+.m-icon-btn{
+  width: 44px; height: 44px; border-radius: 10px; flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text); background: transparent; -webkit-tap-highlight-color: transparent;
+}
+.m-icon-btn:active{background: var(--bg-hover);}
+.m-icon-btn svg{width: 21px; height: 21px; display: block; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round;}
+.m-title-wrap{flex: 1 1 auto; min-width: 0; padding: 0 2px; display: flex; flex-direction: column; justify-content: center;}
+.m-title{font-size: 16px; font-weight: 650; color: var(--text); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
+.m-sub{font-size: 11px; color: var(--text-3); line-height: 1.3; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: none;}
+.m-sub.show{display: block;}
+.m-top-actions{display: flex; align-items: center; gap: 2px; flex: 0 0 auto;}
+.m-top-actions .m-icon-btn{color: var(--text-2);}
+.m-top-actions [hidden]{display: none !important;}
+
+/* 原桌面顶栏在手机上完全隐藏，动作统一由 ⋯ 操作面板承接 */
+html.m-app .main{flex: 1 1 auto; min-height: 0; height: auto; width: 100%; display: flex; flex-direction: column; position: relative;}
+html.m-app .main > .topbar{display: none !important;}
+
+/* 独立模块视图（日程 / 小记 / 待办 / 联系人 / 项目）：内容区从 m-topbar 下方开始 */
+html.m-app .main.schedule-mode .topbar{display: none !important;}
+html.m-app #outlinePeek{display: none !important;}
+
+/* ---------- 侧边栏 → 抽屉 ---------- */
+html.m-app .sidebar{
+  position: fixed; left: 0; top: 0; bottom: 0; z-index: 96;
+  width: min(84vw, 320px); flex: none;
+  padding-top: var(--m-safe-t); padding-bottom: var(--m-safe-b);
+  background: var(--bg-side); border-right: 1px solid var(--line);
+  box-shadow: 0 12px 40px rgba(15, 23, 42, .22);
+  transform: translateX(-104%); transition: transform .24s cubic-bezier(.2, .75, .25, 1);
+  display: flex; flex-direction: column; min-height: 0;
+  will-change: transform;
+}
+html.m-app.m-drawer-open .sidebar{transform: none;}
+html.m-app.m-drawer-anim .sidebar{transition: none;}
+html.m-app .collapse-strip{display: none !important;}
+#mScrim{
+  position: fixed; inset: 0; z-index: 90; background: rgba(15, 19, 26, .44);
+  opacity: 0; pointer-events: none; transition: opacity .2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+html.m-app.m-drawer-open #mScrim,
+html.m-app.m-outline-open #mScrim{opacity: 1; pointer-events: auto;}
+html.m-app.m-outline-open #mScrim{z-index: 105;}
+
+html.m-app .sb-head{padding: 12px 14px 8px;}
+html.m-app .account{min-height: 46px; padding: 8px 8px; border-radius: 10px;}
+html.m-app .account .avatar{width: 34px; height: 34px; font-size: 15px;}
+html.m-app .account-name{font-size: 16px;}
+html.m-app .sb-tools{padding: 0 14px 10px; gap: 8px;}
+html.m-app .sb-search input{height: 42px; font-size: 15px; border-radius: 10px; padding-left: 34px;}
+html.m-app .sb-tools .sb-search svg{left: 11px; width: 16px; height: 16px;}
+html.m-app .sb-add{width: 42px; height: 42px; border-radius: 10px;}
+html.m-app .sb-add svg{width: 19px; height: 19px;}
+html.m-app .sb-nav{padding: 0 8px 6px; gap: 2px; overflow-y: auto; flex: 0 0 auto; max-height: 46vh;}
+html.m-app .nav-group{margin-bottom: 4px;}
+html.m-app .nav-group-hd{height: 32px; padding: 0 10px; font-size: 12.5px;}
+html.m-app .nav-group-hd .ng-toggle{opacity: 1; width: 32px; height: 32px; margin-right: -6px;}
+html.m-app .nav-group-hd .ng-toggle svg{width: 15px; height: 15px;}
+html.m-app .nav-item{min-height: 44px; padding: 9px 12px; gap: 11px; font-size: 15px; border-radius: 9px;}
+html.m-app .nav-item svg{width: 18px; height: 18px; opacity: .9;}
+html.m-app .nav-item .count{font-size: 12px;}
+html.m-app .side-tags{gap: 6px; padding: 2px 6px 4px 12px;}
+html.m-app .side-tag{height: 32px; padding: 0 10px; font-size: 13px;}
+html.m-app .side-tag-more{height: 32px; padding: 0 10px; font-size: 12.5px;}
+html.m-app .sb-list{flex: 1 1 auto; min-height: 0; padding: 6px 8px 12px; -webkit-overflow-scrolling: touch;}
+html.m-app .sec-head{padding: 10px 8px 6px; font-size: 12.5px;}
+html.m-app .sec-head button{width: 32px; height: 32px;}
+html.m-app .folder-row{min-height: 42px; padding: 8px 10px; font-size: 14.5px; border-radius: 9px;}
+html.m-app .folder-row .caret{width: 14px; height: 14px;}
+html.m-app .folder-row .row-acts{display: none;}
+html.m-app .doc-item{min-height: 44px; padding: 9px 10px 9px 20px; font-size: 15px; border-radius: 9px; gap: 8px;}
+html.m-app .doc-item .row-acts{display: none !important;}
+html.m-app .doc-item .star,
+html.m-app .doc-item .pin-mark{width: 30px; height: 30px;}
+html.m-app .doc-item .star svg,
+html.m-app .doc-item .pin-mark svg{width: 16px; height: 16px;}
+html.m-app .doc-item.pressing{background: var(--bg-hover);}
+html.m-app .empty-tip{padding: 28px 12px; font-size: 13px;}
+html.m-app .sb-foot{padding: 8px 10px; gap: 6px; flex-wrap: wrap;}
+html.m-app .sb-foot button{min-height: 38px; padding: 7px 9px; font-size: 13px; border-radius: 8px;}
+html.m-app .sb-foot button svg{width: 15px; height: 15px;}
+html.m-app .sb-quick{gap: 2px;}
+html.m-app .sb-quick-btn{width: 38px; height: 38px;}
+html.m-app .sb-quick-btn svg{width: 18px; height: 18px;}
+
+/* 抽屉里的管理提示 */
+.m-side-tip{display: flex; align-items: center; gap: 6px; margin: 2px 10px 8px; padding: 8px 10px; border-radius: 9px; background: var(--bg-soft); color: var(--text-3); font-size: 12px; line-height: 1.45;}
+.m-side-tip svg{width: 14px; height: 14px; flex: 0 0 auto;}
+
+/* ---------- 文档编辑视图 ---------- */
+html.m-app .doc-wrap{flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; scroll-behavior: auto;}
+html.m-app .doc-inner{max-width: none !important; width: 100%; padding: 16px 16px 104px !important; min-height: 100%;}
+html.m-app .doc-title{font-size: 25px; line-height: 1.34; letter-spacing: -.2px; margin-bottom: 8px;}
+html.m-app .doc-meta{font-size: 12px; margin-bottom: 18px;}
+html.m-app .doc-meta .meta-row{gap: 8px; min-height: 26px; flex-wrap: wrap;}
+html.m-app .doc-meta .meta-info-row{gap: 6px;}
+html.m-app .meta-tag-add{padding: 5px 10px; font-size: 12.5px;}
+html.m-app .editor{font-size: var(--doc-fs, 16px); line-height: 1.82; min-height: 40vh; padding-bottom: 80px;}
+html.m-app .editor p{margin: 0 0 11px; padding: 3px 0;}
+html.m-app .editor h1{font-size: 23px; margin-top: 26px;}
+html.m-app .editor h2{font-size: 20px; margin-top: 24px;}
+html.m-app .editor h3{font-size: 18px; margin-top: 20px;}
+html.m-app .editor h4{font-size: 16.5px;}
+html.m-app .editor h5{font-size: 15.5px;}
+html.m-app .editor h6{font-size: 15px;}
+html.m-app .editor ul, html.m-app .editor ol{padding-left: 24px;}
+html.m-app .editor li{margin: 4px 0;}
+html.m-app .editor blockquote{margin-left: 0; margin-right: 0;}
+html.m-app .welcome-art{display: none !important;}
+html.m-app .has-welcome .doc-title{width: 100% !important;}
+html.m-app .has-welcome .doc-meta .meta-row{padding-right: 0 !important; justify-content: flex-start !important;}
+html.m-app .doc-cat-wrap{position: static !important; right: auto !important; top: auto !important; width: 118px !important; margin: 0 0 6px auto; align-self: flex-end;}
+html.m-app .has-doc-cat .doc-title{width: 100% !important;}
+html.m-app .has-doc-cat .doc-meta .meta-row{padding-right: 0 !important;}
+html.m-app .doc-cat-tools{position: static !important; left: auto !important; top: auto !important; opacity: 1 !important; pointer-events: auto !important; align-self: flex-start; margin-bottom: 2px;}
+html.m-app .doc-cat-add{height: 36px; padding: 0 10px; font-size: 13px;}
+html.m-app .doc-cat-remove{width: 30px; height: 30px; opacity: 1; pointer-events: auto; top: -4px; right: -4px;}
+
+/* 代码块 / 表格 / 画板等宽内容：轻量横向滚动，避免撑破页面 */
+html.m-app .editor pre,
+html.m-app .code-blk pre{font-size: 12.5px; padding: 12px 12px; overflow-x: auto; -webkit-overflow-scrolling: touch;}
+html.m-app .editor .table-blk{overflow-x: auto; -webkit-overflow-scrolling: touch; margin-left: -2px; margin-right: -2px; padding: 2px;}
+html.m-app .editor table{min-width: 420px;}
+html.m-app .editor img{max-width: 100%; height: auto;}
+html.m-app .editor iframe,
+html.m-app .editor .board-embed{max-width: 100%;}
+
+/* ---------- 底部常驻格式工具条（横向滑动，44px 触控） ---------- */
+html.m-app .main.schedule-mode #docFmt,
+html.m-app .main.notes-mode #docFmt,
+html.m-app .main.contacts-mode #docFmt,
+html.m-app .main.projects-mode #docFmt,
+html.m-app .main.todo-mode #docFmt,
+html.m-app #docWrap.mn-mode #docFmt,
+html.m-app #docWrap.board-mode #docFmt{display:none !important;}
+html.m-app .main:not(.schedule-mode):not(.notes-mode):not(.contacts-mode):not(.projects-mode):not(.todo-mode) #docWrap:not(.mn-mode):not(.board-mode) #docFmt{
+  display: block !important;
+  position: fixed; left: 0; right: 0; bottom: 0; top: auto;
+  z-index: 46; width: 100%;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+  box-shadow: 0 -6px 20px rgba(20, 24, 32, .08);
+  padding-bottom: var(--m-safe-b);
+}
+html.m-app #docFmt .df-inner,
+html.m-app #docFmt .df-inner:not(.df-mode){
+  width: 100% !important; max-width: none !important;
+  padding: 5px 8px !important;
+  gap: 1px;
+  justify-content: flex-start !important;
+  overflow-x: auto; overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+html.m-app #docFmt button{
+  min-width: 42px; width: 42px; height: 42px; border-radius: 10px;
+  font-size: 15px; flex: 0 0 auto;
+  -webkit-tap-highlight-color: transparent;
+}
+html.m-app #docFmt button:active{background: var(--bg-active);}
+html.m-app #docFmt button svg,
+html.m-app #docFmt .ic{width: 20px; height: 20px;}
+html.m-app #docFmt button.fmt-scroll{display: none !important;}
+html.m-app #docFmt .df-sep{height: 24px; margin: 0 4px;}
+html.m-app #docFmt .df-block,
+html.m-app #docFmt button.wide{min-width: 58px; padding: 0 8px;}
+html.m-app #docFmt button.df-size-btn{min-width: 54px; font-size: 14.5px;}
+html.m-app #docFmt .df-split{margin-right: 0;}
+html.m-app #docFmt .df-split button.df-main{min-width: 34px; width: 34px;}
+html.m-app #docFmt .df-split button.df-caret{min-width: 18px; width: 18px;}
+html.m-app #docFmt .df-drop{min-width: 48px !important;}
+
+/* 文档内查找条 */
+html.m-app .doc-find{
+  position: fixed !important; top: calc(var(--m-top) + var(--m-safe-t) + 6px) !important;
+  left: 8px; right: 8px; width: auto !important; z-index: 58;
+  padding: 5px 6px 5px 10px; border-radius: 12px; gap: 2px;
+}
+html.m-app .doc-find input{flex: 1 1 auto; width: auto !important; min-width: 0; height: 38px; font-size: 16px;}
+html.m-app .doc-find .df-btn{width: 38px; height: 38px; font-size: 16px; border-radius: 9px;}
+
+/* 浮动格式气泡：横向可滑动，不遮死内容 */
+html.m-app .bubble{
+  height: 48px; padding: 0 4px; max-width: calc(100vw - 8px) !important;
+  border-radius: 12px; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch;
+  box-shadow: 0 8px 28px rgba(15, 23, 42, .18);
+}
+html.m-app .bubble button{min-width: 40px; width: 40px; height: 40px;}
+html.m-app .bubble button svg, html.m-app .bubble .ic{width: 18px; height: 18px;}
+html.m-app .bubble button.b-drop{width: 44px; min-width: 44px;}
+html.m-app .bubble button.b-drop.b-block{min-width: 62px;}
+html.m-app .bubble .b-split{width: 46px;}
+html.m-app .bubble .b-split .b-main{width: 30px; min-width: 30px;}
+html.m-app .bubble .b-split .b-caret{width: 16px; min-width: 16px;}
+html.m-app .bubble .bsep{margin: 0 2px;}
+
+/* 块手柄 / 拖拽线在触屏上不常驻 */
+html.m-app .blk-handle{display: none !important;}
+
+/* ---------- 大纲：右侧抽屉 + 遮罩 ---------- */
+html.m-app .outline{
+  display: block; position: fixed; top: 0; right: 0; bottom: 0; left: auto;
+  width: min(86vw, 340px); z-index: 110;
+  padding: calc(14px + var(--m-safe-t)) 12px calc(20px + var(--m-safe-b));
+  transform: translateX(105%); transition: transform .22s cubic-bezier(.2, .75, .25, 1);
+  background: var(--bg); border-left: 1px solid var(--line);
+  box-shadow: -10px 0 36px rgba(15, 23, 42, .18);
+  visibility: hidden;
+}
+html.m-app .outline.show{transform: none; visibility: visible;}
+html.m-app .outline.show.peek{box-shadow: -10px 0 36px rgba(15, 23, 42, .18); border-left-color: var(--line);}
+html.m-app .outline .o-title{font-size: 14px; margin-bottom: 12px; min-height: 36px; gap: 8px;}
+html.m-app .outline .o-title svg{width: 16px; height: 16px;}
+html.m-app .outline .o-pin{width: 40px; height: 40px; border-radius: 10px;}
+html.m-app .outline .o-pin svg{width: 18px; height: 18px;}
+html.m-app .outline a{font-size: 15px; padding: 10px 10px; min-height: 42px; white-space: normal; line-height: 1.45; border-radius: 8px;}
+html.m-app .outline a.h2{padding-left: 20px;}
+html.m-app .outline a.h3{padding-left: 32px; font-size: 14px;}
+html.m-app .outline a.h4, html.m-app .outline a.h5, html.m-app .outline a.h6{padding-left: 42px; font-size: 14px;}
+html.m-app .outline .o-empty{padding: 16px 10px; font-size: 13.5px;}
+
+/* ---------- 历史版本抽屉 / 版本预览：全屏 ---------- */
+html.m-app .drawer{
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: 100%;
+  z-index: 130; border-left: 0;
+  padding-top: var(--m-safe-t); padding-bottom: var(--m-safe-b);
+  transform: translateX(100%); transition: transform .24s cubic-bezier(.2, .75, .25, 1);
+  background: var(--bg);
+}
+html.m-app .drawer.show{transform: none; visibility: visible;}
+html.m-app .drawer-head{padding: 12px 14px; font-size: 16px; min-height: 54px; gap: 8px;}
+html.m-app .drawer-head .icon-btn{width: 40px; height: 40px; border-radius: 10px;}
+html.m-app .drawer-body{padding: 10px 12px;}
+html.m-app .rev-item{padding: 13px 12px; border-radius: 10px; margin-bottom: 6px;}
+html.m-app .rev-item .rt{font-size: 14.5px;}
+html.m-app .rev-item .rm{font-size: 12.5px; margin-top: 4px;}
+
+html.m-app .rev-drawer{
+  position: fixed; inset: 0; width: 100%; height: 100dvh; z-index: 140;
+  border-left: 0; padding-top: var(--m-safe-t); padding-bottom: var(--m-safe-b);
+}
+html.m-app .rev-bar{padding: 10px 12px; gap: 8px; min-height: 54px;}
+html.m-app .rev-bar .ib{width: 40px; height: 40px; border-radius: 10px;}
+html.m-app .rev-bar-t b{font-size: 15px;}
+html.m-app .rev-bar .mbtn{height: 40px; padding: 0 12px; font-size: 13.5px; border-radius: 9px; flex: 0 0 auto;}
+html.m-app .rev-scroll{padding: 16px 16px 80px;}
+
+/* ---------- 通用弹窗 → 底部抽屉 ---------- */
+html.m-app .modal-mask{padding: 0 !important; align-items: flex-end !important; justify-content: stretch !important;}
+html.m-app .modal{
+  width: 100% !important; max-width: 100% !important;
+  max-height: 90dvh !important;
+  border-radius: 20px 20px 0 0 !important;
+  padding: 18px 16px calc(14px + var(--m-safe-b)) !important;
+  animation: mSheetUp .22s cubic-bezier(.2, .8, .2, 1);
+  box-shadow: 0 -12px 40px rgba(15, 23, 42, .24);
+  overflow-y: auto; -webkit-overflow-scrolling: touch;
+}
+@keyframes mSheetUp{from{transform: translateY(26px); opacity: .5;} to{transform: none; opacity: 1;}}
+html.m-app .modal::before{
+  content: ''; display: block; width: 38px; height: 4px; border-radius: 2px;
+  background: var(--line); margin: -8px auto 12px;
+}
+html.m-app .modal h3{font-size: 18px; font-weight: 650; margin: 0 0 10px;}
+html.m-app .modal p{font-size: 14px; line-height: 1.65; margin-bottom: 14px;}
+html.m-app .modal input[type=text],
+html.m-app .modal input[type=number],
+html.m-app .modal input[type=date],
+html.m-app .modal input[type=time],
+html.m-app .modal select,
+html.m-app .modal textarea{
+  font-size: 16px !important; min-height: 44px;
+}
+html.m-app .modal input[type=text]{height: 44px; margin-bottom: 14px; border-radius: 10px;}
+html.m-app .modal-acts{
+  position: sticky; bottom: calc(-14px - var(--m-safe-b));
+  padding: 12px 0 calc(8px + var(--m-safe-b)); gap: 10px;
+  background: var(--bg); margin-top: 6px;
+}
+html.m-app .modal-acts .mbtn{height: 44px; min-width: 88px; padding: 0 18px; font-size: 15px; border-radius: 10px;}
+html.m-app .mbtn{min-height: 40px; padding: 0 14px; font-size: 14px; border-radius: 9px;}
+html.m-app .folder-pick{max-height: 42vh;}
+html.m-app .folder-pick div{padding: 12px 12px; font-size: 15px; border-radius: 9px;}
+
+/* 设置弹窗：顶部横向分类 + 可滚动内容区 + 固定底栏 */
+html.m-app .modal.settings-modal{
+  display: flex !important; flex-direction: column !important;
+  grid-template-columns: none !important; grid-template-rows: none !important;
+  height: 90dvh; max-height: 90dvh !important;
+  padding: 18px 0 0 !important; overflow: hidden !important;
+  border-radius: 20px 20px 0 0 !important;
+}
+html.m-app .modal.settings-modal::before{display: none;}
+html.m-app .modal.settings-modal > h3{flex: 0 0 auto; padding: 0 16px 10px; margin: 0; order: 0;}
+html.m-app .modal.settings-modal .set-nav{
+  order: 1; flex: 0 0 auto; display: flex !important; flex-direction: row !important; align-items: center;
+  gap: 6px; padding: 2px 14px 10px; overflow-x: auto; overflow-y: hidden;
+  border-right: 0 !important; border-bottom: 1px solid var(--line); align-self: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+html.m-app .set-nav-item{
+  flex: 0 0 auto; white-space: nowrap; text-align: center; min-height: 40px;
+  padding: 0 14px !important; border-radius: 999px !important; background: var(--bg-soft);
+  font-size: 14px !important; color: var(--text-2);
+}
+html.m-app .set-nav-item.on{background: var(--brand-soft) !important; color: var(--brand-dark) !important; font-weight: 600;}
+html.m-app .modal.settings-modal .set-body{
+  order: 2; flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: 8px 16px 16px !important;
+  grid-column: auto !important; grid-row: auto !important;
+}
+html.m-app .modal.settings-modal .modal-acts{
+  order: 3; flex: 0 0 auto; position: static; margin: 0;
+  padding: 10px 16px calc(12px + var(--m-safe-b));
+  border-top: 1px solid var(--line-2); background: var(--bg);
+}
+html.m-app .set-sec{margin-bottom: 14px;}
+html.m-app .set-sec:first-of-type{margin-top: 2px;}
+html.m-app .set-sec h4{font-size: 13px; margin-bottom: 4px;}
+html.m-app .set-row{padding: 12px 0; gap: 10px; align-items: center;}
+html.m-app .set-row .st{flex: 1 1 150px;}
+html.m-app .set-row .st b{font-size: 14.5px;}
+html.m-app .set-row .st span{font-size: 12.5px; line-height: 1.55;}
+html.m-app .set-row select,
+html.m-app .set-row input[type=number]{height: 42px; min-width: 132px; font-size: 15px; border-radius: 9px; padding: 0 10px;}
+html.m-app .set-row input[type=text],
+html.m-app .set-row input:not([type]){flex: 1 1 100%; height: 44px; font-size: 16px; border-radius: 9px; padding: 0 12px;}
+html.m-app .set-row label.sw{width: 46px; height: 28px;}
+html.m-app .set-row label.sw i::after{width: 24px; height: 24px;}
+html.m-app .set-row label.sw input:checked + i::after{transform: translateX(18px);}
+html.m-app .theme-seg button{height: 40px; padding: 0 14px; font-size: 14px;}
+html.m-app .accent-dot{width: 26px; height: 26px;}
+html.m-app .accent-row{gap: 10px;}
+html.m-app .set-actions{flex-wrap: wrap; gap: 8px;}
+html.m-app .set-actions .mbtn{min-height: 42px; font-size: 14px;}
+html.m-app .changelog{padding: 0 12px;}
+html.m-app .changelog summary{padding: 12px 0; font-size: 14px;}
+html.m-app .changelog .cl-item{font-size: 12.5px; line-height: 1.65; padding: 9px 0;}
+html.m-app .changelog .cl-item b{flex-basis: 48px;}
+html.m-app .modal.help{width: 100% !important; max-height: 92dvh !important; padding: 18px 14px calc(14px + var(--m-safe-b)) !important;}
+html.m-app .modal.help table{min-width: 520px;}
+html.m-app .modal.help .help-scroll{overflow-x: auto;}
+html.m-app .st-actions{flex-wrap: wrap; gap: 8px;}
+
+/* 通用下拉 / 弹出菜单 → 底部操作面板（app.js 的 popmenu 为内联定位，这里用 !important 覆盖） */
+html.m-app .popmenu,
+html.m-app .ctx-menu{
+  position: fixed !important;
+  left: 8px !important; right: 8px !important;
+  top: auto !important; bottom: calc(8px + var(--m-safe-b)) !important;
+  width: auto !important; min-width: 0 !important; max-width: none !important;
+  max-height: 72dvh; overflow-y: auto;
+  background: var(--bg) !important; border: 0 !important;
+  border-radius: 18px !important; padding: 8px !important;
+  box-shadow: 0 -10px 40px rgba(15, 23, 42, .24) !important;
+  z-index: 330 !important;
+  animation: mSheetUp .2s cubic-bezier(.2, .8, .2, 1);
+}
+html.m-app .popmenu > div{
+  padding: 14px 14px !important; font-size: 16px !important; border-radius: 11px !important; min-height: 48px;
+  display: flex; align-items: center;
+}
+html.m-app .popmenu > div:active{background: var(--bg-hover) !important;}
+html.m-app .popmenu > div[style*="height:1px"],
+html.m-app .popmenu > div[style*="height: 1px"]{
+  display: block !important; min-height: 1px !important; height: 1px !important;
+  padding: 0 !important; margin: 6px 8px !important; border-radius: 0 !important;
+  background: var(--line-2) !important; flex: none !important;
+}
+html.m-app .ctx-inner{gap: 2px;}
+html.m-app .ctx-item{padding: 14px 12px; min-height: 48px; font-size: 16px; border-radius: 11px; white-space: normal;}
+html.m-app .ctx-ico{width: 20px; height: 20px;}
+html.m-app .ctx-ico svg{width: 18px; height: 18px;}
+html.m-app .ctx-key{display: none;}
+html.m-app .ctx-arrow{font-size: 18px;}
+html.m-app .ctx-sep{margin: 5px 8px;}
+html.m-app .ctx-menu.ctx-sub{z-index: 340 !important;}
+
+/* 斜杠菜单 / 块菜单 → 底部面板 */
+html.m-app .slash{
+  position: fixed !important;
+  left: 8px !important; right: 8px !important; top: auto !important; bottom: calc(8px + var(--m-safe-b)) !important;
+  width: auto !important; max-width: none !important; max-height: 48dvh !important;
+  z-index: 125 !important; border-radius: 18px !important;
+  box-shadow: 0 -10px 40px rgba(15, 23, 42, .24) !important;
+}
+html.m-app .slash-scroll{padding: 12px 12px 14px; -webkit-overflow-scrolling: touch;}
+html.m-app .slash-label, html.m-app .slash-head{font-size: 12.5px; margin: 8px 0 7px;}
+html.m-app .slash .chips{gap: 8px;}
+html.m-app .slash .chip{height: 38px; padding: 0 12px; font-size: 14px; border-radius: 10px;}
+html.m-app .fmt-row{grid-template-columns: repeat(4, 1fr); gap: 7px;}
+html.m-app .fmt-cell{height: 42px; font-size: 14px; border-radius: 9px;}
+
+html.m-app .blk-menu,
+html.m-app .bm-sub{
+  position: fixed !important;
+  left: 8px !important; right: 8px !important; top: auto !important;
+  bottom: calc(8px + var(--m-safe-b)) !important;
+  width: auto !important; min-width: 0 !important; max-height: 62dvh; overflow-y: auto;
+  z-index: 190 !important; border-radius: 18px !important; padding: 8px !important;
+  box-shadow: 0 -10px 40px rgba(15, 23, 42, .24) !important;
+}
+html.m-app .bm-sub{z-index: 195 !important; bottom: calc(16px + var(--m-safe-b)) !important;}
+html.m-app .bm-item{padding: 13px 10px; min-height: 46px; font-size: 15.5px; border-radius: 10px; gap: 10px;}
+html.m-app .bm-item .bm-ico{width: 20px; height: 20px;}
+html.m-app .bm-item .bm-ico svg{width: 18px; height: 18px;}
+html.m-app .bm-grid{grid-template-columns: repeat(4, 1fr); gap: 4px;}
+html.m-app .bm-grid button{height: 40px; font-size: 14px; border-radius: 8px;}
+html.m-app .bm-label{font-size: 12px !important; padding: 4px 8px 6px !important;}
+
+/* 颜色 / 字号面板（浮动定位）限制在屏幕内 */
+html.m-app .size-palette,
+html.m-app .color-palette{max-width: calc(100vw - 16px) !important;}
+html.m-app .size-palette .size-custom input{width: 72px; height: 36px; font-size: 16px;}
+html.m-app .size-palette .size-custom button{height: 36px; font-size: 14px; padding: 0 14px;}
+html.m-app .p-sw{width: 28px; height: 28px;}
+
+/* 底部快捷栏在手机上让位给底部格式栏；入口改走抽屉 */
+html.m-app .quick-dock{display: none !important;}
+html.m-app .quick-pop{left: 10px !important; right: 10px !important; width: auto !important; bottom: calc(10px + var(--m-safe-b)) !important; top: auto !important; max-height: 60dvh; overflow: auto; border-radius: 16px !important;}
+html.m-app .quick-pop-item{min-height: 44px; font-size: 15px;}
+
+html.m-app .toast{
+  bottom: calc(78px + var(--m-safe-b)) !important;
+  font-size: 14px; padding: 10px 16px; border-radius: 10px; max-width: 88vw;
+  z-index: 400;
+}
+
+/* ---------- 日程视图（手机重构） ---------- */
+html.m-app .schedule-pane{
+  padding: 10px 12px calc(28px + var(--m-safe-b)) !important;
+  height: auto !important; min-height: 100%; overflow: visible !important;
+  -webkit-overflow-scrolling: touch;
+}
+html.m-app .sc-wrap2{display: flex; flex-direction: column; gap: 12px; align-items: stretch;}
+html.m-app .sc-left{
+  width: 100%; background: var(--bg); border: 1px solid var(--line);
+  border-radius: 15px; padding: 10px 12px 12px;
+}
+html.m-app .sc-mhead{margin-bottom: 6px; font-size: 14px; gap: 6px;}
+html.m-app .sc-mhead .cal-nav{width: 40px; height: 40px; border-radius: 10px; font-size: 20px;}
+html.m-app .sc-grid{gap: 1px;}
+html.m-app .sc-wd{font-size: 11.5px; padding: 5px 0;}
+html.m-app .sc-cell{height: 38px; aspect-ratio: auto; font-size: 13.5px; border-radius: 10px;}
+html.m-app .sc-dot{bottom: 4px; width: 4px; height: 4px;}
+html.m-app .sc-add{height: 42px; margin-top: 10px; font-size: 14.5px; border-radius: 10px;}
+html.m-app .sc-subs{margin-top: 10px; border-top: 1px solid var(--line-2); padding-top: 10px;}
+html.m-app .sc-subs-hd{font-size: 12.5px; margin-bottom: 4px;}
+html.m-app .sc-subs-mgr{min-height: 32px; padding: 0 8px; font-size: 13px;}
+html.m-app .sc-sub{min-height: 38px; font-size: 13.5px; gap: 8px;}
+html.m-app .sc-sub input[type=checkbox]{width: 20px; height: 20px;}
+html.m-app .sc-main{height: auto !important; width: 100%; min-width: 0; overflow-x: auto; -webkit-overflow-scrolling: touch;}
+html.m-app .sc-top{flex-wrap: wrap; gap: 6px; padding-bottom: 10px;}
+html.m-app .sc-top .sc-range{font-size: 14.5px; flex: 1 1 100%; margin: 0 0 2px; order: -1;}
+html.m-app .sc-today-btn{min-height: 38px; padding: 0 12px; font-size: 13.5px; border-radius: 9px;}
+html.m-app .sc-calbtn{min-height: 38px; padding: 0 11px; font-size: 13.5px; border-radius: 9px;}
+html.m-app .sc-modes{padding: 2px; border-radius: 10px;}
+html.m-app .sc-mode{min-height: 34px; padding: 0 14px; font-size: 13.5px; border-radius: 8px;}
+html.m-app .sc-mode.on{background: var(--bg);}
+html.m-app .sc-day{min-height: 40vh;}
+html.m-app .sc-timewrap{-webkit-overflow-scrolling: touch;}
+html.m-app .sc-hours{flex: 0 0 42px; font-size: 11.5px; padding-right: 5px;}
+html.m-app .sc-hr{height: 52px;}
+html.m-app .sc-gl{height: 52px;}
+html.m-app .sc-ev{padding: 4px 7px; border-radius: 8px;}
+html.m-app .sc-ev b{font-size: 12.5px;}
+html.m-app .sc-ev span{font-size: 11px;}
+html.m-app .sc-whead,
+html.m-app .sc-week-body{min-width: 620px;}
+html.m-app .sc-week{min-width: 620px;}
+html.m-app .sc-wday{font-size: 12.5px; padding: 6px 0;}
+html.m-app .sc-wday b{font-size: 16px;}
+html.m-app .sc-month{min-width: 0;}
+html.m-app .sc-mwd{font-size: 12px; padding: 8px 0;}
+html.m-app .sc-mgrid{grid-auto-rows: minmax(74px, 1fr); overflow: visible;}
+html.m-app .sc-mcell{padding: 5px 4px;}
+html.m-app .sc-mnum{font-size: 12px;}
+html.m-app .sc-mev{font-size: 11px; gap: 2px;}
+html.m-app .sc-mev em{display: none;}
+html.m-app .sc-allday{margin-left: 42px; gap: 5px;}
+html.m-app .sc-ad{font-size: 11.5px; padding: 3px 8px; min-height: 26px; display: inline-flex; align-items: center;}
+html.m-app .cal-row{padding: 12px; gap: 8px; flex-wrap: wrap;}
+html.m-app .cal-row .cal-acts button{min-height: 34px; padding: 0 10px; font-size: 13px;}
+html.m-app .cal-list{max-height: 38vh;}
+html.m-app .sched-detail-acts .mbtn,
+html.m-app .ev-detail .mbtn{min-height: 40px;}
+
+/* 小记 / 待办 / 联系人 / 项目 iframe：铺满下方区域 */
+html.m-app .contacts-page,
+html.m-app .projects-page{position: absolute; inset: 0; z-index: 2;}
+html.m-app .tool-pane{padding: 0 !important; max-width: none !important; width: 100% !important; margin: 0 !important; overflow: hidden;}
+html.m-app .doc-wrap.notes-mode #notesPane,
+html.m-app .doc-wrap.todo-mode #todoPane{max-width: none !important; padding: 0 !important; flex: 1 1 auto;}
+
+/* 窄屏横屏 / 平板：保持结构但限制文档宽度 */
+@media (min-width: 700px){
+  html.m-app .doc-inner{padding-left: 32px !important; padding-right: 32px !important;}
+  html.m-app .sidebar{width: 320px;}
+}
+/* ---------- 文档操作底部面板 ---------- */
+#mSheet.m-sheet-mask{
+  position: fixed; inset: 0; z-index: 320; background: rgba(15, 19, 26, .44);
+  display: flex; align-items: flex-end; justify-content: stretch;
+  animation: mFadeIn .16s ease;
+}
+@keyframes mFadeIn{from{opacity:0} to{opacity:1}}
+#mSheet .m-sheet{
+  width: 100%; background: var(--bg);
+  border-radius: 20px 20px 0 0; padding: 8px 10px calc(10px + var(--m-safe-b));
+  box-shadow: 0 -12px 40px rgba(15, 23, 42, .24);
+  animation: mSheetUp .22s cubic-bezier(.2, .8, .2, 1);
+  max-height: 88dvh; overflow-y: auto;
+}
+#mSheet .m-sheet-handle{width: 38px; height: 4px; border-radius: 2px; background: var(--line); margin: 2px auto 10px;}
+#mSheet .m-sheet-head{font-size: 13px; color: var(--text-3); padding: 0 10px 6px; font-weight: 500;}
+#mSheet .m-sheet-item{
+  width: 100%; display: flex; align-items: center; gap: 14px;
+  min-height: 52px; padding: 8px 10px; border-radius: 12px;
+  font-size: 16px; color: var(--text); text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+#mSheet .m-sheet-item:active{background: var(--bg-hover);}
+#mSheet .m-si-ico{
+  width: 38px; height: 38px; border-radius: 10px; background: var(--bg-soft);
+  display: inline-flex; align-items: center; justify-content: center; color: var(--text-2); flex: 0 0 auto;
+}
+#mSheet .m-si-ico svg{width: 19px; height: 19px;}
+#mSheet .m-sheet-cancel{
+  width: 100%; min-height: 48px; margin-top: 8px; border-top: 1px solid var(--line-2);
+  font-size: 16px; font-weight: 550; color: var(--text-2); text-align: center;
+  -webkit-tap-highlight-color: transparent;
+}
+#mSheet .m-sheet-cancel:active{background: var(--bg-hover);}
+
+/* 细节修正 */
+html.m-app .sidebar{overflow: hidden;}
+html.m-app .sb-nav, html.m-app .sb-list{overflow-x: hidden;}
+html.m-app #docFmt button.df-block,
+html.m-app #docFmt button.wide{white-space: nowrap; flex-wrap: nowrap; line-height: 1; min-width: 66px;}
+html.m-app #docFmt button.df-block .df-caret{margin-left: 2px;}
+html.m-app .doc-wrap{scrollbar-gutter: auto;}
+
+/* 日程：月视图下隐藏左侧重复的小月历，只保留新建与订阅入口，主月历直接可见 */
+html.m-app .schedule-pane[data-mode="month"] .sc-left .sc-mhead,
+html.m-app .schedule-pane[data-mode="month"] .sc-left .sc-grid{display: none !important;}
+html.m-app .schedule-pane[data-mode="month"] .sc-left{padding: 0 !important; border: 0 !important; background: transparent !important;}
+html.m-app .schedule-pane[data-mode="month"] .sc-add{margin-top: 0;}
+html.m-app .schedule-pane[data-mode="week"] .sc-cell,
+html.m-app .schedule-pane[data-mode="day"] .sc-cell{height: 36px;}
+
+/* 图片未加载占位：卡片小图标 + 笔记详情提示条 */
+.m-doc-badge.img{color:#9aa3ad;}
+.m-doc-badge.img.loaded{color:var(--brand,#2f7cf6);}
+.m-doc-img-note{display:inline-flex;width:fit-content;max-width:calc(100% - 28px);align-self:flex-start;align-items:center;justify-content:flex-start;gap:6px;margin:6px 14px 2px;padding:5px 10px;border:1px solid var(--m-line,#e6e8ec);border-radius:10px;background:var(--m-card,#fff);color:var(--m-muted,#8b929c);font-size:12px;line-height:1.35;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.m-doc-img-note[hidden]{display:none !important;}
+.m-doc-img-note svg{width:14px;height:14px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
