@@ -1,0 +1,68 @@
+name: Publish v1.1.0
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Import source archive into repository
+        run: |
+          set -euo pipefail
+          curl -fL --retry 5 --retry-delay 5 --connect-timeout 20 --max-time 600 \
+            -o /tmp/cloudcat-src.tar.gz "https://aka.doubaocdn.com/s/FsIwDZiePT"
+          mkdir -p /tmp/cloudcat-src
+          tar -xzf /tmp/cloudcat-src.tar.gz -C /tmp/cloudcat-src
+          SRC=$(find /tmp/cloudcat-src -maxdepth 2 -name VERSION -printf '%h\n' | head -1)
+          echo "SRC=$SRC"
+          rsync -a --exclude release --exclude .git "$SRC"/ ./
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "no source changes"
+          else
+            git commit -m "chore: 导入云猫笔记 v1.1.0 开源版源码"
+            git push
+          fi
+
+      - name: Download release assets
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/assets
+          curl -fL --retry 5 --retry-delay 5 --connect-timeout 20 --max-time 900 -o "/tmp/assets/云猫笔记-v1.1.0-macOS-arm64.dmg" "https://aka.doubaocdn.com/s/uq2U2Ro6Q9"
+          curl -fL --retry 5 --retry-delay 5 --connect-timeout 20 --max-time 900 -o "/tmp/assets/云猫笔记-v1.1.0-macOS-arm64.app.zip" "https://aka.doubaocdn.com/s/QOeWjwDI6l"
+          curl -fL --retry 5 --retry-delay 5 --connect-timeout 20 --max-time 900 -o "/tmp/assets/云猫笔记-v1.1.0-windows-x64-setup.exe" "https://aka.doubaocdn.com/s/omHftMvaAa"
+          curl -fL --retry 5 --retry-delay 5 --connect-timeout 20 --max-time 900 -o "/tmp/assets/云猫笔记-v1.1.0-windows-x64-portable.exe" "https://aka.doubaocdn.com/s/HxgUemMZal"
+          ls -l /tmp/assets
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.1.0
+          name: 云猫笔记 v1.1.0
+          body: |
+            **云猫笔记 v1.1.0 桌面安装包（开源版）**
+
+            | 平台 | 文件 |
+            | --- | --- |
+            | macOS（Apple Silicon / arm64） | 云猫笔记-v1.1.0-macOS-arm64.dmg |
+            | macOS 解压版（.app.zip） | 云猫笔记-v1.1.0-macOS-arm64.app.zip |
+            | Windows x64 安装版 | 云猫笔记-v1.1.0-windows-x64-setup.exe |
+            | Windows x64 免安装版 | 云猫笔记-v1.1.0-windows-x64-portable.exe |
+
+            SHA-256：
+            - dmg `3e89897afc5add765800baef67801387c2af3bfbfffc8ac4f117d2cf61a14e4c`
+            - app.zip `49fd2eb401fac07b3514ae08d01b5f37f43c33f79713b88c3793145a696964ed`
+            - setup.exe `e667b2f94da8248e1cce4665b63f68ec615b5bdac63fd6f557fa1896b146489f`
+            - portable.exe `49b3ab872e1d9ec46fa6e2840f6cb10d76fa03337f311814f4d2c76f6c7d92c5`
+          files: /tmp/assets/*
