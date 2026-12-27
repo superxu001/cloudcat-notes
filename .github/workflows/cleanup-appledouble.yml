@@ -1,0 +1,39 @@
+name: Cleanup AppleDouble files
+
+# 一次性工作流：清理上次同步时混入的 macOS `._*` 文件，并让仓库以后忽略它们。
+# 跑完可删除本文件（或保留仅供查看）。
+
+on:
+  push:
+    paths:
+      - '.github/workflows/cleanup-appledouble.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Remove ._ files and ignore them
+        run: |
+          set -euo pipefail
+          find . -path ./.git -prune -o -type f -name '._*' -print -delete
+          if [ ! -f .gitignore ]; then
+            printf '._*\n.DS_Store\n' > .gitignore
+          elif ! grep -qxF '._*' .gitignore; then
+            printf '\n# macOS AppleDouble\n._*\n.DS_Store\n' >> .gitignore
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "nothing to clean"
+          else
+            git commit -m "chore: 清理 AppleDouble ._ 文件并加入 .gitignore"
+            git push
+          fi
