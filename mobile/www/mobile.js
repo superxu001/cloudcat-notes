@@ -570,6 +570,47 @@
     var quick = document.getElementById('quickInput');
     if (quick) quick.placeholder = '要做什么？';
 
+    /* 记住上次打开的待办工作区 / 清单 / 智能视图，下次进入不再默认回到「今天」 */
+    var TODO_VIEW_KEY = 'ym_todo_last_view_v1';
+    (function restoreLastTodoView() {
+      var tries = 0;
+      function apply() {
+        var T = window.TodoModule;
+        if (!T || typeof T.setView !== 'function') {
+          if (++tries < 30) setTimeout(apply, 80);
+          return;
+        }
+        var saved = null;
+        try { saved = JSON.parse(localStorage.getItem(TODO_VIEW_KEY) || 'null'); } catch (e) { saved = null; }
+        var smart = ['today', 'week', 'inbox', 'summary', 'completed', 'trash', 'abandoned'];
+        if (!saved || !saved.type || saved.type === 'search') {
+          try { T.setView('today'); } catch (e) { }
+          return;
+        }
+        var ok = smart.indexOf(saved.type) !== -1;
+        if (saved.type === 'list') {
+          try { ok = (T.getLists() || []).some(function (l) { return String(l.id) === String(saved.id); }); } catch (e) { ok = false; }
+        } else if (saved.type === 'tag') {
+          try { ok = (T.getTags() || []).some(function (t) { return String(t.name) === String(saved.id); }); } catch (e) { ok = false; }
+        }
+        if (!ok) { try { T.setView('today'); } catch (e) { } return; }
+        try {
+          var cur = T.getView ? T.getView() : null;
+          var same = cur && cur.type === saved.type && String(cur.id || '') === String(saved.id || '');
+          if (!same) {
+            if (saved.type === 'list' || saved.type === 'tag') T.setView(saved.type, saved.id);
+            else T.setView(saved.type);
+          }
+        } catch (e) { }
+      }
+      apply();
+    })();
+    document.addEventListener('todo:view', function (e) {
+      var v = e && e.detail && e.detail.view;
+      if (!v || !v.type || v.type === 'search') return;
+      try { localStorage.setItem(TODO_VIEW_KEY, JSON.stringify({ type: v.type, id: v.id || '' })); } catch (err) { }
+    });
+
     if (addWrap && addBar) {
       // 遮罩
       var mask = document.createElement('div');
@@ -791,15 +832,125 @@
         key: 'projects', label: '项目',
         fill: 'M5.2 6.4h13.6a2.8 2.8 0 0 1 2.8 2.8v8.2a2.8 2.8 0 0 1-2.8 2.8H5.2a2.8 2.8 0 0 1-2.8-2.8V9.2a2.8 2.8 0 0 1 2.8-2.8z',
         lines: '<path d="M5.2 6.4h13.6a2.8 2.8 0 0 1 2.8 2.8v8.2a2.8 2.8 0 0 1-2.8 2.8H5.2a2.8 2.8 0 0 1-2.8-2.8V9.2a2.8 2.8 0 0 1 2.8-2.8z"/><path d="M8.4 6.4V5.2a2 2 0 0 1 2-2h3.2a2 2 0 0 1 2 2v1.2M2.4 11.2h19.2"/><rect class="tb-cut" x="9.3" y="9.7" width="5.4" height="2.8" rx="1.4"/>'
+      },
+      {
+        key: 'contacts', label: '联系人',
+        fill: 'M12 3.4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4.6 20.2c.3-3.9 3.3-6.5 7.4-6.5s7.1 2.6 7.4 6.5z',
+        lines: '<circle cx="12" cy="7.4" r="3.8"/><path d="M4.8 20.2c.4-3.8 3.3-6.4 7.2-6.4s6.8 2.6 7.2 6.4"/>'
       }
     ];
-    tabbar.innerHTML = mTabDefs.map(function (t) {
+    var TAB_DEFAULT = ['notes', 'memo', 'schedule', 'todo', 'projects'];
+    var TAB_ALL = mTabDefs.map(function (t) { return t.key; });
+    var TAB_BY = {}; mTabDefs.forEach(function (t) { TAB_BY[t.key] = t; });
+    var TAB_STORE_KEY = 'm_bottom_tabs_v1';
+    var MORE_ICON = '<svg class="m-tab-more-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.2" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="18.8" cy="12" r="2" fill="currentColor" stroke="none"/></svg>';
+    function normTabList(list) {
+      var out = [];
+      if (Array.isArray(list)) list.forEach(function (k) { if (TAB_BY[k] && out.indexOf(k) === -1) out.push(k); });
+      out = out.filter(function (k) { return k !== 'notes'; });
+      out.unshift('notes');
+      TAB_DEFAULT.forEach(function (k) { if (out.length < 4 && out.indexOf(k) === -1) out.push(k); });
+      TAB_ALL.forEach(function (k) { if (out.length < 4 && out.indexOf(k) === -1) out.push(k); });
+      return out;
+    }
+    function loadTabList() {
+      try {
+        var raw = JSON.parse(localStorage.getItem(TAB_STORE_KEY) || 'null');
+        if (Array.isArray(raw)) return normTabList(raw);
+      } catch (e) { }
+      return TAB_DEFAULT.slice();
+    }
+    function saveTabList() { try { localStorage.setItem(TAB_STORE_KEY, JSON.stringify(mTabList)); } catch (e) { } }
+    var mTabList = loadTabList();
+    function tabMainAndMore() {
+      if (mTabList.length > 5) return { main: mTabList.slice(0, 4), more: mTabList.slice(4) };
+      return { main: mTabList.slice(), more: [] };
+    }
+    function tabBtnHTML(t) {
       return '<button type="button" class="m-tab" data-mtab="' + t.key + '" aria-label="' + t.label + '">' +
         '<span class="m-tab-ico"><svg class="m-tab-svg" viewBox="1 1 22 22" aria-hidden="true">' +
           '<path class="tb-fill" d="' + t.fill + '"/>' +
           '<g class="tb-line">' + t.lines + '</g>' +
         '</svg></span><span class="m-tab-lb">' + t.label + '</span></button>';
-    }).join('');
+    }
+    function tabMiniSvg(key) {
+      var t = TAB_BY[key];
+      if (!t) return '';
+      return '<svg viewBox="1 1 22 22" aria-hidden="true"><path class="tb-fill" d="' + t.fill + '"/><g class="tb-line">' + t.lines + '</g></svg>';
+    }
+    function activeTabKey() {
+      var s = mScreen;
+      if (s === 'notes' || s === 'doc') return 'notes';
+      return TAB_BY[s] ? s : '';
+    }
+    function updateTabbarActive() {
+      var mm = tabMainAndMore();
+      var act = activeTabKey();
+      $$('.m-tab', tabbar).forEach(function (b) {
+        var k = b.dataset.mtab;
+        var on = k === '__more' ? mm.more.indexOf(act) !== -1 : k === act;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-current', on ? 'page' : 'false');
+      });
+    }
+    function renderTabbar() {
+      var mm = tabMainAndMore();
+      var html = mm.main.map(function (k) { return tabBtnHTML(TAB_BY[k]); }).join('');
+      if (mm.more.length) {
+        html += '<button type="button" class="m-tab m-tab-more" data-mtab="__more" aria-label="更多" title="更多">' +
+          '<span class="m-tab-ico">' + MORE_ICON + '</span><span class="m-tab-lb">更多</span></button>';
+      }
+      tabbar.innerHTML = html;
+      var cols = mm.main.length + (mm.more.length ? 1 : 0);
+      tabbar.style.gridTemplateColumns = 'repeat(' + Math.max(1, cols) + ',1fr)';
+      tabbar.classList.toggle('m-tabbar-more', mm.more.length > 0);
+      updateTabbarActive();
+    }
+    function openMoreSheet() {
+      var mm = tabMainAndMore();
+      if (!mm.more.length) return;
+      var html = '<div class="m-more-head"><span>更多</span><button type="button" class="m-more-edit" data-more-edit="1">编辑</button></div>' +
+        '<div class="m-more-grid">' +
+        mm.more.map(function (k) {
+          var t = TAB_BY[k];
+          return '<button type="button" class="m-more-item" data-mtab="' + k + '">' +
+            '<span class="m-more-ico">' + tabMiniSvg(k) + '</span>' +
+            '<span class="m-more-lb">' + t.label + '</span></button>';
+        }).join('') +
+        '</div>';
+      var mask = openSheetShell('mSheet', html);
+      var sheet = mask.querySelector('.m-sheet');
+      if (sheet) sheet.classList.add('m-more-sheet');
+      mask.addEventListener('click', function (e) {
+        if (e.target.closest('[data-more-edit]')) {
+          closeSheet();
+          setTimeout(function () { openBottomTabSettings(); }, 40);
+          return;
+        }
+        var b = e.target.closest('.m-more-item[data-mtab]');
+        if (!b) return;
+        var k = b.dataset.mtab;
+        closeSheet();
+        setTimeout(function () { goTab(k); }, 30);
+      });
+    }
+    function openBottomTabSettings() {
+      try { if (typeof openSettings === 'function') openSettings(); } catch (e) { }
+      setTimeout(function () {
+        var box = document.querySelector('.modal.settings-modal');
+        if (box && typeof box.__mOpenSetPage === 'function') box.__mOpenSetPage('tabs');
+      }, 60);
+    }
+    window.__mBottomTabsGet = function () { return mTabList.slice(); };
+    window.__mBottomTabsSet = function (list) {
+      mTabList = normTabList(list);
+      saveTabList();
+      renderTabbar();
+      try { updateChrome(); } catch (e) { }
+      return mTabList.slice();
+    };
+    window.__mOpenBottomTabSettings = openBottomTabSettings;
+    renderTabbar();
     document.body.appendChild(tabbar);
 
     /* ---------- 右下悬浮 FAB ---------- */
@@ -1504,17 +1655,79 @@
     /* 同步中心 v2 在 Store 事务落盘后调用：只替换内存 state 并刷新界面，不再重复写库 */
     window.__mSyncApplyExternal = async function (newState, report) {
       try { if (typeof flushEditor === 'function') flushEditor(); } catch (e) { }
-      var keepNotesView = (mScreen === 'notes' && !mDocOpen) ? { view: state.view || 'all', tagFilter: state.tagFilter || '' } : null;
+      var prev = stateRef() || {};
+      var prevScreen = mScreen;
+      var prevView = prev.view || 'all';
+      var prevTag = prev.tagFilter || '';
+      var prevDocId = activeDocId;
+      var prevDocKey = activeDocId != null ? String(activeDocId) : '';
+      var prevDoc = (prevScreen === 'doc' && prevDocKey) ? (prev.docs || []).filter(function (d) { return d && String(d.id) === prevDocKey; })[0] : null;
+      var prevContent = prevDoc ? String(prevDoc.content || '') : '';
+      var prevTitle = prevDoc ? String(prevDoc.title || '') : '';
+      var dwEl = $('#docWrap');
+      var prevScroll = dwEl ? dwEl.scrollTop : 0;
+
       state = Object.assign(defaultState(), newState);
-      if (keepNotesView) { state.view = keepNotesView.view; state.tagFilter = keepNotesView.tagFilter; }
-      else { state.view = 'all'; state.tagFilter = ''; }
-      activeDocId = null;
-      mDocOpen = false; mReturnView = null; mDocEditId = ''; mDocEditableState = ''; mDocEditing = false;
-      mScreen = 'notes';
-      mHomeSig = ''; mHomeScrollKey = '';
-      try { if (typeof closeMobileEventEditor === 'function') closeMobileEventEditor(); } catch (e) { }
-      try { closeSheet(); } catch (e) { }
-      try { closeDrawer(); } catch (e) { }
+      var nextDoc = prevDocKey ? (state.docs || []).filter(function (d) { return d && String(d.id) === prevDocKey; })[0] : null;
+      var keepDoc = prevScreen === 'doc' && prevDocKey && nextDoc && !nextDoc.deleted;
+
+      if (keepDoc) {
+        // 保持当前打开的笔记：同步期间正在阅读/编辑的笔记不被踢回首页，页面仍可继续操作
+        var wasEditing = !!mDocEditing;
+        state.view = prevView;
+        state.tagFilter = prevTag;
+        activeDocId = prevDocId;
+        mDocOpen = true;
+        mHomeSig = '';
+        try { applyAppTheme(); } catch (e) { }
+        try { document.documentElement.dataset.accent = (state.settings && state.settings.accent) || 'green'; } catch (e) { }
+        if (!wasEditing) {
+          var changed = String(nextDoc.content || '') !== prevContent || String(nextDoc.title || '') !== prevTitle;
+          if (changed) {
+            mDocEditableState = '';
+            try { openDoc(prevDocId, { force: true, silent: true }); } catch (e) { }
+            try { var dw2 = $('#docWrap'); if (dw2) dw2.scrollTop = prevScroll; } catch (e) { }
+            setTimeout(function () { try { var dw3 = $('#docWrap'); if (dw3) dw3.scrollTop = prevScroll; } catch (e) { } }, 60);
+          }
+        }
+        try { refreshSyncedFrames(); } catch (e) { }
+        try { showToolPanes(); } catch (e) { }
+        try { renderSidebar(); } catch (e) { }
+        try { if (typeof renderContactsPage === 'function') renderContactsPage(); } catch (e) { }
+        try { updateChrome(); } catch (e) { }
+        var stCountKeep = (state.docs || []).filter(function (d) { return d && !d.deleted; }).length;
+        try { localStorage.setItem('m_last_sync', JSON.stringify({ at: Date.now(), docs: stCountKeep, mode: (report && report.mode) || '', images: !(report && report.images === false) })); } catch (e) { }
+        haptic(12);
+        return true;
+      }
+
+      // 非文档页尽量停留在当前模块；模块被关闭或当前文档已删除时回退到笔记首页
+      var keepScreen = prevScreen;
+      if (prevScreen === 'memo' && typeof quickNotesOn === 'function' && quickNotesOn()) {
+        state.view = 'notes'; state.tagFilter = '';
+      } else if (prevScreen === 'schedule' && typeof scheduleEnabled === 'function' && scheduleEnabled()) {
+        state.view = 'schedule'; state.tagFilter = '';
+      } else if (prevScreen === 'todo' && state.settings && state.settings.todoBoardOn) {
+        state.view = 'todo'; state.tagFilter = '';
+      } else if (prevScreen === 'projects' && state.settings && state.settings.projectsOn) {
+        state.view = 'projects'; state.tagFilter = '';
+      } else if (prevScreen === 'contacts' && typeof contactsEnabled === 'function' && contactsEnabled()) {
+        state.view = 'contacts'; state.tagFilter = '';
+      } else if (prevScreen === 'notes' && !mDocOpen) {
+        state.view = prevView; state.tagFilter = prevTag;
+      } else {
+        state.view = 'all'; state.tagFilter = '';
+        keepScreen = 'notes';
+      }
+      if (keepScreen !== 'doc') {
+        activeDocId = null;
+        mDocOpen = false; mReturnView = null; mDocEditId = ''; mDocEditableState = ''; mDocEditing = false;
+        mScreen = keepScreen;
+        mHomeSig = ''; mHomeScrollKey = '';
+        try { if (typeof closeMobileEventEditor === 'function') closeMobileEventEditor(); } catch (e) { }
+        try { closeSheet(); } catch (e) { }
+        try { closeDrawer(); } catch (e) { }
+      }
       try { applyAppTheme(); } catch (e) { }
       try { document.documentElement.dataset.accent = (state.settings && state.settings.accent) || 'green'; } catch (e) { }
       try { refreshSyncedFrames(); } catch (e) { }
@@ -1854,6 +2067,7 @@
         }
       }
     }
+    var MOBILE_WEB_BUILD = { code: 1, name: 'v1.1.0' };
     var mUpdateState = { busy: false, downloading: false, ready: false, latest: null, status: '', tone: '' };
     function hostAppInfo() {
       var b = bridge();
@@ -1864,6 +2078,25 @@
         return { name: p[0] || '', code: parseInt(p[1], 10) || 0 };
       } catch (e) { return null; }
     }
+    function hostWebInfo() {
+      var fallback = { code: MOBILE_WEB_BUILD.code, name: MOBILE_WEB_BUILD.name, hot: false };
+      var b = bridge();
+      if (!b || typeof b.getWebBundleInfo !== 'function') return fallback;
+      try {
+        var raw = String(b.getWebBundleInfo() || '');
+        if (!raw) return fallback;
+        var p = raw.split('|');
+        var code = parseInt(p[0], 10) || 0;
+        if (code > 0) return { code: code, name: p[1] || '', hot: p[2] === '1' };
+      } catch (e) { }
+      return fallback;
+    }
+    function updateLatestNewer(info) {
+      var latest = mUpdateState.latest;
+      if (!latest) return false;
+      if (latest.kind === 'web') return Number(latest.webCode || 0) > Number(hostWebInfo().code || 0);
+      return !!(info && Number(latest.versionCode || 0) > info.code);
+    }
     function updateRowUi(box) {
       var b = box || document;
       var row = $('#mSetUpdateRow', b);
@@ -1872,7 +2105,10 @@
       var st = $('#mSetUpdateStatus', row);
       if (st) {
         var msg = mUpdateState.status;
-        if (!msg) msg = info ? ('当前版本 v' + info.name) : '仅 Android 客户端支持应用内更新';
+        if (!msg) {
+          var wNow = hostWebInfo();
+          msg = info ? ('当前版本 v' + info.name + (wNow.hot ? ' · 页面包 v' + wNow.name : '')) : '仅 Android 客户端支持应用内更新';
+        }
         st.textContent = msg;
         st.style.color = mUpdateState.tone === 'err' ? 'var(--danger)' : (mUpdateState.tone === 'ok' ? 'var(--brand-dark)' : '');
       }
@@ -1881,7 +2117,7 @@
         btn.disabled = !!mUpdateState.busy;
         if (mUpdateState.busy) btn.textContent = mUpdateState.downloading ? '下载中…' : '检查中…';
         else {
-          var newer = mUpdateState.latest && info && Number(mUpdateState.latest.versionCode) > info.code;
+          var newer = updateLatestNewer(info);
           btn.textContent = newer ? (mUpdateState.ready ? '重新安装' : '下载并更新') : '检查更新';
         }
       }
@@ -1891,8 +2127,64 @@
       mUpdateState.tone = tone || '';
       updateRowUi(document);
     }
+    function startMobileWebUpdate(latest) {
+      var E2 = window.MobileSyncV2;
+      var b = bridge();
+      if (!latest || !E2 || !b || typeof b.downloadWebUpdate !== 'function') return;
+      var cfg = E2.loadConfig();
+      if (!E2.ossReady(cfg)) { setUpdateStatus('请先在同步中心配置 OSS', 'err'); return; }
+      var prefix = E2.syncPrefixOf(cfg).replace(/\/+$/, '');
+      var key = String(latest.bundleKey || latest.apkKey || '');
+      if (!key) { setUpdateStatus('页面包清单缺少下载地址', 'err'); return; }
+      if (!/^https?:\/\//i.test(key) && key.indexOf(prefix + '/') !== 0) key = prefix + '/' + key.replace(/^\/+/, '');
+      mUpdateState.busy = true;
+      mUpdateState.downloading = true;
+      mUpdateState.ready = false;
+      setUpdateStatus('正在下载页面包 v' + latest.webVersion + '… 0%', '');
+      window.__mUpdateProgress = function (pct) {
+        mUpdateState.status = '正在下载页面包 v' + latest.webVersion + '… ' + Math.max(0, Math.min(100, Number(pct) || 0)) + '%';
+        updateRowUi(document);
+      };
+      window.__mWebUpdateDownloadResult = function (ok, msg) {
+        mUpdateState.busy = false;
+        mUpdateState.downloading = false;
+        window.__mUpdateProgress = null;
+        window.__mWebUpdateDownloadResult = null;
+        if (!ok) { setUpdateStatus('页面包下载失败：' + (msg || '请稍后重试'), 'err'); return; }
+        setUpdateStatus('页面包已就绪，正在切换…', 'ok');
+        try { localStorage.setItem('ym_web_update_notice', '页面包已更新到 v' + latest.webVersion); } catch (e) { }
+        setTimeout(function () {
+          try {
+            var prefs = {};
+            try {
+              var total = 0;
+              for (var i = 0; i < localStorage.length; i++) {
+                var k = localStorage.key(i);
+                if (!k || k === 'yuque_offline_v1' || k.indexOf('ym_sync_v2:') === 0 || k.indexOf('m_sync_') === 0) continue;
+                var val = localStorage.getItem(k);
+                if (val == null) continue;
+                val = String(val);
+                if (val.length > 4000 || total + val.length > 60000) continue;
+                prefs[k] = val;
+                total += val.length;
+              }
+            } catch (e0) { }
+            b.reloadWebApp(JSON.stringify(prefs));
+          } catch (e) { setUpdateStatus('切换页面包失败：' + (e && e.message ? e.message : e), 'err'); }
+        }, 180);
+      };
+      try {
+        var o = cfg.oss || {};
+        b.downloadWebUpdate(o.endpoint, o.bucket, key, o.accessKeyId, o.accessKeySecret, String(latest.sha256 || ''), 180000, String(latest.webVersion || ''), Number(latest.webCode) || 0);
+      } catch (e) {
+        mUpdateState.busy = false; mUpdateState.downloading = false;
+        window.__mUpdateProgress = null; window.__mWebUpdateDownloadResult = null;
+        setUpdateStatus('页面包下载失败：' + (e && e.message ? e.message : e), 'err');
+      }
+    }
     function startMobileUpdateDownload() {
       var latest = mUpdateState.latest;
+      if (latest && latest.kind === 'web') { startMobileWebUpdate(latest); return; }
       var E2 = window.MobileSyncV2;
       var b = bridge();
       if (!latest || !E2 || !b || typeof b.downloadOssUpdate !== 'function') return;
@@ -1938,7 +2230,7 @@
       if (mUpdateState.busy) return;
       var b = bridge();
       var E2 = window.MobileSyncV2;
-      if (!b || typeof b.ossGet !== 'function' || typeof b.downloadOssUpdate !== 'function') {
+      if (!b || typeof b.ossGet !== 'function' || (typeof b.downloadOssUpdate !== 'function' && typeof b.downloadWebUpdate !== 'function')) {
         setUpdateStatus('仅 Android 客户端支持应用内更新', 'err'); return;
       }
       if (!E2) { setUpdateStatus('同步组件尚未加载，请稍后重试', 'err'); return; }
@@ -1955,6 +2247,34 @@
         try {
           var prefix = E2.syncPrefixOf(cfg).replace(/\/+$/, '');
           var o = cfg.oss || {};
+          // 1) 先查页面包热更新：只更新 Web 资源，不需要安装 APK
+          if (typeof b.downloadWebUpdate === 'function') {
+            var webRaw = b.ossGet(o.endpoint, o.bucket, prefix + '/app/web-latest.json', o.accessKeyId, o.accessKeySecret, 30000);
+            if (webRaw && webRaw.indexOf('@@OSS_ERR@@') !== 0) {
+              var wm = null;
+              try { wm = JSON.parse(webRaw); } catch (e) { wm = null; }
+              if (wm && Number(wm.webCode) && wm.webVersion) {
+                var minNative = Number(wm.minNativeVersionCode || 0);
+                var curWeb = hostWebInfo();
+                if (minNative <= info.code && Number(wm.webCode) > Number(curWeb.code)) {
+                  mUpdateState.busy = false;
+                  mUpdateState.latest = {
+                    kind: 'web',
+                    webCode: Number(wm.webCode),
+                    webVersion: String(wm.webVersion),
+                    bundleKey: String(wm.bundleKey || wm.apkKey || ''),
+                    sha256: String(wm.sha256 || ''),
+                    notes: String(wm.notes || '')
+                  };
+                  var wnote = wm.notes ? '：' + String(wm.notes).slice(0, 60) : '';
+                  setUpdateStatus('发现页面更新 v' + wm.webVersion + wnote, 'ok');
+                  updateRowUi(document);
+                  return;
+                }
+              }
+            }
+          }
+          // 2) 再查 APK 更新
           var raw = b.ossGet(o.endpoint, o.bucket, prefix + '/app/latest.json', o.accessKeyId, o.accessKeySecret, 30000);
           if (raw && raw.indexOf('@@OSS_ERR@@') === 0) {
             var parts = raw.split('@@');
@@ -1973,9 +2293,11 @@
           mUpdateState.busy = false;
           if (Number(latest.versionCode) <= info.code) {
             mUpdateState.latest = null;
-            setUpdateStatus('已是最新版本 v' + info.name, 'ok');
+            var wNow = hostWebInfo();
+            setUpdateStatus('已是最新版本 v' + info.name + (wNow.hot ? ' · 页面包 v' + wNow.name : ''), 'ok');
             return;
           }
+          latest.kind = 'apk';
           mUpdateState.latest = latest;
           var note = latest.notes ? '：' + String(latest.notes).slice(0, 60) : '';
           setUpdateStatus('发现新版本 v' + latest.versionName + note, 'ok');
@@ -2010,7 +2332,7 @@
           haptic(6);
           if (mUpdateState.busy) return;
           var info = hostAppInfo();
-          if (mUpdateState.latest && info && Number(mUpdateState.latest.versionCode) > info.code) {
+          if (updateLatestNewer(info)) {
             if (mUpdateState.ready) {
               var b = bridge();
               try {
@@ -2052,6 +2374,234 @@
       var sw = $('#mSetNavGlassSw', row);
       if (sw) sw.checked = navGlassOn();
     }
+    /* ---------- 移动端设置页：参考滴答清单的卡片列表 + 二级设置页 ---------- */
+    var M_SET_PAGE_LABEL = { profile: '个人中心', appearance: '外观', features: '功能', tabs: '底部功能', paste: '粘贴', sync: '手机同步', storage: '数据与存储', about: '关于云猫笔记' };
+    var M_SET_PAGE_SEC = { profile: '个人中心', appearance: '外观', features: '功能', paste: '粘贴', sync: '手机同步', storage: '数据占用', about: '关于' };
+    var M_SET_TAB_META = [
+      { key: 'notes', label: '笔记', desc: '记录与整理日常笔记' },
+      { key: 'memo', label: '小记', desc: '随手记下灵感与碎片' },
+      { key: 'schedule', label: '日程', desc: '安排会议与重要日期' },
+      { key: 'todo', label: '待办', desc: '管理任务与清单' },
+      { key: 'projects', label: '项目', desc: '跟踪项目与需求进度' },
+      { key: 'contacts', label: '联系人', desc: '管理联系人与分组' }
+    ];
+    var M_SET_ICONS = {
+      close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+      back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+      chev: '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
+      palette: '<svg viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 2-.8 2-1.9 0-.6-.3-1-.6-1.4-.3-.4-.5-.8-.5-1.3 0-1 .8-1.8 1.8-1.8h1.6a4.2 4.2 0 0 0 4.2-4.2c0-3.8-3.8-6.4-8.5-6.4z"/><circle cx="7.8" cy="11" r="1"/><circle cx="10.2" cy="7.6" r="1"/><circle cx="14.4" cy="7.4" r="1"/></svg>',
+      grid: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.7"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.7"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.7"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.7"/></svg>',
+      modules: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="4.2" rx="1.8"/><rect x="4" y="10.2" width="10.5" height="4.2" rx="1.8"/><rect x="4" y="16.4" width="13" height="4.2" rx="1.8"/><circle cx="18.5" cy="12.3" r="1.3"/><circle cx="19.2" cy="18.5" r="1.3"/></svg>',
+      paste: '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="12" height="15" rx="2"/><path d="M9.2 5V3.8h5.6V5M9 11h6M9 14.6h4"/></svg>',
+      sync: '<svg viewBox="0 0 24 24"><path d="M4.5 11a7.7 7.7 0 0 1 13.1-4.3L20 9"/><path d="M20 4.5V9h-4.5"/><path d="M19.5 13a7.7 7.7 0 0 1-13.1 4.3L4 15"/><path d="M4 19.5V15h4.5"/></svg>',
+      database: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="5.6" rx="7" ry="2.8"/><path d="M5 5.6v6c0 1.6 3.1 2.8 7 2.8s7-1.2 7-2.8v-6"/><path d="M5 11.6v6c0 1.6 3.1 2.8 7 2.8s7-1.2 7-2.8v-6"/></svg>',
+      info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M12 11v5.2M12 7.8h.01"/></svg>',
+      profile: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.8 20c.5-3.6 3.5-5.9 7.2-5.9s6.7 2.3 7.2 5.9"/></svg>',
+      lock: '<svg viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2.2"/><path d="M8.4 10.5V8a3.6 3.6 0 0 1 7.2 0v2.5"/></svg>',
+      minus: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>',
+      plus: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
+      drag: '<svg viewBox="0 0 24 24"><path d="M8 7h.01M8 12h.01M8 17h.01M16 7h.01M16 12h.01M16 17h.01"/></svg>'
+    };
+    function buildMobileSettingsShell(box) {
+      if (!box || box.querySelector('.m-set-shell')) return;
+      var body = box.querySelector('.set-body'); if (!body) return;
+      box.classList.add('m-settings-ready');
+      function findSec(title) {
+        var found = null;
+        $$('.set-sec', body).forEach(function (sec) {
+          var h = sec.querySelector('h4');
+          if (!found && h && String(h.textContent || '').trim() === title) found = sec;
+        });
+        return found;
+      }
+      function secForPage(page) { var t = M_SET_PAGE_SEC[page]; return t ? findSec(t) : null; }
+      var shell = document.createElement('div');
+      shell.className = 'm-set-shell';
+      shell.innerHTML =
+        '<header class="m-set-head">' +
+          '<button type="button" class="m-set-head-btn" id="mSetBackBtn" aria-label="关闭设置">' + M_SET_ICONS.close + '</button>' +
+          '<h2 id="mSetHeadTitle">设置</h2>' +
+        '</header>' +
+        '<div class="m-set-scroll" id="mSetScroll">' +
+          '<div class="m-set-home" id="mSetHome"></div>' +
+          '<div class="m-set-sub" id="mSetSub" hidden><div class="m-set-sub-body" id="mSetSubBody"></div></div>' +
+        '</div>';
+      box.appendChild(shell);
+      var homeEl = $('#mSetHome', shell), subEl = $('#mSetSub', shell), subBody = $('#mSetSubBody', shell);
+      var titleEl = $('#mSetHeadTitle', shell), backBtn = $('#mSetBackBtn', shell), scrollEl = $('#mSetScroll', shell);
+      var curPage = 'home';
+      function profileName() { var inp = $('#setUserName', body); return (inp && inp.value.trim()) || '云猫笔记'; }
+      function profileAvatarHTML() { var pv = $('#setAvatarPreview', body); return pv ? pv.innerHTML : esc(profileName().slice(0, 1)); }
+      function rowHTML(page, label, desc, iconKey) {
+        return '<button type="button" class="m-set-entry" data-set-page="' + page + '">' +
+          '<span class="m-set-ic">' + (M_SET_ICONS[iconKey] || M_SET_ICONS.info) + '</span>' +
+          '<span class="m-set-entry-txt"><b>' + label + '</b><em>' + desc + '</em></span>' +
+          '<span class="m-set-chev">' + M_SET_ICONS.chev + '</span></button>';
+      }
+      function buildHome() {
+        var html = '';
+        if (secForPage('profile')) {
+          html += '<button type="button" class="m-set-profile" data-set-page="profile">' +
+            '<span class="m-set-avatar" id="mSetHomeAvatar">' + profileAvatarHTML() + '</span>' +
+            '<span class="m-set-profile-txt"><b id="mSetHomeName">' + esc(profileName()) + '</b><em>本地优先，数据仅存本机</em></span>' +
+            '<span class="m-set-chev">' + M_SET_ICONS.chev + '</span></button>';
+        }
+        var groups = [
+          { title: '', items: [
+            { page: 'appearance', label: '外观', desc: '主题、字号与毛玻璃底栏', icon: 'palette' },
+            { page: 'features', label: '功能', desc: '小记、待办、日程、项目等模块', icon: 'grid' },
+            { page: 'tabs', label: '底部功能', desc: '自定义底部导航与排序', icon: 'modules' },
+            { page: 'paste', label: '粘贴', desc: '外部图片压缩与画质', icon: 'paste' }
+          ] },
+          { title: '同步与数据', items: [
+            { page: 'sync', label: '手机同步', desc: '扫码、OSS、仅 Wi‑Fi 自动同步', icon: 'sync' },
+            { page: 'storage', label: '数据与存储', desc: '占用、历史版本与重置', icon: 'database' }
+          ] },
+          { title: '其他', items: [
+            { page: 'about', label: '关于云猫笔记', desc: '版本、检查更新与更新日志', icon: 'info' }
+          ] }
+        ];
+        groups.forEach(function (g) {
+          var items = g.items.filter(function (it) { return it.page === 'tabs' || !!secForPage(it.page); });
+          if (!items.length) return;
+          if (g.title) html += '<div class="m-set-cap">' + g.title + '</div>';
+          html += '<div class="m-set-card">' + items.map(function (it) { return rowHTML(it.page, it.label, it.desc, it.icon); }).join('') + '</div>';
+        });
+        homeEl.innerHTML = html;
+      }
+      function showHome() {
+        while (subBody.firstChild) body.appendChild(subBody.firstChild);
+        curPage = 'home';
+        shell.classList.remove('m-set-sub-open');
+        subEl.hidden = true; homeEl.hidden = false;
+        buildHome();
+        titleEl.textContent = '设置';
+        backBtn.innerHTML = M_SET_ICONS.close; backBtn.setAttribute('aria-label', '关闭设置');
+        scrollEl.scrollTop = 0;
+      }
+      function openPage(page) {
+        if (page === 'tabs') { openTabsPage(); return; }
+        if (page === 'home') { showHome(); return; }
+        var sec = secForPage(page); if (!sec) return;
+        while (subBody.firstChild) body.appendChild(subBody.firstChild);
+        subBody.innerHTML = '';
+        sec.style.display = '';
+        subBody.appendChild(sec);
+        curPage = page;
+        homeEl.hidden = true; subEl.hidden = false;
+        shell.classList.add('m-set-sub-open');
+        titleEl.textContent = M_SET_PAGE_LABEL[page] || '设置';
+        backBtn.innerHTML = M_SET_ICONS.back; backBtn.setAttribute('aria-label', '返回');
+        scrollEl.scrollTop = 0;
+        haptic(4);
+      }
+      function tabsIcon(key) { return tabMiniSvg(key); }
+      function btRow(t, enabledList) {
+        var isNote = t.key === 'notes';
+        var op = isNote
+          ? '<span class="m-bt-op locked" aria-label="固定第一位">' + M_SET_ICONS.lock + '</span>'
+          : '<button type="button" class="m-bt-op minus" data-bt-remove="' + t.key + '" aria-label="移除' + t.label + '">' + M_SET_ICONS.minus + '</button>';
+        var drag = isNote ? '<span class="m-bt-drag static"></span>' : '<span class="m-bt-drag" data-bt-drag="1" aria-label="拖动排序">' + M_SET_ICONS.drag + '</span>';
+        return '<div class="m-bt-row" data-tab="' + t.key + '">' + op +
+          '<span class="m-bt-ico">' + tabsIcon(t.key) + '</span>' +
+          '<span class="m-bt-info"><b>' + t.label + '</b><em>' + t.desc + '</em></span>' + drag + '</div>';
+      }
+      function btAddRow(t) {
+        return '<div class="m-bt-row" data-tab="' + t.key + '">' +
+          '<button type="button" class="m-bt-op plus" data-bt-add="' + t.key + '" aria-label="添加' + t.label + '">' + M_SET_ICONS.plus + '</button>' +
+          '<span class="m-bt-ico">' + tabsIcon(t.key) + '</span>' +
+          '<span class="m-bt-info"><b>' + t.label + '</b><em>' + t.desc + '</em></span>' +
+          '<span class="m-bt-drag static">' + M_SET_ICONS.drag + '</span></div>';
+      }
+      function renderTabsEditor() {
+        var enabled = window.__mBottomTabsGet ? window.__mBottomTabsGet() : ['notes', 'memo', 'schedule', 'todo', 'projects'];
+        var enabledSet = {};
+        enabled.forEach(function (k) { enabledSet[k] = 1; });
+        var on = enabled.map(function (k) { var m = M_SET_TAB_META.filter(function (x) { return x.key === k; })[0]; return m || { key: k, label: k, desc: '' }; });
+        var off = M_SET_TAB_META.filter(function (x) { return !enabledSet[x.key]; });
+        var html = '<div class="m-bt-cap">已启用 · 拖动右侧手柄调整顺序</div>' +
+          '<div class="m-bt-card" id="mBtEnabled">' + on.map(function (t) { return btRow(t, enabled); }).join('') + '</div>';
+        if (off.length) html += '<div class="m-bt-cap">未启用</div><div class="m-bt-card" id="mBtDisabled">' + off.map(btAddRow).join('') + '</div>';
+        html += '<div class="m-bt-tip">' + M_SET_ICONS.info + '<span>至少保留 4 个；超过 5 个时，第 5 个及之后收进「更多」</span></div>';
+        subBody.innerHTML = html;
+      }
+      function openTabsPage() {
+        while (subBody.firstChild) body.appendChild(subBody.firstChild);
+        curPage = 'tabs';
+        homeEl.hidden = true; subEl.hidden = false;
+        shell.classList.add('m-set-sub-open');
+        titleEl.textContent = '底部功能';
+        backBtn.innerHTML = M_SET_ICONS.back; backBtn.setAttribute('aria-label', '返回');
+        scrollEl.scrollTop = 0;
+        renderTabsEditor();
+        haptic(4);
+      }
+      subBody.addEventListener('click', function (e) {
+        if (curPage !== 'tabs') return;
+        var rm = e.target.closest('[data-bt-remove]');
+        if (rm) {
+          var k = rm.dataset.btRemove, list = window.__mBottomTabsGet();
+          if (list.length <= 4) { hostToast('至少保留 4 个底部功能'); return; }
+          window.__mBottomTabsSet(list.filter(function (x) { return x !== k; }));
+          renderTabsEditor(); haptic(6); return;
+        }
+        var add = e.target.closest('[data-bt-add]');
+        if (add) {
+          var k2 = add.dataset.btAdd, list2 = window.__mBottomTabsGet();
+          if (list2.indexOf(k2) === -1) list2.push(k2);
+          window.__mBottomTabsSet(list2);
+          renderTabsEditor(); haptic(6); return;
+        }
+      });
+      var btDrag = null;
+      function finishDrag() {
+        if (!btDrag) return;
+        var card = btDrag.card, row = btDrag.row;
+        row.classList.remove('dragging');
+        var enabledOrder = $$('.m-bt-row', card).map(function (r) { return r.dataset.tab; });
+        btDrag = null;
+        window.__mBottomTabsSet(enabledOrder);
+        renderTabsEditor();
+      }
+      subBody.addEventListener('pointerdown', function (e) {
+        if (curPage !== 'tabs') return;
+        var h = e.target.closest('[data-bt-drag]'); if (!h || h.classList.contains('static')) return;
+        var row = h.closest('.m-bt-row'); if (!row || row.dataset.tab === 'notes') return;
+        e.preventDefault();
+        btDrag = { row: row, card: row.parentElement };
+        row.classList.add('dragging');
+        try { h.setPointerCapture(e.pointerId); } catch (err) { }
+      });
+      subBody.addEventListener('pointermove', function (e) {
+        if (!btDrag || !btDrag.row) return;
+        e.preventDefault();
+        var el = document.elementFromPoint(e.clientX, e.clientY);
+        var over = el && el.closest ? el.closest('.m-bt-row') : null;
+        if (!over || over === btDrag.row || over.parentElement !== btDrag.card || over.dataset.tab === 'notes') return;
+        var rect = over.getBoundingClientRect();
+        btDrag.card.insertBefore(btDrag.row, e.clientY > rect.top + rect.height / 2 ? over.nextSibling : over);
+      });
+      subBody.addEventListener('pointerup', finishDrag);
+      subBody.addEventListener('pointercancel', finishDrag);
+      backBtn.addEventListener('click', function () {
+        if (curPage === 'home') { try { closeModal(); } catch (e) { } }
+        else { showHome(); haptic(4); }
+      });
+      homeEl.addEventListener('click', function (e) {
+        var r = e.target.closest('[data-set-page]'); if (!r) return;
+        openPage(r.dataset.setPage);
+      });
+      box.__mOpenSetPage = function (page) { if (page === 'tabs') openTabsPage(); else openPage(page); };
+      shell.__mGoHome = showHome;
+      shell.__mPage = function () { return curPage; };
+      window.__mSetBack = function () {
+        var s = document.querySelector('.modal.settings-modal .m-set-shell');
+        if (!s || !s.__mPage || s.__mPage() === 'home') return false;
+        if (s.__mGoHome) s.__mGoHome();
+        return true;
+      };
+      showHome();
+    }
     function injectMobileSettingsSync() {
       var box = document.querySelector('.modal.settings-modal');
       if (!box) return;
@@ -2063,6 +2613,7 @@
       if (body.querySelector('#mSetQrSyncSec')) {
         var w0 = $('#mSetWifiOnlySw', body);
         if (w0) { try { w0.checked = window.MobileSyncV2.loadConfig().wifiOnly !== false; } catch (e) { } }
+        try { buildMobileSettingsShell(box); } catch (e) { }
         return;
       }
       var sec = document.createElement('div');
@@ -2124,6 +2675,7 @@
         } catch (e) { }
         haptic(6);
       });
+      try { buildMobileSettingsShell(box); } catch (e) { }
     }
     function installMobileSettingsHook() {
       if (typeof window.openSettings === 'function' && !window.openSettings.__mSyncWrapped) {
@@ -3639,7 +4191,7 @@
       }
       updateChrome();
     }
-    var TAB_VIEW = { memo: 'notes', schedule: 'schedule', todo: 'todo', projects: 'projects' };
+    var TAB_VIEW = { memo: 'notes', schedule: 'schedule', todo: 'todo', projects: 'projects', contacts: 'contacts' };
     function goTab(tab) {
       haptic(6);
       if (mScreen === 'doc' && mDocOpen) detachActiveDoc();
@@ -3845,17 +4397,12 @@
       var classes = ['m-screen-notes', 'm-screen-doc', 'm-screen-memo', 'm-screen-schedule', 'm-screen-todo', 'm-screen-projects', 'm-screen-contacts'];
       classes.forEach(function (c) { root.classList.toggle(c, c === 'm-screen-' + screen); });
 
-      // 底部 Tab 高亮
-      var activeTab = screen === 'memo' ? 'memo' : screen === 'schedule' ? 'schedule' : screen === 'todo' ? 'todo' : screen === 'projects' ? 'projects' : screen === 'notes' || screen === 'doc' ? 'notes' : '';
-      $$('.m-tab', tabbar).forEach(function (b) {
-        var on = b.dataset.mtab === activeTab;
-        b.classList.toggle('on', on);
-        b.setAttribute('aria-current', on ? 'page' : 'false');
-      });
+      // 底部 Tab 高亮（含「更多」收纳态）
+      updateTabbarActive();
 
       // 左侧按钮：头像 / 返回
       var menuBtn = $('#mMenuBtn');
-      var isBack = screen === 'doc' || screen === 'contacts';
+      var isBack = screen === 'doc';
       if (menuBtn) {
         var mode = isBack ? 'back' : 'avatar';
         if (menuBtn.dataset.mode !== mode) {
@@ -4451,7 +4998,7 @@
     var menuBtnEl = $('#mMenuBtn');
     if (menuBtnEl) {
       menuBtnEl.addEventListener('click', function () {
-        if (mScreen === 'doc' || mScreen === 'contacts') { goBack(); return; }
+        if (mScreen === 'doc') { goBack(); return; }
         if (root.classList.contains('m-drawer-open')) closeDrawer(); else openDrawer();
       });
     }
@@ -4509,7 +5056,9 @@
     }
     tabbar.addEventListener('click', function (e) {
       var b = e.target.closest('[data-mtab]');
-      if (b) goTab(b.dataset.mtab);
+      if (!b) return;
+      if (b.dataset.mtab === '__more') { haptic(6); openMoreSheet(); return; }
+      goTab(b.dataset.mtab);
     });
 
     /* ---------- 抽屉 / 侧栏相关委派 ---------- */
@@ -4735,6 +5284,7 @@
       if (root.classList.contains('m-outline-open')) { closeOutline(); return true; }
       var mask = $('#modalMask');
       if (mask && mask.classList.contains('show')) {
+        if (typeof window.__mSetBack === 'function' && window.__mSetBack()) return true;
         try { if (typeof closeModal === 'function') closeModal(); else mask.classList.remove('show'); } catch (e) { mask.classList.remove('show'); }
         return true;
       }
@@ -4779,6 +5329,7 @@
       if (root.classList.contains('m-sched-search-open')) { closeScheduleSearch(); return true; }
       var mm = $('#modalMask');
       if (mm && mm.classList.contains('show')) {
+        if (typeof window.__mSetBack === 'function' && window.__mSetBack()) return true;
         try { if (typeof closeModal === 'function') closeModal(); else mm.classList.remove('show'); } catch (e) { mm.classList.remove('show'); }
         return true;
       }
@@ -4941,5 +5492,38 @@
       initMainApp();
     }
   }
+  function importWebPrefs() {
+    try {
+      var b = bridge();
+      if (!b || typeof b.takeWebPrefs !== 'function') return;
+      var raw = String(b.takeWebPrefs() || '');
+      if (!raw) return;
+      var obj = JSON.parse(raw);
+      if (obj && typeof obj === 'object') {
+        Object.keys(obj).forEach(function (k) {
+          try { if (localStorage.getItem(k) === null) localStorage.setItem(k, String(obj[k])); } catch (e) { }
+        });
+      }
+    } catch (e) { }
+  }
+  importWebPrefs();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+
+  /* 页面包热更新：加载完成后向原生壳确认健康；若刚完成更新则提示一次 */
+  function notifyNativeReady() {
+    try {
+      var b = bridge();
+      if (b && typeof b.notifyWebReady === 'function') b.notifyWebReady();
+    } catch (e) { }
+    if (window.top !== window) return;
+    try {
+      var notice = localStorage.getItem('ym_web_update_notice');
+      if (notice) {
+        localStorage.removeItem('ym_web_update_notice');
+        if (typeof hostToast === 'function') hostToast(notice);
+      }
+    } catch (e) { }
+  }
+  if (document.readyState === 'complete') setTimeout(notifyNativeReady, 1500);
+  else window.addEventListener('load', function () { setTimeout(notifyNativeReady, 1500); });
 })();

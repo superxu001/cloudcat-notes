@@ -1650,12 +1650,8 @@
 
   function hostObj() { return root.AndroidHost || null; }
 
-  function nativeOssGet(endpoint, bucket, key, ak, sk, timeoutMs) {
-    var h = hostObj();
-    if (!h || typeof h.ossGet !== 'function') throw new Error('OSS 同步需要在安卓 App 中使用（当前环境不支持原生网络）');
-    var raw = '';
-    try { raw = String(h.ossGet(endpoint, bucket, key, ak, sk, timeoutMs || 60000) || ''); }
-    catch (e) { throw new Error('OSS 请求失败：' + (e && e.message ? e.message : e)); }
+  function ossParseRaw(raw) {
+    raw = String(raw == null ? '' : raw);
     if (raw.indexOf('@@OSS_ERR@@') === 0) {
       var rest = raw.slice('@@OSS_ERR@@'.length);
       var idx = rest.indexOf('@@');
@@ -1668,14 +1664,60 @@
     return raw;
   }
 
-  function ossGetText(cfg, relativeKey, timeoutMs) {
+  // 同步桥：仅作非 Android 环境或旧版壳的兜底
+  function nativeOssGet(endpoint, bucket, key, ak, sk, timeoutMs) {
+    var h = hostObj();
+    if (!h || typeof h.ossGet !== 'function') throw new Error('OSS 同步需要在安卓 App 中使用（当前环境不支持原生网络）');
+    var raw = '';
+    try { raw = String(h.ossGet(endpoint, bucket, key, ak, sk, timeoutMs || 60000) || ''); }
+    catch (e) { throw new Error('OSS 请求失败：' + (e && e.message ? e.message : e)); }
+    return ossParseRaw(raw);
+  }
+
+  // 异步桥：请求在 Android 后台线程执行，JS 主线程不阻塞，拉取期间页面仍可滚动/阅读/编辑
+  var ossGetPending = {}, ossGetSeq = 0;
+  root.__mOssGetResult = function (id, raw) {
+    var p = ossGetPending[id];
+    if (!p) return;
+    delete ossGetPending[id];
+    if (p.timer) clearTimeout(p.timer);
+    try { p.resolve(ossParseRaw(raw)); } catch (e) { p.reject(e); }
+  };
+  function nativeOssGetAsync(endpoint, bucket, key, ak, sk, timeoutMs) {
+    var h = hostObj();
+    if (!h || typeof h.ossGet !== 'function') return Promise.reject(new Error('OSS 同步需要在安卓 App 中使用（当前环境不支持原生网络）'));
+    if (typeof h.ossGetAsync !== 'function') {
+      return new Promise(function (resolve, reject) {
+        setTimeout(function () {
+          try { resolve(nativeOssGet(endpoint, bucket, key, ak, sk, timeoutMs)); } catch (e) { reject(e); }
+        }, 0);
+      });
+    }
+    return new Promise(function (resolve, reject) {
+      var id = 'og' + (++ossGetSeq) + '_' + Date.now();
+      var wait = Math.max(15000, (timeoutMs || 60000) + 8000);
+      var timer = setTimeout(function () {
+        if (!ossGetPending[id]) return;
+        delete ossGetPending[id];
+        reject(new Error('OSS 请求超时'));
+      }, wait);
+      ossGetPending[id] = { resolve: resolve, reject: reject, timer: timer };
+      try { h.ossGetAsync(endpoint, bucket, key, ak, sk, timeoutMs || 60000, id); }
+      catch (e) {
+        delete ossGetPending[id];
+        clearTimeout(timer);
+        reject(new Error('OSS 请求失败：' + (e && e.message ? e.message : e)));
+      }
+    });
+  }
+
+  async function ossGetText(cfg, relativeKey, timeoutMs) {
     var o = cfg.oss;
     var fullKey = syncPrefixOf(cfg) + relativeKey;
-    var text = nativeOssGet(o.endpoint, o.bucket, fullKey, o.accessKeyId, o.accessKeySecret, timeoutMs || 60000);
-    return text;
+    return await nativeOssGetAsync(o.endpoint, o.bucket, fullKey, o.accessKeyId, o.accessKeySecret, timeoutMs || 60000);
   }
-  function ossGetJson(cfg, relativeKey, timeoutMs) {
-    var text = ossGetText(cfg, relativeKey, timeoutMs);
+  async function ossGetJson(cfg, relativeKey, timeoutMs) {
+    var text = await ossGetText(cfg, relativeKey, timeoutMs);
     try { return JSON.parse(text); }
     catch (e) { throw new Error('OSS 对象不是有效 JSON（' + relativeKey + '）：' + (e && e.message ? e.message : e)); }
   }
@@ -1879,7 +1921,7 @@
     for (var i = 0; i < list.length; i++) {
       if (onStatus) onStatus('正在下载图片数据 ' + (i + 1) + '/' + list.length + '…');
       await new Promise(function (r) { setTimeout(r, 0); });
-      var obj = ossGetJson(cfg, list[i].key, 120000);
+      var obj = await ossGetJson(cfg, list[i].key, 120000);
       if (obj && typeof obj.html === 'string') mediaHtmlByDoc[list[i].docId] = obj.html;
     }
     return mediaHtmlByDoc;
@@ -1910,7 +1952,7 @@
       if (onStatus) onStatus('正在补下载图片 ' + count + '…');
       await new Promise(function (r) { setTimeout(r, 0); });
       try {
-        var obj = ossGetJson(cfg, p.mediaKey, 120000);
+        var obj = await ossGetJson(cfg, p.mediaKey, 120000);
         if (obj && typeof obj.html === 'string') pendingApply[docId] = { html: obj.html, hash: p.hash, contentHash: p.contentHash };
       } catch (e) {
         // 单个图片对象失败不阻塞其他变更；保留 pending 下次再试
@@ -1953,7 +1995,7 @@
     if (images) seedPendingFromMediaIndex(pending, mediaIndex, base);
 
     onStatus('正在读取 OSS 同步指针…');
-    var cur = ossGetJson(cfg, 'current.json', 30000);
+    var cur = await ossGetJson(cfg, 'current.json', 30000);
     if (!cur || cur.protocol !== 2 || !cur.manifest || !cur.writerEpoch || !cur.seq) throw new Error('OSS 上还没有云猫笔记同步数据，请先在电脑端「同步中心 → 上传到 OSS」');
     var remoteEpoch = String(cur.writerEpoch);
     var remoteSeq = Number(cur.seq) || 0;
@@ -2025,7 +2067,7 @@
       var snap = cur.snapshot;
       if (!snap || !snap.key) throw new Error('OSS 同步快照缺失，请在电脑端重新上传一次');
       onStatus('正在下载云端快照…');
-      var snapObj = ossGetJson(cfg, snap.key, 180000);
+      var snapObj = await ossGetJson(cfg, snap.key, 180000);
       addChanges(snapObj.changes);
       usedSnapshot = true;
       var snapSeq = Number(snap.seq) || 0;
@@ -2035,14 +2077,14 @@
         if (missing) throw new Error('云端快照后的增量包已被清理，请在电脑端「立即上传到 OSS」生成新的完整快照');
         for (var s3 = snapSeq + 1; s3 <= remoteSeq; s3++) {
           onStatus('正在补齐快照后的增量包 ' + (s3 - snapSeq) + '/' + (remoteSeq - snapSeq) + '…');
-          var pk = ossGetJson(cfg, packBySeq[s3], 120000);
+          var pk = await ossGetJson(cfg, packBySeq[s3], 120000);
           addChanges(pk.changes);
         }
       }
     } else {
       for (var sq = localSeq + 1; sq <= remoteSeq; sq++) {
         onStatus('正在下载增量包 ' + (sq - localSeq) + '/' + (remoteSeq - localSeq) + '…');
-        var pack = ossGetJson(cfg, packBySeq[sq], 120000);
+        var pack = await ossGetJson(cfg, packBySeq[sq], 120000);
         if (pack.writerEpoch && pack.writerEpoch !== remoteEpoch) throw new Error('OSS 同步写者标识不一致，请重试');
         addChanges(pack.changes);
       }
@@ -2088,7 +2130,7 @@
     var o = Object.assign({}, cfg.oss || {}, targetCfg || {});
     var probeCfg = Object.assign({}, cfg, { oss: o });
     if (!ossReady(probeCfg)) throw new Error('请先填写 OSS 配置（Endpoint / Bucket / AccessKey）');
-    var cur = ossGetJson(probeCfg, 'current.json', 30000);
+    var cur = await ossGetJson(probeCfg, 'current.json', 30000);
     if (!cur || cur.protocol !== 2 || !cur.writerEpoch || !cur.seq) throw new Error('OSS 上没有可用的同步数据，请先在电脑端上传');
     return { ok: true, seq: Number(cur.seq) || 0, writerEpoch: String(cur.writerEpoch), snapshotSeq: cur.snapshot ? Number(cur.snapshot.seq) || 0 : 0, snapshotAt: cur.snapshot ? Number(cur.snapshot.createdAt) || 0 : 0, updatedAt: Number(cur.createdAt) || 0 };
   }

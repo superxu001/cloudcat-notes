@@ -579,3 +579,185 @@ html.m-app .schedule-pane[data-mode="day"] .sc-cell{height: 36px;}
 .m-doc-img-note{display:inline-flex;width:fit-content;max-width:calc(100% - 28px);align-self:flex-start;align-items:center;justify-content:flex-start;gap:6px;margin:6px 14px 2px;padding:5px 10px;border:1px solid var(--m-line,#e6e8ec);border-radius:10px;background:var(--m-card,#fff);color:var(--m-muted,#8b929c);font-size:12px;line-height:1.35;cursor:pointer;-webkit-tap-highlight-color:transparent;}
 .m-doc-img-note[hidden]{display:none !important;}
 .m-doc-img-note svg{width:14px;height:14px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+
+/* =========================================================
+   设置页重构：参考滴答清单的卡片分组 + 二级设置页
+   ========================================================= */
+html.m-app .modal.settings-modal.m-settings-ready{
+  display: block !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  background: var(--bg-soft);
+  overflow: hidden !important;
+  animation: none;
+  box-shadow: none;
+}
+html.m-app .modal.settings-modal.m-settings-ready::before{display: none !important;}
+html.m-app .modal.settings-modal.m-settings-ready > h3,
+html.m-app .modal.settings-modal.m-settings-ready > .set-nav,
+html.m-app .modal.settings-modal.m-settings-ready > .set-body,
+html.m-app .modal.settings-modal.m-settings-ready > .modal-acts{display: none !important;}
+html.m-app .m-set-shell{
+  height: 100%; display: flex; flex-direction: column;
+  background: var(--bg-soft); color: var(--text);
+}
+html.m-app .m-set-head{
+  flex: 0 0 auto; display: flex; align-items: center; gap: 4px;
+  height: calc(56px + var(--m-safe-t));
+  padding: var(--m-safe-t) 12px 0 6px;
+  background: var(--bg-soft);
+}
+.m-set-head-btn{
+  width: 44px; height: 44px; border: 0; border-radius: 50%;
+  background: transparent; color: var(--text);
+  display: inline-flex; align-items: center; justify-content: center;
+  -webkit-tap-highlight-color: transparent;
+}
+.m-set-head-btn:active{background: var(--bg-hover);}
+.m-set-head-btn svg{width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;}
+.m-set-head h2{margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.2px; color: var(--text);}
+html.m-app .m-set-scroll{
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: 6px 16px calc(30px + var(--m-safe-b));
+  overscroll-behavior: contain;
+}
+.m-set-home[hidden], .m-set-sub[hidden]{display: none !important;}
+.m-set-profile{
+  width: 100%; display: flex; align-items: center; gap: 12px;
+  padding: 14px; margin: 4px 0 18px; border: 0; border-radius: 18px;
+  background: var(--bg); color: var(--text); font-family: inherit; text-align: left;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+  -webkit-tap-highlight-color: transparent;
+}
+.m-set-profile:active{background: var(--bg-hover);}
+.m-set-avatar{
+  width: 48px; height: 48px; border-radius: 50%; overflow: hidden; flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--brand); color: #fff; font-size: 19px; font-weight: 650;
+}
+.m-set-avatar img{width: 100%; height: 100%; object-fit: cover; display: block;}
+.m-set-avatar svg{width: 100%; height: 100%; object-fit: cover; display: block;}
+.m-set-profile-txt{flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px;}
+.m-set-profile-txt b{font-size: 16.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
+.m-set-profile-txt em{font-style: normal; font-size: 12.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
+.m-set-cap{font-size: 12.5px; font-weight: 500; color: var(--text-3); margin: 16px 4px 8px;}
+.m-set-card{background: var(--bg); border-radius: 18px; overflow: hidden; box-shadow: 0 1px 2px rgba(15, 23, 42, .04);}
+.m-set-entry{
+  position: relative; width: 100%; display: flex; align-items: center; gap: 13px;
+  padding: 13px 14px; border: 0; background: transparent; color: var(--text);
+  font-family: inherit; text-align: left; -webkit-tap-highlight-color: transparent;
+}
+.m-set-entry:active{background: var(--bg-hover);}
+.m-set-entry + .m-set-entry::before{content: ""; position: absolute; left: 51px; right: 0; top: 0; height: 1px; background: var(--line-2);}
+.m-set-ic{width: 24px; height: 24px; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; color: var(--text-2);}
+.m-set-ic svg{width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;}
+.m-set-entry-txt{flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px;}
+.m-set-entry-txt b{font-size: 15.5px; font-weight: 550; color: var(--text);}
+.m-set-entry-txt em{font-style: normal; font-size: 12.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
+.m-set-chev{width: 18px; height: 18px; flex: 0 0 auto; color: var(--text-3); opacity: .65; display: inline-flex; align-items: center; justify-content: center;}
+.m-set-chev svg{width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;}
+
+/* 二级设置页里复用原设置分区，改成卡片行样式 */
+html.m-app .m-set-sub-body .set-sec{
+  background: var(--bg); border-radius: 18px; padding: 2px 14px; margin: 4px 0 14px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+}
+html.m-app .m-set-sub-body .set-sec h4{display: none !important;}
+html.m-app .m-set-sub-body .set-row{padding: 14px 0; gap: 12px; align-items: center;}
+html.m-app .m-set-sub-body .set-row + .set-row{border-top: 1px solid var(--line-2);}
+html.m-app .m-set-sub-body .set-row .st b{font-size: 15px; font-weight: 550;}
+html.m-app .m-set-sub-body .set-row .st span{
+  font-size: 12.5px; line-height: 1.45; color: var(--text-3);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+html.m-app .m-set-sub-body .changelog{padding: 0;}
+html.m-app .m-set-sub-body .changelog summary{padding: 14px 0; font-size: 14.5px; font-weight: 550;}
+html.m-app .m-set-sub-body .set-actions{flex-wrap: wrap; gap: 8px; padding: 12px 0;}
+html.m-app .m-set-sub-body .set-sec > .set-row:first-of-type{padding-top: 14px;}
+
+/* 底部功能编辑器：已启用/未启用卡片、加减圆钮、拖拽手柄 */
+.m-bt-cap{font-size: 12.5px; font-weight: 500; color: var(--text-3); margin: 16px 4px 8px;}
+.m-bt-card{background: var(--bg); border-radius: 18px; overflow: hidden; box-shadow: 0 1px 2px rgba(15, 23, 42, .04);}
+.m-bt-row{position: relative; display: flex; align-items: center; gap: 10px; min-height: 62px; padding: 10px 10px 10px 8px;}
+.m-bt-row + .m-bt-row::before{content: ""; position: absolute; left: 48px; right: 10px; top: 0; height: 1px; background: var(--line-2);}
+.m-bt-row.dragging{background: var(--bg-hover); opacity: .92;}
+.m-bt-op{
+  width: 30px; height: 30px; flex: 0 0 auto; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--text-3); display: inline-flex; align-items: center; justify-content: center;
+  -webkit-tap-highlight-color: transparent;
+}
+.m-bt-op svg{width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;}
+.m-bt-op.plus{color: var(--brand-dark);}
+.m-bt-op.minus{color: var(--text-2);}
+.m-bt-op.locked{color: var(--text-4);}
+.m-bt-op:active{background: var(--bg-hover);}
+.m-bt-ico{
+  width: 38px; height: 38px; flex: 0 0 auto; border-radius: 12px;
+  background: var(--bg-soft); display: inline-flex; align-items: center; justify-content: center; color: var(--text-2);
+}
+.m-bt-ico svg{width: 23px; height: 23px;}
+.m-bt-info{flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px;}
+.m-bt-info b{font-size: 15px; font-weight: 550; color: var(--text);}
+.m-bt-info em{font-style: normal; font-size: 12.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
+.m-bt-drag{
+  width: 34px; height: 42px; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text-3); touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none;
+}
+.m-bt-drag svg{width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2.4; stroke-linecap: round;}
+.m-bt-drag.static{opacity: .25;}
+.m-bt-tip{
+  display: flex; align-items: flex-start; gap: 7px; margin: 16px 6px 6px; padding: 10px 12px;
+  border-radius: 14px; background: var(--bg); color: var(--text-3);
+  font-size: 12.5px; line-height: 1.5;
+}
+.m-bt-tip svg{width: 16px; height: 16px; flex: 0 0 auto; margin-top: 1px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;}
+
+html[data-theme="dark"] .m-set-shell,
+html[data-theme="dark"] .m-set-head{background: #111214;}
+html[data-theme="dark"] .m-set-card,
+html[data-theme="dark"] .m-set-profile,
+html[data-theme="dark"] .m-bt-card,
+html[data-theme="dark"] .m-bt-tip,
+html[data-theme="dark"] .m-set-sub-body .set-sec{background: #1c1d20;}
+html[data-theme="dark"] .m-bt-ico,
+html[data-theme="dark"] .m-bt-op:active{background: #26282c;}
+
+/* 底部「更多」面板 */
+.m-sheet-mask .m-sheet.m-more-sheet{background: var(--bg-soft); padding: 6px 16px calc(16px + var(--m-safe-b));}
+.m-more-head{display: flex; align-items: center; justify-content: space-between; padding: 6px 4px 14px;}
+.m-more-head > span{font-size: 19px; font-weight: 700; color: var(--text);}
+.m-more-edit{height: 34px; padding: 0 8px; border: 0; background: transparent; color: var(--brand-dark); font-family: inherit; font-size: 15px; font-weight: 600; border-radius: 8px;}
+.m-more-edit:active{background: var(--bg-hover);}
+.m-more-grid{display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 8px;}
+.m-more-item{display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 0; border: 0; background: transparent; color: var(--text-2); font-family: inherit; -webkit-tap-highlight-color: transparent;}
+.m-more-item:active .m-more-ico{transform: scale(.94);}
+.m-more-ico{
+  width: 54px; height: 54px; border-radius: 17px; background: var(--bg);
+  display: inline-flex; align-items: center; justify-content: center; color: var(--text);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .05); transition: transform .12s ease;
+}
+.m-more-ico svg{width: 27px; height: 27px;}
+.m-more-lb{font-size: 12.5px; color: var(--text-2);}
+html[data-theme="dark"] .m-sheet-mask .m-sheet.m-more-sheet{background: #18191c;}
+html[data-theme="dark"] .m-more-ico{background: #24262b;}
+
+/* 「更多」Tab 图标（填充三点） */
+.m-tab .m-tab-more-svg circle{fill: currentColor; stroke: none;}
+html.m-app[data-nav-glass="1"] .m-tab .m-tab-more-svg circle{fill: currentColor;}
+
+/* 联系人成为可配置的底部 Tab 后，内容区带底部安全留白 */
+html.m-app.m-screen-contacts .contacts-page{padding-bottom: 0;}
+
+/* 底部功能 / 更多面板中的模块图标与底栏保持同一套线稿 + 选中填充风格 */
+.m-bt-ico svg, .m-more-ico svg{
+  display: block; stroke: currentColor; fill: none; stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round;
+}
+.m-bt-ico .tb-fill, .m-more-ico .tb-fill{fill: currentColor; stroke: none; opacity: .16;}
+.m-bt-ico .tb-line, .m-more-ico .tb-line{fill: none; stroke: currentColor;}
+.m-bt-ico .tb-dot, .m-more-ico .tb-dot{fill: currentColor; stroke: none;}
+.m-bt-ico .tb-cut{fill: var(--bg-soft); stroke: currentColor; stroke-width: 1.75;}
+.m-more-ico .tb-cut{fill: var(--bg); stroke: currentColor; stroke-width: 1.75;}
+html[data-theme="dark"] .m-bt-ico .tb-cut{fill: #26282c;}
+html[data-theme="dark"] .m-more-ico .tb-cut{fill: #24262b;}

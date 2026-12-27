@@ -16,13 +16,10 @@ html.m-page-todo body{height: 100%; overflow: hidden; overscroll-behavior: none;
   }
   html.m-page-todo .app.side-open .sidebar{transform: none !important; box-shadow: 10px 0 36px rgba(15, 23, 42, .22) !important;}
   html.m-page-todo .side-panel{width: 100% !important; flex: 1 1 auto !important; height: 100%; border-right: 0; padding-bottom: env(safe-area-inset-bottom, 0px);}
-  html.m-page-todo .side-scroll{overflow-y: auto; -webkit-overflow-scrolling: touch; padding-top: 42px;}
-  html.m-page-todo .side-close{
-    display: grid !important; position: absolute; top: 8px; right: 8px;
-    width: 40px; height: 40px; border-radius: 10px; z-index: 5;
-    background: var(--bg); color: var(--ink-2);
-  }
-  html.m-page-todo .side-close .ic{width: 18px; height: 18px;}
+  /* 移动端抽屉顶部不再重复显示「待办」标题和关闭按钮，直接展示清单列表 */
+  html.m-page-todo .side-head{display: none !important;}
+  html.m-page-todo .side-close{display: none !important;}
+  html.m-page-todo .side-scroll{overflow-y: auto; -webkit-overflow-scrolling: touch; padding-top: 10px;}
   html.m-page-todo .side-scrim{display: none; position: fixed; inset: 0; background: rgba(15, 19, 26, .44); z-index: 950;}
   html.m-page-todo .app.side-open .side-scrim{display: block;}
   /* 移动端侧栏底部不显示主题/键盘/撤销等信息行 */

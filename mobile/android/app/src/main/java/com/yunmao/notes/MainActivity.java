@@ -51,6 +51,7 @@ import android.window.OnBackInvokedDispatcher;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -67,9 +68,13 @@ import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.TimeZone;
 import java.util.zip.GZIPInputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -102,6 +107,9 @@ public class MainActivity extends Activity {
     private SQLiteDatabase mNotesDb;
     private boolean mNotesTx = false;
     private String mNotesDbError = "";
+    private volatile File mHotWebDir = null;
+    private volatile boolean mHotWebConfirmed = false;
+    private volatile boolean mWebReadyNotified = false;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface", "ClickableViewAccessibility"})
     @Override
@@ -137,7 +145,8 @@ public class MainActivity extends Activity {
         setupEdgeToEdge(root);
         registerPredictiveBack();
         applySystemBars(false, true);
-        mWebView.loadUrl(START_URL);
+        initHotWebState();
+        mWebView.loadUrl(activeStartUrl());
     }
 
     /** Android 15+ 强制 edge-to-edge；给内容区补上状态栏 / 导航栏 / 输入法安全区，保持原有布局。 */
@@ -601,6 +610,290 @@ public class MainActivity extends Activity {
             mWebView = null;
         }
         super.onDestroy();
+    }
+
+    /* ---------- Web 页面包热更新：优先加载私有目录 current，异常自动回退上一版或内置 assets ---------- */
+    private File hotWebRoot() { return new File(getFilesDir(), "web"); }
+    private File hotWebCurrentDir() { return new File(hotWebRoot(), "current"); }
+    private File hotWebPreviousDir() { return new File(hotWebRoot(), "previous"); }
+    private File hotWebStageDir() { return new File(hotWebRoot(), "stage"); }
+    private File hotWebMetaFile() { return new File(hotWebRoot(), "meta.json"); }
+    private File hotWebPrevMetaFile() { return new File(hotWebRoot(), "meta.prev.json"); }
+    private File hotWebPrefsFile() { return new File(hotWebRoot(), "prefs-import.json"); }
+
+    private String activeStartUrl() {
+        File dir = mHotWebDir;
+        if (dir != null) {
+            File idx = new File(dir, "index.html");
+            if (idx.isFile()) return Uri.fromFile(idx).toString();
+        }
+        return START_URL;
+    }
+
+    private void saveWebPrefsImport(String prefsJson) {
+        try {
+            if (prefsJson == null || prefsJson.trim().isEmpty() || "null".equals(prefsJson.trim())) return;
+            File f = hotWebPrefsFile();
+            File parent = f.getParentFile();
+            if (parent != null && !parent.exists()) parent.mkdirs();
+            File tmp = new File(parent, f.getName() + ".tmp");
+            FileOutputStream out = new FileOutputStream(tmp);
+            try {
+                out.write(prefsJson.getBytes(StandardCharsets.UTF_8));
+                out.flush();
+            } finally {
+                try { out.close(); } catch (Exception ignored) {}
+            }
+            if (f.exists()) f.delete();
+            tmp.renameTo(f);
+        } catch (Throwable t) {
+            Log.w(TAG, "saveWebPrefsImport failed", t);
+        }
+    }
+
+    private String takeWebPrefsImport() {
+        try {
+            File f = hotWebPrefsFile();
+            if (!f.isFile()) return "";
+            String raw = new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+            f.delete();
+            return raw;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    private JSONObject readJsonFile(File f) {
+        try {
+            if (f == null || !f.isFile()) return null;
+            return new JSONObject(new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private boolean writeJsonFileAtomic(File f, JSONObject o) {
+        try {
+            File parent = f.getParentFile();
+            if (parent != null && !parent.exists()) parent.mkdirs();
+            File tmp = new File(parent, f.getName() + ".tmp");
+            FileOutputStream out = new FileOutputStream(tmp);
+            try {
+                out.write(o.toString().getBytes(StandardCharsets.UTF_8));
+                out.flush();
+            } finally {
+                try { out.close(); } catch (Exception ignored) {}
+            }
+            if (f.exists()) f.delete();
+            return tmp.renameTo(f);
+        } catch (Throwable t) {
+            Log.w(TAG, "writeJsonFileAtomic failed: " + f.getName(), t);
+            return false;
+        }
+    }
+
+    private void deleteRecursive(File f) {
+        if (f == null || !f.exists()) return;
+        if (f.isDirectory()) {
+            File[] kids = f.listFiles();
+            if (kids != null) {
+                for (File k : kids) deleteRecursive(k);
+            }
+        }
+        f.delete();
+    }
+
+    private void initHotWebState() {
+        try {
+            File current = hotWebCurrentDir();
+            if (!new File(current, "index.html").isFile()) {
+                mHotWebDir = null;
+                mHotWebConfirmed = false;
+                return;
+            }
+            JSONObject meta = readJsonFile(hotWebMetaFile());
+            mHotWebDir = current;
+            mHotWebConfirmed = meta != null && meta.optBoolean("confirmed", false);
+            mWebReadyNotified = false;
+            if (!mHotWebConfirmed) scheduleHotWebWatchdog();
+        } catch (Throwable t) {
+            Log.w(TAG, "initHotWebState failed", t);
+            mHotWebDir = null;
+        }
+    }
+
+    private void scheduleHotWebWatchdog() {
+        mMainHandler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (isFinishing() || isDestroyed()) return;
+                if (!mWebReadyNotified && mHotWebDir != null && !mHotWebConfirmed) {
+                    rollbackHotWeb("页面包加载异常，已恢复上一版本");
+                }
+            }
+        }, 15000);
+    }
+
+    private boolean confirmHotWebReady() {
+        mWebReadyNotified = true;
+        if (mHotWebDir == null) return false;
+        if (!mHotWebConfirmed) {
+            mHotWebConfirmed = true;
+            JSONObject meta = readJsonFile(hotWebMetaFile());
+            if (meta == null) meta = new JSONObject();
+            try { meta.put("confirmed", true); } catch (Exception ignored) {}
+            writeJsonFileAtomic(hotWebMetaFile(), meta);
+        }
+        return true;
+    }
+
+    private void rollbackHotWeb(final String msg) {
+        File current = hotWebCurrentDir();
+        File prev = hotWebPreviousDir();
+        File meta = hotWebMetaFile();
+        File prevMeta = hotWebPrevMetaFile();
+        boolean restored = false;
+        try {
+            deleteRecursive(current);
+            if (new File(prev, "index.html").isFile() && prev.renameTo(current)) {
+                if (prevMeta.isFile()) {
+                    if (meta.exists()) meta.delete();
+                    prevMeta.renameTo(meta);
+                } else {
+                    JSONObject m = new JSONObject();
+                    m.put("confirmed", true);
+                    writeJsonFileAtomic(meta, m);
+                }
+                mHotWebDir = current;
+                mHotWebConfirmed = true;
+                restored = true;
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "rollbackHotWeb failed", t);
+        }
+        if (!restored) {
+            mHotWebDir = null;
+            mHotWebConfirmed = false;
+            try { if (meta.exists()) meta.delete(); } catch (Exception ignored) {}
+        }
+        mWebReadyNotified = true;
+        if (mWebView != null) {
+            try { mWebView.clearCache(true); } catch (Exception ignored) {}
+            mWebView.loadUrl(activeStartUrl());
+        }
+        toastUi(msg == null ? "页面包加载异常，已恢复" : msg);
+    }
+
+    private void activateHotWebAndReload(String prefsJson) {
+        File current = hotWebCurrentDir();
+        if (!new File(current, "index.html").isFile()) {
+            toastUi("页面包不存在，请重新下载");
+            return;
+        }
+        if (prefsJson != null && !prefsJson.isEmpty()) saveWebPrefsImport(prefsJson);
+        mHotWebDir = current;
+        mHotWebConfirmed = false;
+        mWebReadyNotified = false;
+        if (mWebView != null) {
+            try { mWebView.clearCache(true); } catch (Exception ignored) {}
+            mWebView.loadUrl(activeStartUrl());
+        }
+        scheduleHotWebWatchdog();
+    }
+
+    private String activeWebBundleInfo() {
+        if (mHotWebDir == null) return "";
+        JSONObject meta = readJsonFile(hotWebMetaFile());
+        if (meta == null) return "0||1";
+        return meta.optInt("webCode", 0) + "|" + meta.optString("versionName", "") + "|1";
+    }
+
+    private boolean unzipToDir(File zip, File dest) throws Exception {
+        deleteRecursive(dest);
+        if (!dest.mkdirs()) return false;
+        String destCanon = dest.getCanonicalPath();
+        int entries = 0;
+        long total = 0L;
+        ZipInputStream zis = new ZipInputStream(new FileInputStream(zip));
+        try {
+            byte[] buf = new byte[16384];
+            ZipEntry e;
+            while ((e = zis.getNextEntry()) != null) {
+                entries++;
+                if (entries > 6000) throw new IllegalStateException("页面包文件过多");
+                String name = e.getName() == null ? "" : e.getName().replace('\\', '/');
+                if (name.isEmpty() || name.startsWith("__MACOSX/") || name.endsWith(".DS_Store")) {
+                    zis.closeEntry();
+                    continue;
+                }
+                if (name.startsWith("/") || name.contains("../")) throw new IllegalStateException("页面包路径不安全");
+                File out = new File(dest, name);
+                String canon = out.getCanonicalPath();
+                if (!canon.equals(destCanon) && !canon.startsWith(destCanon + File.separator)) {
+                    throw new IllegalStateException("页面包路径不安全");
+                }
+                if (e.isDirectory()) {
+                    out.mkdirs();
+                    zis.closeEntry();
+                    continue;
+                }
+                File parent = out.getParentFile();
+                if (parent != null && !parent.exists()) parent.mkdirs();
+                FileOutputStream fos = new FileOutputStream(out);
+                try {
+                    int n;
+                    while ((n = zis.read(buf)) > 0) {
+                        fos.write(buf, 0, n);
+                        total += n;
+                        if (total > 200L * 1024 * 1024) throw new IllegalStateException("页面包过大");
+                    }
+                    fos.flush();
+                } finally {
+                    try { fos.close(); } catch (Exception ignored) {}
+                }
+                zis.closeEntry();
+            }
+        } finally {
+            try { zis.close(); } catch (Exception ignored) {}
+        }
+        return new File(dest, "index.html").isFile();
+    }
+
+    private String installWebBundleZip(File zipFile, String versionName, int webCode, String sha) {
+        File stage = hotWebStageDir();
+        try {
+            if (!unzipToDir(zipFile, stage)) return "@@ERR@@页面包内容不完整";
+            File current = hotWebCurrentDir();
+            File previous = hotWebPreviousDir();
+            JSONObject oldMeta = readJsonFile(hotWebMetaFile());
+            boolean hadCurrent = current.exists();
+            if (hadCurrent) {
+                deleteRecursive(previous);
+                if (!current.renameTo(previous)) return "@@ERR@@无法切换页面包";
+                if (oldMeta != null) writeJsonFileAtomic(hotWebPrevMetaFile(), oldMeta);
+            } else {
+                deleteRecursive(previous);
+            }
+            if (!stage.renameTo(current)) {
+                if (hadCurrent && previous.exists()) previous.renameTo(current);
+                return "@@ERR@@无法启用页面包";
+            }
+            JSONObject meta = new JSONObject();
+            meta.put("versionName", versionName == null ? "" : versionName);
+            meta.put("webCode", webCode);
+            meta.put("sha256", sha == null ? "" : sha);
+            meta.put("confirmed", false);
+            meta.put("installedAt", System.currentTimeMillis());
+            writeJsonFileAtomic(hotWebMetaFile(), meta);
+            return "@@OK@@" + (versionName == null ? "" : versionName);
+        } catch (Throwable t) {
+            Log.w(TAG, "installWebBundleZip failed", t);
+            String msg = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+            return "@@ERR@@" + msg.replace("\n", " ");
+        } finally {
+            deleteRecursive(stage);
+            try { if (zipFile.exists()) zipFile.delete(); } catch (Exception ignored) {}
+        }
     }
 
     /** JS 桥接对象：在 mobile.js 中通过 window.AndroidHost.* 调用 */
@@ -1140,6 +1433,198 @@ public class MainActivity extends Activity {
             } finally {
                 if (conn != null) try { conn.disconnect(); } catch (Exception ignored) {}
             }
+        }
+
+        /* 异步 OSS GET：网络请求放到后台线程，避免拉取/下拉刷新时阻塞 WebView 交互 */
+        @JavascriptInterface
+        public void ossGetAsync(final String endpoint, final String bucket, final String key, final String ak, final String sk, final int timeoutMs, final String reqId) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    final String res = ossGet(endpoint, bucket, key, ak, sk, timeoutMs);
+                    final WebView webView = mWebView;
+                    if (webView == null) return;
+                    final String id = reqId == null ? "" : reqId;
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            try {
+                                String js = "(function(){try{if(window.__mOssGetResult)window.__mOssGetResult("
+                                        + JSONObject.quote(id) + "," + JSONObject.quote(res == null ? "" : res) + ");}catch(e){}})()";
+                                webView.evaluateJavascript(js, null);
+                            } catch (Exception ignored) {}
+                        }
+                    });
+                }
+            }, "yunmao-oss-get").start();
+        }
+
+        /* ---------- Web 页面包热更新：查询当前页面包、健康确认、下载 zip 并切换 ---------- */
+        @JavascriptInterface
+        public String getWebBundleInfo() {
+            try { return activeWebBundleInfo(); } catch (Throwable t) { return ""; }
+        }
+
+        @JavascriptInterface
+        public String notifyWebReady() {
+            try { confirmHotWebReady(); } catch (Throwable t) {}
+            try { return activeWebBundleInfo(); } catch (Throwable t) { return ""; }
+        }
+
+        @JavascriptInterface
+        public void reloadWebApp(final String prefsJson) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() { activateHotWebAndReload(prefsJson); }
+            });
+        }
+
+        @JavascriptInterface
+        public String takeWebPrefs() {
+            try { return takeWebPrefsImport(); } catch (Throwable t) { return ""; }
+        }
+
+        private void deliverWebUpdateResult(final boolean ok, final String message) {
+            final WebView webView = mWebView;
+            if (webView == null) return;
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        String js = "(function(){try{if(window.__mWebUpdateDownloadResult)window.__mWebUpdateDownloadResult("
+                                + (ok ? "true" : "false") + "," + JSONObject.quote(message == null ? "" : message) + ");}catch(e){}})()";
+                        webView.evaluateJavascript(js, null);
+                    } catch (Exception ignored) {}
+                }
+            });
+        }
+
+        private String downloadWebUpdateSync(String endpoint, String bucket, String key, String ak, String sk, String expectedSha, int timeoutMs) {
+            HttpURLConnection conn = null;
+            File tmp = null;
+            try {
+                String ep = endpoint == null ? "" : endpoint.trim();
+                if (ep.isEmpty()) return "@@ERR@@Endpoint 为空";
+                if (!ep.startsWith("http://") && !ep.startsWith("https://")) ep = "https://" + ep;
+                while (ep.endsWith("/")) ep = ep.substring(0, ep.length() - 1);
+                URL epUrl = new URL(ep);
+                String host = epUrl.getHost();
+                int port = epUrl.getPort();
+                String scheme = epUrl.getProtocol();
+                boolean pathStyle = "http".equalsIgnoreCase(scheme) || "localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host) || "::1".equals(host) || host.startsWith("10.") || host.startsWith("192.168.") || host.startsWith("172.");
+                String b = bucket == null ? "" : bucket.trim();
+                String k = key == null ? "" : key;
+                String encodedKey = encodeOssPath(k);
+                String portPart = port > 0 ? (":" + port) : "";
+                String fullUrl;
+                if (pathStyle) fullUrl = scheme + "://" + host + portPart + "/" + encodeOssPath(b) + "/" + encodedKey;
+                else fullUrl = scheme + "://" + b + "." + host + portPart + "/" + encodedKey;
+                URL u = new URL(fullUrl);
+                conn = (HttpURLConnection) u.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(Math.max(10000, Math.min(timeoutMs > 0 ? timeoutMs : 180000, 300000)));
+                conn.setUseCaches(false);
+                conn.setInstanceFollowRedirects(false);
+                conn.setRequestProperty("Accept-Encoding", "identity");
+                SimpleDateFormat df = new SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.US);
+                df.setTimeZone(TimeZone.getTimeZone("GMT"));
+                String date = df.format(new Date());
+                String resource = "/" + b + "/" + k;
+                String toSign = "GET\n\n\n" + date + "\n" + resource;
+                Mac mac = Mac.getInstance("HmacSHA1");
+                mac.init(new SecretKeySpec((sk == null ? "" : sk).getBytes(StandardCharsets.UTF_8), "HmacSHA1"));
+                String sig = Base64.encodeToString(mac.doFinal(toSign.getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP);
+                conn.setRequestProperty("Host", u.getHost() + (u.getPort() > 0 ? (":" + u.getPort()) : ""));
+                conn.setRequestProperty("Date", date);
+                conn.setRequestProperty("Authorization", "OSS " + (ak == null ? "" : ak.trim()) + ":" + sig);
+                conn.setRequestProperty("Connection", "close");
+                int code = conn.getResponseCode();
+                if (code < 200 || code >= 300) {
+                    String msg = "OSS HTTP " + code;
+                    try {
+                        byte[] eb = readAllBytes(conn.getErrorStream());
+                        String em = new String(eb, StandardCharsets.UTF_8).trim();
+                        if (!em.isEmpty()) msg = "OSS HTTP " + code + "：" + (em.length() > 160 ? em.substring(0, 160) : em);
+                    } catch (Exception ignored) {}
+                    return "@@ERR@@" + msg.replace("\n", " ");
+                }
+                long total = conn.getContentLengthLong();
+                File dir = hotWebRoot();
+                if (!dir.exists() && !dir.mkdirs()) return "@@ERR@@无法创建页面包目录";
+                tmp = new File(dir, "download.zip.tmp");
+                MessageDigest md = MessageDigest.getInstance("SHA-256");
+                InputStream in = conn.getInputStream();
+                FileOutputStream out = new FileOutputStream(tmp);
+                long done = 0;
+                int lastPct = -1;
+                try {
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n);
+                        md.update(buf, 0, n);
+                        done += n;
+                        if (done > 200L * 1024 * 1024) throw new IllegalStateException("页面包过大");
+                        if (total > 0) {
+                            int pct = (int) Math.min(99, done * 100 / total);
+                            if (pct >= lastPct + 8) { lastPct = pct; deliverUpdateProgress(pct); }
+                        }
+                    }
+                    out.flush();
+                } finally {
+                    try { out.close(); } catch (Exception ignored) {}
+                    try { in.close(); } catch (Exception ignored) {}
+                }
+                if (done < 20 * 1024) {
+                    try { tmp.delete(); } catch (Exception ignored) {}
+                    return "@@ERR@@页面包下载不完整";
+                }
+                String shaExp = expectedSha == null ? "" : expectedSha.trim().toLowerCase(Locale.US);
+                if (!shaExp.isEmpty()) {
+                    StringBuilder sb = new StringBuilder();
+                    for (byte x : md.digest()) sb.append(String.format(Locale.US, "%02x", x & 0xff));
+                    if (!shaExp.equals(sb.toString())) {
+                        try { tmp.delete(); } catch (Exception ignored) {}
+                        return "@@ERR@@页面包校验失败，请重试";
+                    }
+                }
+                File zip = new File(dir, "download.zip");
+                if (zip.exists()) zip.delete();
+                if (!tmp.renameTo(zip)) {
+                    try { tmp.delete(); } catch (Exception ignored) {}
+                    return "@@ERR@@页面包保存失败";
+                }
+                tmp = null;
+                deliverUpdateProgress(100);
+                return "@@OK@@" + zip.getAbsolutePath();
+            } catch (Throwable e) {
+                if (tmp != null) { try { tmp.delete(); } catch (Exception ignored) {} }
+                Log.w(TAG, "downloadWebUpdate failed: " + key, e);
+                String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                if (e instanceof SocketTimeoutException) msg = "下载超时";
+                else if (e instanceof UnknownHostException) msg = "无法解析 OSS Endpoint 域名";
+                return "@@ERR@@" + msg.replace("\n", " ");
+            } finally {
+                if (conn != null) try { conn.disconnect(); } catch (Exception ignored) {}
+            }
+        }
+
+        @JavascriptInterface
+        public void downloadWebUpdate(final String endpoint, final String bucket, final String key, final String ak, final String sk, final String sha256, final int timeoutMs, final String versionName, final int webCode) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    String dl = downloadWebUpdateSync(endpoint, bucket, key, ak, sk, sha256, timeoutMs);
+                    if (dl == null || !dl.startsWith("@@OK@@")) {
+                        deliverWebUpdateResult(false, dl != null && dl.startsWith("@@ERR@@") ? dl.substring(7) : "下载失败");
+                        return;
+                    }
+                    String inst = installWebBundleZip(new File(dl.substring(6)), versionName, webCode, sha256);
+                    if (inst != null && inst.startsWith("@@OK@@")) deliverWebUpdateResult(true, inst.substring(6));
+                    else deliverWebUpdateResult(false, inst != null && inst.startsWith("@@ERR@@") ? inst.substring(7) : "页面包安装失败");
+                }
+            }, "yunmao-web-update").start();
         }
 
         /* ---------- App 内更新：版本信息、从 OSS 下载 APK、交给系统安装器覆盖安装 ---------- */
