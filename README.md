@@ -2,6 +2,17 @@
 
 本地优先的跨端笔记应用：PC 端基于 HTML + JavaScript 与 Tauri 2 原生壳，移动端基于 Android WebView + SQLite。
 
+## 下载桌面安装包
+
+GitHub Releases v1.1.0：<https://github.com/superxu001/cloudcat-notes/releases/tag/v1.1.0>
+
+| 平台 | 文件 |
+| --- | --- |
+| macOS（Apple Silicon / arm64） | `cloudcat-notes-v1.1.0-macOS-arm64.dmg` |
+| macOS 解压版（.app.zip） | `cloudcat-notes-v1.1.0-macOS-arm64.app.zip` |
+| Windows x64 安装版 | `cloudcat-notes-v1.1.0-windows-x64-setup.exe` |
+| Windows x64 免安装版 | `cloudcat-notes-v1.1.0-windows-x64-portable.exe` |
+
 ## 目录结构
 
 ```

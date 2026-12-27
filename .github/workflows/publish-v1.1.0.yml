@@ -1,8 +1,9 @@
 name: Publish v1.1.0
 
+# 一次性引导工作流：已将 v1.1.0 源码与安装包导入并创建 Release。
+# 其中的下载短链仅短期有效，过期后请勿再手动触发，可直接删除本文件。
+
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
