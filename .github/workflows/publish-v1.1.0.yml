@@ -39,11 +39,18 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/assets
-          curl -fL --retry 5 --retry-delay 5 --connect-timeout 20 --max-time 900 -o "/tmp/assets/云猫笔记-v1.1.0-macOS-arm64.dmg" "https://aka.doubaocdn.com/s/uq2U2Ro6Q9"
-          curl -fL --retry 5 --retry-delay 5 --connect-timeout 20 --max-time 900 -o "/tmp/assets/云猫笔记-v1.1.0-macOS-arm64.app.zip" "https://aka.doubaocdn.com/s/QOeWjwDI6l"
-          curl -fL --retry 5 --retry-delay 5 --connect-timeout 20 --max-time 900 -o "/tmp/assets/云猫笔记-v1.1.0-windows-x64-setup.exe" "https://aka.doubaocdn.com/s/omHftMvaAa"
-          curl -fL --retry 5 --retry-delay 5 --connect-timeout 20 --max-time 900 -o "/tmp/assets/云猫笔记-v1.1.0-windows-x64-portable.exe" "https://aka.doubaocdn.com/s/HxgUemMZal"
+          curl -fL --retry 5 --retry-delay 5 --connect-timeout 20 --max-time 900 -o "/tmp/assets/cloudcat-notes-v1.1.0-macOS-arm64.dmg" "https://aka.doubaocdn.com/s/uq2U2Ro6Q9"
+          curl -fL --retry 5 --retry-delay 5 --connect-timeout 20 --max-time 900 -o "/tmp/assets/cloudcat-notes-v1.1.0-macOS-arm64.app.zip" "https://aka.doubaocdn.com/s/QOeWjwDI6l"
+          curl -fL --retry 5 --retry-delay 5 --connect-timeout 20 --max-time 900 -o "/tmp/assets/cloudcat-notes-v1.1.0-windows-x64-setup.exe" "https://aka.doubaocdn.com/s/omHftMvaAa"
+          curl -fL --retry 5 --retry-delay 5 --connect-timeout 20 --max-time 900 -o "/tmp/assets/cloudcat-notes-v1.1.0-windows-x64-portable.exe" "https://aka.doubaocdn.com/s/HxgUemMZal"
           ls -l /tmp/assets
+
+      - name: Delete existing release before re-upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release delete v1.1.0 --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -55,10 +62,10 @@ jobs:
 
             | 平台 | 文件 |
             | --- | --- |
-            | macOS（Apple Silicon / arm64） | 云猫笔记-v1.1.0-macOS-arm64.dmg |
-            | macOS 解压版（.app.zip） | 云猫笔记-v1.1.0-macOS-arm64.app.zip |
-            | Windows x64 安装版 | 云猫笔记-v1.1.0-windows-x64-setup.exe |
-            | Windows x64 免安装版 | 云猫笔记-v1.1.0-windows-x64-portable.exe |
+            | macOS（Apple Silicon / arm64） | cloudcat-notes-v1.1.0-macOS-arm64.dmg |
+            | macOS 解压版（.app.zip） | cloudcat-notes-v1.1.0-macOS-arm64.app.zip |
+            | Windows x64 安装版 | cloudcat-notes-v1.1.0-windows-x64-setup.exe |
+            | Windows x64 免安装版 | cloudcat-notes-v1.1.0-windows-x64-portable.exe |
 
             SHA-256：
             - dmg `3e89897afc5add765800baef67801387c2af3bfbfffc8ac4f117d2cf61a14e4c`
