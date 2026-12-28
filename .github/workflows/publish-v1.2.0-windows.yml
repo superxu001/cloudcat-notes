@@ -75,18 +75,6 @@ jobs:
           set -euo pipefail
           gh release view v1.2.0 --repo "$GITHUB_REPOSITORY" --json body -q .body > /tmp/release-body.md
           if ! grep -q "windows-x64-setup.exe" /tmp/release-body.md; then
-            cat >> /tmp/release-body.md <<EOF
-
-**Windows 安装包（x64）**
-
-| 平台 | 文件 |
-| --- | --- |
-| Windows x64 安装版 | cloudcat-notes-v1.2.0-windows-x64-setup.exe |
-| Windows x64 免安装版 | cloudcat-notes-v1.2.0-windows-x64-portable.exe |
-
-SHA-256：
-- setup.exe `$SETUP_SHA`
-- portable.exe `$PORTABLE_SHA`
-EOF
+            printf '\n**Windows 安装包（x64）**\n\n| 平台 | 文件 |\n| --- | --- |\n| Windows x64 安装版 | cloudcat-notes-v1.2.0-windows-x64-setup.exe |\n| Windows x64 免安装版 | cloudcat-notes-v1.2.0-windows-x64-portable.exe |\n\nSHA-256：\n- setup.exe `%s`\n- portable.exe `%s`\n' "$SETUP_SHA" "$PORTABLE_SHA" >> /tmp/release-body.md
             gh release edit v1.2.0 --repo "$GITHUB_REPOSITORY" --notes-file /tmp/release-body.md
           fi
