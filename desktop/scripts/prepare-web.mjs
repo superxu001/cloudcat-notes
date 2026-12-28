@@ -5,10 +5,11 @@
 // 到「%E4%BA%91...」这种百分号编码的中文路径，在 tauri 自定义协议下跳不过去，
 // 结果停在跳转页 —— 表现就是"没有工具栏、目录树点不动"。
 import { mkdirSync, copyFileSync, existsSync, rmSync, readFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = dirname(fileURLToPath(import.meta.url)).replace(/\/scripts$/, '');
+// 兼容 Windows（路径分隔符为反斜杠）：scripts 目录的上一级即 desktop 根目录
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
 
 // [源文件, 目标文件名]
