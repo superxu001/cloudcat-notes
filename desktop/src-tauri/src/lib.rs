@@ -6,9 +6,6 @@ mod sync_server;
 mod sync_v2;
 mod update;
 
-/// 端到端自测脚本，编译期嵌入，方便随时在打包后的应用里复跑
-const E2E_SCRIPT: &str = include_str!("../../tests/e2e.js");
-
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -328,271 +325,6 @@ async fn caldav_request(
     }
 }
 
-/* ---------------- 飞书开放平台：画板导出为图片 ---------------- */
-
-fn feishu_http_err(status: reqwest::StatusCode, text: &str) -> String {
-    let v: serde_json::Value = serde_json::from_str(text).unwrap_or(serde_json::Value::Null);
-    let raw = text.chars().take(240).collect::<String>();
-    let msg = v
-        .get("msg")
-        .or_else(|| v.get("message"))
-        .or_else(|| v.get("error_description"))
-        .or_else(|| v.get("error"))
-        .and_then(|x| x.as_str())
-        .map(|x| x.to_string())
-        .unwrap_or(raw);
-    let code = v.get("code").and_then(|x| x.as_i64()).unwrap_or(0);
-    if code != 0 {
-        format!("飞书接口错误 code={}：{}", code, msg)
-    } else {
-        format!("飞书接口错误（HTTP {}）：{}", status.as_u16(), msg)
-    }
-}
-
-async fn feishu_post_json(url: &str, body: serde_json::Value) -> Result<serde_json::Value, String> {
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(20))
-        .connect_timeout(Duration::from_secs(10))
-        .build()
-        .map_err(|e| format!("创建 HTTP 客户端失败: {e}"))?;
-    let resp = client
-        .post(url)
-        .header("Content-Type", "application/json; charset=utf-8")
-        .body(body.to_string())
-        .send()
-        .await
-        .map_err(|e| format!("飞书接口网络请求失败: {e}"))?;
-    let status = resp.status();
-    let text = resp.text().await.map_err(|e| format!("读取飞书响应失败: {e}"))?;
-    if !status.is_success() {
-        return Err(feishu_http_err(status, &text));
-    }
-    let v: serde_json::Value = serde_json::from_str(&text).map_err(|_| {
-        format!("飞书响应格式异常（HTTP {}）：{}", status.as_u16(), text.chars().take(200).collect::<String>())
-    })?;
-    if let Some(code) = v.get("code").and_then(|x| x.as_i64()) {
-        if code != 0 {
-            return Err(feishu_http_err(status, &text));
-        }
-    }
-    if v.get("error").is_some() && v.get("access_token").is_none() {
-        return Err(feishu_http_err(status, &text));
-    }
-    Ok(v)
-}
-
-/// 用授权码换取 user_access_token（OAuth v2）
-#[tauri::command]
-async fn feishu_oauth_exchange(
-    app_id: String,
-    app_secret: String,
-    code: String,
-    redirect_uri: String,
-) -> Result<serde_json::Value, String> {
-    if app_id.trim().is_empty() || app_secret.trim().is_empty() {
-        return Err("请先填写飞书应用的 App ID 和 App Secret".into());
-    }
-    let body = serde_json::json!({
-        "grant_type": "authorization_code",
-        "client_id": app_id.trim(),
-        "client_secret": app_secret.trim(),
-        "code": code.trim(),
-        "redirect_uri": redirect_uri,
-    });
-    feishu_post_json("https://open.feishu.cn/open-apis/authen/v2/oauth/token", body).await
-}
-
-/// 刷新 user_access_token
-#[tauri::command]
-async fn feishu_oauth_refresh(
-    app_id: String,
-    app_secret: String,
-    refresh_token: String,
-) -> Result<serde_json::Value, String> {
-    if app_id.trim().is_empty() || app_secret.trim().is_empty() {
-        return Err("缺少飞书应用 App ID / App Secret".into());
-    }
-    if refresh_token.trim().is_empty() {
-        return Err("缺少 refresh_token，请重新授权飞书账号".into());
-    }
-    let body = serde_json::json!({
-        "grant_type": "refresh_token",
-        "client_id": app_id.trim(),
-        "client_secret": app_secret.trim(),
-        "refresh_token": refresh_token.trim(),
-    });
-    feishu_post_json("https://open.feishu.cn/open-apis/authen/v2/oauth/token", body).await
-}
-
-/// 获取应用身份 tenant_access_token（未做用户授权时的兜底）
-#[tauri::command]
-async fn feishu_tenant_token(app_id: String, app_secret: String) -> Result<serde_json::Value, String> {
-    if app_id.trim().is_empty() || app_secret.trim().is_empty() {
-        return Err("请先填写飞书应用的 App ID 和 App Secret".into());
-    }
-    let body = serde_json::json!({ "app_id": app_id.trim(), "app_secret": app_secret.trim() });
-    feishu_post_json("https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal", body).await
-}
-
-/// 本机回环监听飞书 OAuth 回调，拿到授权码后返回（只监听 127.0.0.1 指定端口，单次请求）
-#[tauri::command]
-async fn wait_feishu_oauth(
-    port: Option<u16>,
-    timeout_secs: Option<u64>,
-    path: Option<String>,
-) -> Result<serde_json::Value, String> {
-    let port = port.unwrap_or(17832);
-    let timeout = Duration::from_secs(timeout_secs.unwrap_or(300).clamp(10, 900));
-    let want_path = path.unwrap_or_else(|| "/feishu-callback".to_string());
-    tauri::async_runtime::spawn_blocking(move || -> Result<serde_json::Value, String> {
-        use std::io::{Read, Write};
-        let listener = std::net::TcpListener::bind(("127.0.0.1", port))
-            .map_err(|e| format!("无法监听本机端口 {}（可能被占用）：{}", port, e))?;
-        listener.set_nonblocking(true).map_err(|e| e.to_string())?;
-        let started = std::time::Instant::now();
-        loop {
-            if started.elapsed() > timeout {
-                return Err("飞书授权超时，请重新点击授权".into());
-            }
-            match listener.accept() {
-                Ok((mut stream, _)) => {
-                    let _ = stream.set_read_timeout(Some(Duration::from_millis(800)));
-                    let mut buf = [0u8; 8192];
-                    let n = stream.read(&mut buf).unwrap_or(0);
-                    let req = String::from_utf8_lossy(&buf[..n]).to_string();
-                    let target = req
-                        .lines()
-                        .next()
-                        .unwrap_or("")
-                        .split_whitespace()
-                        .nth(1)
-                        .unwrap_or("/")
-                        .to_string();
-                    if !target.starts_with(&want_path) {
-                        let _ = stream.write_all(
-                            b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-                        );
-                        continue;
-                    }
-                    let mut code = String::new();
-                    let mut err = String::new();
-                    if let Some(q) = target.split('?').nth(1) {
-                        for kv in q.split('&') {
-                            let mut it = kv.splitn(2, '=');
-                            let k = it.next().unwrap_or("");
-                            let raw_v = it.next().unwrap_or("");
-                            let v = urlencoding::decode(raw_v)
-                                .map(|c| c.into_owned())
-                                .unwrap_or_else(|_| raw_v.to_string());
-                            if k == "code" {
-                                code = v;
-                            } else if k == "error" || k == "error_description" || k == "msg" {
-                                if !v.is_empty() {
-                                    err = v;
-                                }
-                            }
-                        }
-                    }
-                    let ok = !code.is_empty();
-                    let body = if ok {
-                        "<!doctype html><meta charset=utf-8><title>飞书授权成功</title><body style=\"font-family:-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;height:90vh;color:#1f2329\"><div style=\"text-align:center\"><h2>飞书授权成功</h2><p>可以关闭此页面，返回云猫笔记继续使用。</p></div></body>"
-                    } else {
-                        "<!doctype html><meta charset=utf-8><title>飞书授权失败</title><body style=\"font-family:-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;height:90vh;color:#1f2329\"><div style=\"text-align:center\"><h2>飞书授权未完成</h2><p>未获取到授权码，请返回云猫笔记重试。</p></div></body>"
-                    };
-                    let resp = format!(
-                        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                        body.as_bytes().len(),
-                        body
-                    );
-                    let _ = stream.write_all(resp.as_bytes());
-                    let _ = stream.flush();
-                    return Ok(serde_json::json!({ "code": code, "error": if ok { "" } else { err.as_str() } }));
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                    std::thread::sleep(Duration::from_millis(120));
-                }
-                Err(e) => return Err(format!("授权回调监听失败: {e}")),
-            }
-        }
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-/// 调用飞书开放平台画板接口，将 whiteboard_id 导出为图片 data URL
-#[tauri::command]
-async fn feishu_whiteboard_image(whiteboard_id: String, access_token: String) -> Result<String, String> {
-    let id = whiteboard_id.trim();
-    if id.is_empty() || id.len() > 128 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
-        return Err("画板 Token 格式不正确".into());
-    }
-    let token = access_token.trim();
-    if token.is_empty() {
-        return Err("未获取到飞书访问令牌，请先在设置中授权飞书".into());
-    }
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(30))
-        .connect_timeout(Duration::from_secs(10))
-        .build()
-        .map_err(|e| format!("创建 HTTP 客户端失败: {e}"))?;
-    let url = format!(
-        "https://open.feishu.cn/open-apis/board/v1/whiteboards/{}/download_as_image",
-        id
-    );
-    let resp = client
-        .get(&url)
-        .header("Authorization", format!("Bearer {}", token))
-        .header("Accept", "image/png, image/jpeg, image/webp, image/svg+xml;q=0.9, */*;q=0.1")
-        .header("User-Agent", "CloudCat/1.0")
-        .send()
-        .await
-        .map_err(|e| format!("获取飞书画板图片失败: {e}"))?;
-    let status = resp.status();
-    let ctype = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("")
-        .to_lowercase();
-    if !status.is_success() || ctype.contains("application/json") {
-        let text = resp.text().await.unwrap_or_default();
-        return Err(feishu_http_err(status, &text));
-    }
-    if let Some(len) = resp.content_length() {
-        if len > 30 * 1024 * 1024 {
-            return Err("画板图片超过 30MB".into());
-        }
-    }
-    let bytes = resp.bytes().await.map_err(|e| format!("读取画板图片失败: {e}"))?;
-    if bytes.is_empty() {
-        return Err("飞书返回了空图片".into());
-    }
-    if bytes.len() > 30 * 1024 * 1024 {
-        return Err("画板图片超过 30MB".into());
-    }
-    let mime = if ctype.starts_with("image/") {
-        ctype.split(';').next().unwrap_or("image/png").trim().to_string()
-    } else if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]) {
-        "image/png".to_string()
-    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        "image/jpeg".to_string()
-    } else if bytes.starts_with(b"GIF8") {
-        "image/gif".to_string()
-    } else if bytes.len() > 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
-        "image/webp".to_string()
-    } else {
-        let head = String::from_utf8_lossy(&bytes[..bytes.len().min(200)]).to_lowercase();
-        if head.contains("<svg") || head.starts_with("<?xml") {
-            "image/svg+xml".to_string()
-        } else {
-            "image/png".to_string()
-        }
-    };
-    use base64::Engine;
-    let b64 = base64::engine::general_purpose::STANDARD.encode(bytes.as_ref());
-    Ok(format!("data:{};base64,{}", mime, b64))
-}
-
 /* ---------------- 在线图标库：Iconify / iconfont 搜索 ---------------- */
 
 const ICONIFY_CURATED: &[&str] = &[
@@ -908,13 +640,6 @@ fn report_probe(state: State<'_, AppState>, payload: String) -> Result<(), Strin
     std::fs::write(&path, payload).map_err(|e| e.to_string())
 }
 
-/// 端到端自测结果
-#[tauri::command]
-fn report_e2e(state: State<'_, AppState>, payload: String) -> Result<(), String> {
-    let path = state.data_dir.join("e2e-result.json");
-    std::fs::write(&path, payload).map_err(|e| e.to_string())
-}
-
 /* 用系统默认浏览器/程序打开链接（外链跳转用） */
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
@@ -1199,31 +924,6 @@ pub fn run() {
                 }
             });
 
-            // 端到端自测：环境变量或数据目录里的 .run-e2e 标记文件都能触发。
-            // 用标记文件是为了能用 `open` 启动（窗口会激活，选区操作才稳定）。
-            let e2e_flag = data_dir.join(".run-e2e");
-            let e2e_by_flag = e2e_flag.exists();
-            if e2e_by_flag {
-                let _ = std::fs::remove_file(&e2e_flag);
-            }
-            if std::env::var("CLOUDCAT_E2E").is_ok() || e2e_by_flag {
-                if let Some(w) = app.get_webview_window("main") {
-                    std::thread::spawn(move || {
-                        std::thread::sleep(std::time::Duration::from_millis(2500));
-                        // 必须先让窗口获得焦点：WKWebView 在失焦状态下做选区/execCommand
-                        // 容易卡死，测试会随机停在某个编辑用例上。
-                        let _ = w.show();
-                        let _ = w.set_focus();
-                        let _ = w.unminimize();
-                        std::thread::sleep(std::time::Duration::from_millis(1200));
-                        match w.eval(E2E_SCRIPT) {
-                            Ok(_) => eprintln!("[E2E] 测试脚本已注入"),
-                            Err(e) => eprintln!("[E2E] 注入失败: {e}"),
-                        }
-                    });
-                }
-            }
-
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -1247,7 +947,6 @@ pub fn run() {
             import_db,
             report_ready,
             report_probe,
-            report_e2e,
             save_asset,
             put_doc_content,
             del_doc_content,
@@ -1258,11 +957,6 @@ pub fn run() {
             compact_db,
             fetch_image,
             caldav_request,
-            feishu_oauth_exchange,
-            feishu_oauth_refresh,
-            feishu_tenant_token,
-            wait_feishu_oauth,
-            feishu_whiteboard_image,
             icon_search,
             register_global_hotkey,
             notify_todo,

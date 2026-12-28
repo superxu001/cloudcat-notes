@@ -1,6 +1,6 @@
 /* 云猫笔记 · 移动端原生交互重构（仅在 index.html 加载，覆盖在 mobile-app.css 之后）
-   参考 Material 3 / 飞书移动端 / 滴答清单 / flomo 的移动交互：
-   底部 5 Tab 导航 + 右下悬浮 FAB + 双态顶部栏 + 卡片化笔记首页 + 飞书式月历/议程 */
+   参考 Material 3 等移动交互规范：
+   底部 5 Tab 导航 + 右下悬浮 FAB + 双态顶部栏 + 卡片化笔记首页 + 月历/议程 */
 
 html.m-app{
   --m-top: 52px;
@@ -70,7 +70,7 @@ html.m-app .m-pill-btn{
 html.m-app .m-pill-btn:active{background: var(--brand-soft);}
 html.m-app .m-top-actions [hidden]{display: none !important;}
 
-/* ---------- 底部 5 Tab 导航（Material 3 / 飞书式） ---------- */
+/* ---------- 底部 5 Tab 导航（Material 3 风格） ---------- */
 .m-tabbar{
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 80;
   height: calc(var(--m-nav-h) + var(--m-safe-b));
@@ -377,7 +377,7 @@ html.m-app .sb-head{padding-right: 48px;}
 html.m-app .toast{bottom: calc(var(--m-nav-h) + var(--m-safe-b) + 78px) !important;}
 html.m-app.m-screen-doc .toast{bottom: calc(84px + var(--m-safe-b)) !important;}
 
-/* ---------- 日程（飞书移动端风格：月历 + 选中日议程） ---------- */
+/* ---------- 日程（月历 + 选中日议程） ---------- */
 html.m-app .schedule-pane{
   padding: 4px 14px calc(80px + var(--m-safe-b)) !important;
   background: var(--bg);
@@ -476,7 +476,7 @@ html.m-app .sc-mmore{
 }
 html.m-app .sc-mcell.sel .sc-mmore{color: var(--brand-dark);}
 
-/* 选中日议程列表（飞书式） */
+/* 选中日议程列表 */
 .m-agenda{padding: 4px 0 6px;}
 .m-agenda-hd{
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -564,7 +564,7 @@ html.m-app .outline .m-outline-close{
 html.m-app .outline .m-outline-close:active{background: var(--bg-hover);}
 html.m-app .outline .m-outline-close svg{width: 18px; height: 18px; display: block;}
 /* =========================================================
-   V4.18.0-mobile.3：阅读模式 / 统一搜索 / 飞书式日程表单 / 电脑同步
+   V4.18.0-mobile.3：阅读模式 / 统一搜索 / 移动端日程表单 / 电脑同步
    ========================================================= */
 
 /* ---------- 顶栏：编辑 / 完成 胶囊按钮 + 放大镜 ---------- */
@@ -714,7 +714,7 @@ html.m-app #docFmt .df-inner .df-blind{display: none !important;}
 .m-sched-search .m-ss-empty b{font-size: 15px; color: var(--text-2);}
 .m-sched-search .m-ss-empty span{font-size: 13px;}
 
-/* ---------- 飞书式日程表单（全屏） ---------- */
+/* ---------- 移动端日程表单（全屏） ---------- */
 .m-ev-page{
   position: fixed; inset: 0; z-index: 130;
   display: flex; flex-direction: column;
@@ -1223,7 +1223,7 @@ html.m-app.m-screen-doc.m-doc-edit .m-doc-edit-fab{bottom: calc(72px + var(--m-s
 html.m-app.m-screen-doc.m-doc-read .doc-inner{padding-bottom: calc(98px + var(--m-safe-b)) !important;}
 html.m-app.m-screen-doc.m-doc-edit .doc-inner{padding-bottom: calc(136px + var(--m-safe-b)) !important;}
 
-/* 文档「更多」：语雀式单层底部面板 */
+/* 文档「更多」：单层底部面板 */
 .m-sheet-mask .m-sheet.m-sheet-doc{background: var(--bg-soft); padding: 8px 12px calc(12px + var(--m-safe-b));}
 .m-sheet-doc .m-doc-sheet-stat{display: flex; align-items: center; justify-content: space-between; padding: 2px 8px 12px; font-size: 12.5px; color: var(--text-3); font-weight: 500;}
 .m-sheet-doc .m-doc-sheet-cards{display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px;}

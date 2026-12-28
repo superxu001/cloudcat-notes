@@ -22,7 +22,7 @@
     if (window.__mobileNativeStoreReady) return;
     window.__mobileNativeStoreReady = true;
 
-    var LEGACY_KEY = 'yuque_offline_v1';
+    var LEGACY_KEY = 'cloudcat_notes_v1';
     var CHUNK = 120000;            // 每块字符数（UTF-8 最大约 360KB，远低于 2MB）
     var CHUNK_SEP = '\u0001';
     var SENTINEL = '\u0001YMCHUNKS:';
@@ -436,7 +436,7 @@
         for (var z = 0; z < extras0.length; z++) {
           if (extras0[z][1] == null) internalDelete(extras0[z][0]); else internalWrite(extras0[z][0], extras0[z][1]);
         }
-        try { localStorage.setItem('yuque_offline_v1', JSON.stringify(newState)); } catch (e) { return { ok: false, error: '本地存储写入失败' }; }
+        try { localStorage.setItem('cloudcat_notes_v1', JSON.stringify(newState)); } catch (e) { return { ok: false, error: '本地存储写入失败' }; }
         return { ok: true, backupPath: '' };
       }
       if (Store._hydrating && typeof Store.waitHydrated === 'function') { try { await Store.waitHydrated(); } catch (e) { } }

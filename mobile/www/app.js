@@ -3,7 +3,7 @@
    ========================================================= */
 
 /* ---------------- 基础工具 ---------------- */
-const APP_VERSION = 'v1.1.0';
+const APP_VERSION = 'v1.2.0';
 const $  = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const uid = (p = 'd') => p + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
@@ -128,7 +128,7 @@ function pickFolder(currentId) {
 }
 
 /* ---------------- 数据存储 ---------------- */
-const KEY = 'yuque_offline_v1';
+const KEY = 'cloudcat_notes_v1';
 let state = null;
 let activeDocId = null;
 
@@ -510,10 +510,7 @@ function defaultState(withSamples = true) {
       quickEntryPlace: 'sidebar',
       quickShortcuts: ['schedule', 'todo', 'contacts'],
       mindnoteOn: true, boardOn: true,
-      boardScheme: 'feishu',
       pasteImageCompress: true, pasteImageQuality: 80,
-      feishuBoardAuto: true,
-      feishuAppId: '', feishuAppSecret: '', feishuAuth: null, feishuTenantCache: null,
       globalHotkeyOn: true,
       globalHotkey: 'Alt+Meta+KeyN',
       todoNotifyOn: true,
@@ -1374,7 +1371,7 @@ function showToolPanes() {
   if (mainEl) mainEl.classList.toggle('notes-mode', onNotes);
 }
 
-/* ================= 小记（flomo 风格） =================
+/* ================= 小记 =================
    轻量记录流：#标签自动提取、标签/关键词筛选、置顶、就地编辑、复制、随机回顾、连续记录天数。 */
 const NOTE_TAG_RE = /#([^\s#，,。！!？?、；;：:（）()\[\]"']+)/g;
 let noteEditId = null, noteDraft = '';
@@ -1572,7 +1569,7 @@ function renderNotesPane() {
 }
 
 
-/* ================= 待办（滴答清单风格） =================
+/* ================= 待办 =================
    智能清单 + 自定义清单、日期/优先级/备注/星标、快速添加语法、进度与筛选、看板/列表双视图。 */
 const TODO_GROUPS = ['待办', '进行中', '已完成'];
 const TODO_PRIO = ['无', '高', '中', '低'];
@@ -1639,7 +1636,7 @@ function todoSorted(items, mode) {
   return arr;
 }
 
-/* ================= 待办：todo.html（滴答清单方案，V3.8 替换） =================
+/* ================= 待办：todo.html（清单式待办模块） =================
    单文件模块用 iframe 嵌入；数据托管在 state.todoData（走 notes 自己的持久化）。
    右侧工具栏（#docFmt 那一行）由 notes 提供，交互与笔记保持一致。 */
 let todoFrameReady = false;
@@ -1651,7 +1648,7 @@ function todoApi() {
 function migrateTodoData() {
   if (state.todoData) return;
   const legacy = Array.isArray(state.todoItems) ? state.todoItems : [];
-  // 新版待办（滴答清单方案）默认工作区 / 看板阶段，与 todo.html normalizeState 保持一致
+  // 待办默认工作区 / 看板阶段，与 todo.html normalizeState 保持一致
   const TODO_WS = [{ id: 'ws_work', name: '工作', icon: '💼', order: 0 }, { id: 'ws_life', name: '个人', icon: '🏠', order: 1 }];
   const TODO_STAGES = [
     { id: '', name: '未分组', color: '#c3c9d4', order: -1 },
@@ -2836,11 +2833,11 @@ function absUrl(base, href) {
   catch (e) { return String(href || ''); }
 }
 function calAuthErr(status) {
-  if (status === 401) return new Error('认证失败（HTTP 401）：请检查用户名 / 密码（飞书需填日历 CalDAV 专用密码）');
+  if (status === 401) return new Error('认证失败（HTTP 401）：请检查用户名 / 密码（部分日历服务需填 CalDAV 专用密码）');
   return null;
 }
 function calForbiddenErr() {
-  return new Error('无权限访问该日历（HTTP 403）：飞书日历请填写完整日历地址（形如 https://caldav.feishu.cn/calendars/<随机字符>/），并使用 CalDAV 专用密码');
+  return new Error('无权限访问该日历（HTTP 403）：请填写完整日历地址（形如 https://<服务域名>/calendars/<随机字符>/），并使用 CalDAV 专用密码');
 }
 function calOriginUrl(u) {
   try { return new URL(u).origin + '/'; } catch (e) { return String(u || ''); }
@@ -2885,7 +2882,7 @@ async function collectCalendarsFromHome(homeUrl, sub) {
     const comps = xmlAll(resp, 'comp').map(function(x){ return String(x.getAttribute('name') || '').toUpperCase(); }).filter(Boolean);
     if (comps.length && comps.indexOf('VEVENT') === -1) continue;
     const name = xmlText(xmlAll(resp, 'displayname')[0]);
-    // 飞书等实现可能不返回 <c:calendar/>，只要是 home 下的子集合就接受
+    // 部分日历服务不返回 <c:calendar/>，只要是 home 下的子集合就接受
     if (!hasCal && !hasCol && !name) continue;
     const rest = pathNorm.slice(homePath.length).replace(/\/+$/, '');
     if (!rest) continue;
@@ -2897,12 +2894,12 @@ async function collectCalendarsFromHome(homeUrl, sub) {
   return out;
 }
 
-/* 发现账号下的日历集合：标准 principal/home 发现 + 飞书 /calendars/ 兜底 */
+/* 发现账号下的日历集合：标准 principal/home 发现 + /calendars/ 兜底 */
 async function discoverCalendars(sub) {
   const base = normalizeCalUrl(sub.url);
   const origin = calOriginUrl(base);
   let r = null;
-  // 1) 标准根 PROPFIND；飞书根路径可能返回 403/404，不能直接把 403 当权限错误
+  // 1) 标准根 PROPFIND；部分服务的根路径可能返回 403/404，不能直接把 403 当权限错误
   const r0 = await caldavReq('PROPFIND', base, sub, CAL_PROPFIND_PRINCIPAL, '0');
   if (r0.status === 401) throw calAuthErr(401);
   if (r0.status === 207 || (r0.status >= 200 && r0.status < 300)) r = r0;
@@ -2940,7 +2937,7 @@ async function discoverCalendars(sub) {
     const homeUrl = absUrl(base, home);
     addCals(await collectCalendarsFromHome(homeUrl, sub));
   }
-  // 3) 飞书 / 通用兜底：PROPFIND /calendars/ Depth:1
+  // 3) 通用兜底：PROPFIND /calendars/ Depth:1
   if (!cals.length) {
     const defHome = absUrl(origin, '/calendars/');
     addCals(await collectCalendarsFromHome(defHome, sub));
@@ -2949,7 +2946,7 @@ async function discoverCalendars(sub) {
   return cals;
 }
 
-/* ---------- 拉取日程：calendar-query → calendar-multiget，避免飞书单事件 GET 403 ---------- */
+/* ---------- 拉取日程：calendar-query → calendar-multiget，避免单事件 GET 403 ---------- */
 function xmlEsc(s) {
   return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 }
@@ -3018,7 +3015,7 @@ async function fetchCalendarIcs(sub, calUrl, directGet) {
     if (datas.length) return datas.join('\n');
     const hrefs = calEventHrefs(doc, calUrl);
     if (hrefs.length) return await fetchCalendarMultiget(sub, calUrl, hrefs);
-    // 成功的 multistatus 且没有事件：空日历（不要回退 GET，飞书对集合 GET 会 403）
+    // 成功的 multistatus 且没有事件：空日历（不要回退 GET，部分服务对集合 GET 会 403）
     return '';
   }
   if (r.status === 403) {
@@ -3103,7 +3100,7 @@ function updateCalSubUI() {
   if (box && document.body.contains(box)) renderCalSubList(box);
 }
 
-/* ---------- 外部订阅日程详情（参考飞书日历样式） ---------- */
+/* ---------- 外部订阅日程详情 ---------- */
 function calEvIcon(n) {
   const p = {
     video: '<rect x="3" y="6" width="12" height="12" rx="2.5"/><path d="m15 10 5-3v10l-5-3z"/>',
@@ -3216,16 +3213,11 @@ function calLinkedContact(sub, p, contacts) {
   const auto = calFindCloudContact(p, contacts);
   return auto ? { contact: auto, manual: false } : null;
 }
-/* 同步的飞书日历会带出大量 no-reply 邮件地址：详情中不展示邮件地址 */
-function calIsFeishuSub(sub) {
-  if (!sub) return false;
-  const txt = String(sub.url || '') + ' ' + String(sub.name || '');
-  return /feishu\.cn/i.test(txt) || /飞书/.test(txt);
-}
+/* 同步的外部日历常带出 no-reply / 通知类邮件地址：详情中不展示这类系统地址 */
 function calHideExternalEmail(email) {
   const s = String(email || '').trim();
   if (!s) return false;
-  return /@calendar\.feishu\.cn$/i.test(s) || /@feishu\.cn$/i.test(s) || /^(noreply|no-reply)[_-]/i.test(s);
+  return /^(noreply|no-reply|notify|notification|calendar)[-_@.]/i.test(s);
 }
 function calEvStatusSummary(att) {
   let any = false, accepted = 0, declined = 0, tentative = 0, pending = 0;
@@ -3269,13 +3261,12 @@ function openCalEventView(e) {
   const noteText = calCleanNoteDisplay(e.note, meetingUrl);
   const roleTag = '<span class="cev-tag org">组织者</span>';
 
-  const hideAllEmail = calIsFeishuSub(sub);
   const personHTML = (p, opts) => {
     const key = calPersonKey(p);
     const lk = calLinkedContact(sub, p, contacts);
     const display = p.name || p.email || '未命名';
     const rawEmail = p.email && p.email !== display ? p.email : '';
-    const email = (hideAllEmail || calHideExternalEmail(rawEmail)) ? '' : rawEmail;
+    const email = calHideExternalEmail(rawEmail) ? '' : rawEmail;
     const linkTag = lk ? `<span class="cev-tag linked" title="已关联猫笔记联系人：${esc(lk.contact.name)}">${lk.contact.name !== display ? '已关联：' + esc(lk.contact.name) : '已关联'}</span>` : '';
     return `<div class="cev-person">
       <span class="cev-pav">${avatarHTML(display)}${(opts && opts.showStatus) ? calEvStatusBadge(p.status) : ''}</span>
@@ -3471,18 +3462,18 @@ function openCalSubModal(editId) {
   const color = (editing && editing.color) || CAL_COLORS[0];
   openModal(`
     <h3>订阅日历（CalDAV）</h3>
-    <p class="cal-hint">同步飞书日历、iCloud、Nextcloud 等支持 CalDAV 的日历，或直接订阅 .ics 链接。同步后的日程会显示在日程看板中（只读），不会改动你本地新建的日程。</p>
+    <p class="cal-hint">同步 iCloud、Nextcloud 等支持 CalDAV 的日历，或直接订阅 .ics 链接。同步后的日程会显示在日程看板中（只读），不会改动你本地新建的日程。</p>
     <div class="cal-list" id="calList"></div>
     <div class="cal-form">
       <h4>${editing ? '编辑订阅' : '添加订阅'}</h4>
       <div class="pc-form">
-        <label><span>名称</span><input id="calName" value="${esc(editing ? editing.name : '')}" placeholder="如：飞书日历" spellcheck="false"></label>
-        <label><span>地址</span><input id="calUrl" value="${esc(editing ? editing.url : '')}" placeholder="https://caldav.feishu.cn/ 或完整日历地址 / .ics 链接" spellcheck="false"></label>
+        <label><span>名称</span><input id="calName" value="${esc(editing ? editing.name : '')}" placeholder="如：工作日历" spellcheck="false"></label>
+        <label><span>地址</span><input id="calUrl" value="${esc(editing ? editing.url : '')}" placeholder="https://example.com/caldav/ 或完整日历地址 / .ics 链接" spellcheck="false"></label>
         <label><span>用户名</span><input id="calUser" value="${esc(editing ? editing.username : '')}" placeholder="选填，CalDAV 账号 / 邮箱" spellcheck="false" autocomplete="off"></label>
         <label><span>密码</span><input id="calPass" type="password" value="${esc(editing ? editing.password : '')}" placeholder="选填，CalDAV 密码 / 应用专用密码" autocomplete="off"></label>
         <label><span>颜色</span><span class="ev-colors">${CAL_COLORS.map(c => `<button class="ev-color${c === color ? ' on' : ''}" data-calcolor="${c}" style="--c:${c}"></button>`).join('')}</span></label>
       </div>
-      <p class="cal-tip">飞书日历：地址填 <code>https://caldav.feishu.cn/</code>，会自动发现日历；也可以直接填写完整日历地址（形如 <code>https://caldav.feishu.cn/calendars/&lt;随机字符&gt;/</code>，由 <code>PROPFIND /calendars/</code> 获取）。用户名填飞书生成的 CalDAV 用户名，密码填 CalDAV 专用密码。如果拿到的是 ICS 订阅链接，直接粘贴到地址即可。</p>
+      <p class="cal-tip">地址可填日历服务的 CalDAV 入口、完整日历地址或 .ics 链接：填入口地址会自动发现日历；也可以直接填写完整日历地址（形如 <code>https://example.com/calendars/&lt;随机字符&gt;/</code>，由 <code>PROPFIND /calendars/</code> 获取）。用户名、密码填日历服务提供的 CalDAV 账号与专用密码。如果拿到的是 ICS 订阅链接，直接粘贴到地址即可。</p>
       <div class="modal-acts">
         ${editing ? '<button class="mbtn" id="calCancelEdit">取消编辑</button>' : ''}
         <button class="mbtn" data-close>关闭</button>
@@ -4584,8 +4575,7 @@ function studioTemplates(fid, type, fillEmpty) {
 }
 function studioCount(doc) {
   if(doc.mode==='board'){
-    if(newBoardScheme()) { const c=feishuBoardCount(docFeishuData(doc)); return c.shapes+' 个图形'; }
-    return (doc.boardData?.nodes?.length||0)+' 个图形';
+    const c=boardCount(docBoardData(doc)); return c.shapes+' 个图形';
   }
   if(doc.mode==='mindnote'){
     const count=n=>1+(n.children||[]).reduce((s,c)=>s+count(c),0);
@@ -4603,21 +4593,12 @@ function studioChanged(api,data) {
 function readStudio(doc) {
   try {
     if(doc.mode==='board' && boardFrameDocId===doc.id) {
-      const w=modeFrame('board');
-      if(newBoardScheme() && w && w.FeishuBoard) {
+      const w=modeFrame('board'), fb=w?.CloudBoard;
+      if(fb) {
         try { if(w.eval('typeof state!=="undefined" && state.editing && typeof commitEdit==="function"')) w.eval('commitEdit()'); } catch(e){}
-        const data=w.FeishuBoard.getData();
-        if(!studioChanged(w.FeishuBoard,data))return;
+        const data=fb.getData();
+        if(!studioChanged(fb,data))return;
         doc.fbData=JSON.parse(JSON.stringify(data));
-        doc.updated=Date.now();
-        return;
-      }
-      const db=w?.DB;
-      if(db?.hostReady && !doc.boardTemplate) {
-        if(db.state.editing) db.edit.finish(true);
-        const data=db.exportData();
-        if(!studioChanged(db,data))return;
-        doc.boardData=JSON.parse(JSON.stringify(data));
         doc.updated=Date.now();
       }
     }
@@ -4640,17 +4621,14 @@ function copySource(doc) {
 }
 function syncStudioTitle(doc) {
   if(doc.mode==='board') {
-    if(doc.boardData)doc.boardData.title=doc.title;
     if(doc.fbData)doc.fbData.title=doc.title;
     const w=modeFrame('board');
-    if(boardFrameDocId===doc.id && newBoardScheme() && w && w.FeishuBoard) {
+    if(boardFrameDocId===doc.id && w && w.CloudBoard) {
       try {
         const inp=w.document.querySelector('#boardTitle');
         if(inp && inp.value!==doc.title){ inp.value=doc.title; inp.dispatchEvent(new w.Event('input',{bubbles:true})); }
       } catch(e){}
     }
-    const db=w?.DB;
-    if(boardFrameDocId===doc.id && !newBoardScheme() && db?.hostReady) db.state.doc.title=doc.title;
   } else if(doc.mode==='mindnote'){
     if(doc.mindData)doc.mindData.title=doc.title;
     if(mnFrameDocId===doc.id) modeFrame('mindnote')?.MindNote?.setTitle?.(doc.title);
@@ -4676,32 +4654,25 @@ function flushEditor(commitStudio=true) {
 }
 
 /* =========================================================
-   画板文档 + 笔记内嵌画布：基于 diagram-board（流程图 / 思维导图）
+   画板文档 + 笔记内嵌画布（board.html：流程图 / 思维导图 / 自由画布）
    ========================================================= */
 let boardFrameDocId = null;
-/* 画板方案：feishu（新版飞书画板，默认） / legacy（老版原画板），在设置中切换 */
-function boardScheme() {
-  return (state && state.settings && state.settings.boardScheme === 'legacy') ? 'legacy' : 'feishu';
-}
-function newBoardScheme() { return boardScheme() === 'feishu'; }
-function boardEmptyData(title) {
-  return { title: title || '画板画布', nodes: [], edges: [], settings: {}, view: { x: 0, y: 0, scale: 1 } };
-}
-function feishuBoardEmpty(title) {
-  return { __feishuBoard: 1, version: 3, title: title || '画板画布', mode: 'board', nodes: [], mind: null,
+function emptyBoardData(title) {
+  return { __cloudBoard: 1, version: 3, title: title || '画板画布', mode: 'board', nodes: [], mind: null,
     settings: { grid: 'dots', theme: effectiveTheme(), minimap: true }, view: { x: 0, y: 0, scale: 1 } };
 }
-function isFeishuBoardData(d) { return !!(d && typeof d === 'object' && d.__feishuBoard); }
+/* 兼容 v1.1 及更早的存档：旧数据没有 __cloudBoard 标记，但同样是 version 3 且带 nodes 数组 */
+function isBoardData(d) { return !!(d && typeof d === 'object' && Array.isArray(d.nodes) && (d.__cloudBoard || d.version === 3)); }
 function isLegacyBoardData(d) { return !!(d && typeof d === 'object' && Array.isArray(d.nodes) && Array.isArray(d.edges)); }
-/* 兼容旧画板数据：早期 view 用过 {x,y,zoom}，新画板统一使用 {x,y,scale} */
+/* 兼容旧画板数据：早期 view 用过 {x,y,zoom}，现画板统一使用 {x,y,scale} */
 function normalizeBoardView(data) {
-  const d = data && typeof data === 'object' ? data : boardEmptyData();
+  const d = data && typeof data === 'object' ? data : emptyBoardData();
   const v = d.view && typeof d.view === 'object' ? d.view : {};
   const scale = Number(v.scale) || Number(v.zoom) || 1;
   return Object.assign({}, d, { view: { x: Number(v.x) || 0, y: Number(v.y) || 0, scale: Math.min(4, Math.max(0.1, scale)) } });
 }
-/* 老版画板 → 新版飞书画板（保留图形、文字、便签、连线与视图；只做结构转换，不改原始老数据） */
-const LEGACY_TO_FEISHU_SHAPE = {
+/* 早期画板数据结构 → 现画板（保留图形、文字、便签、连线与视图；只做结构转换，不改原始老数据） */
+const LEGACY_TO_BOARD_SHAPE = {
   rect:'rect', roundRect:'round', ellipse:'ellipse', diamond:'diamond', triangle:'triangle', rightTriangle:'rightTriangle',
   parallelogram:'parallelogram', trapezoid:'trapezoid', pentagon:'pentagon', hexagon:'hexagon', octagon:'octagon', star:'star',
   cross:'cross', cloud:'cloud', speech:'callout', roundSpeech:'roundSpeech', teardrop:'teardrop', card:'card', cube:'cube',
@@ -4713,9 +4684,7 @@ const LEGACY_TO_FEISHU_SHAPE = {
   offPage:'flowOffpage', onPage:'flowOnpage', or:'flowOr', merge:'flowMerge', summing:'flowSumming',
   internalStorage:'flowInternal', display:'flowDisplay', extract:'flowExtract', classBox:'classBox', package:'package'
 };
-const FEISHU_TO_LEGACY_SHAPE = {};
-Object.keys(LEGACY_TO_FEISHU_SHAPE).forEach(k => { if (!(LEGACY_TO_FEISHU_SHAPE[k] in FEISHU_TO_LEGACY_SHAPE)) FEISHU_TO_LEGACY_SHAPE[LEGACY_TO_FEISHU_SHAPE[k]] = k; });
-function legacyToFeishuBoard(data) {
+function legacyToBoard(data) {
   const src = data && typeof data === 'object' ? data : {};
   const nodes = [];
   const idMap = new Map();
@@ -4735,7 +4704,7 @@ function legacyToFeishuBoard(data) {
         fontSize: n.fontSize || 15, align: n.align || 'left', valign: 'top' });
       return;
     }
-    const kind = LEGACY_TO_FEISHU_SHAPE[n.shape] || (n.kind === 'mind' ? 'round' : 'rect');
+    const kind = LEGACY_TO_BOARD_SHAPE[n.shape] || (n.kind === 'mind' ? 'round' : 'rect');
     const lineKind = ['line', 'arrowLine', 'doubleArrowLine'].includes(kind);
     const fill = lineKind || !n.fill || n.fill === 'none' ? (lineKind ? 'none' : '#FFFFFF') : n.fill;
     const stroke = n.stroke && n.stroke !== 'none' ? n.stroke : '#DEE0E3';
@@ -4777,195 +4746,53 @@ function legacyToFeishuBoard(data) {
       startArrow: 'none', endArrow: 'none', label: '' });
   });
   const st = src.settings || {};
-  return { __feishuBoard: 1, version: 3, title: src.title || '画板画布', mode: 'board', nodes, mind: null,
+  return { __cloudBoard: 1, version: 3, title: src.title || '画板画布', mode: 'board', nodes, mind: null,
     settings: { grid: st.grid === 'grid' ? 'grid' : st.grid === 'none' ? 'none' : 'dots', theme: st.theme === 'dark' ? 'dark' : 'light', minimap: st.minimap !== false },
     view: normalizeBoardView(src).view };
 }
-/* 新版飞书画板 → 老版画板（切换回老版方案时的兼容转换，保留基础图形与连线） */
-function feishuToLegacyBoard(data) {
-  const src = data && typeof data === 'object' ? data : {};
-  const nodes = [], edges = [];
-  const anchorRev = a => ({ right: 'r', left: 'l', top: 't', bottom: 'b' }[a] || 'auto');
-  const addPointNode = ep => {
-    const id = uid('n');
-    nodes.push({ id, kind: 'shape', shape: 'rect', x: (Number(ep.x) || 0) - 1, y: (Number(ep.y) || 0) - 1, w: 2, h: 2,
-      text: '', fill: 'none', stroke: 'none', strokeWidth: 0, opacity: 0 });
-    return id;
-  };
-  (Array.isArray(src.nodes) ? src.nodes : []).forEach(n => {
-    if (!n || typeof n !== 'object') return;
-    if (n.type === 'connector') {
-      const fromNode = n.from && n.from.node ? n.from.node : addPointNode(n.from || {});
-      const toNode = n.to && n.to.node ? n.to.node : addPointNode(n.to || {});
-      edges.push({ id: String(n.id || uid('e')), from: { node: fromNode, anchor: anchorRev(n.from && n.from.anchor) },
-        to: { node: toNode, anchor: anchorRev(n.to && n.to.anchor) },
-        type: n.lineShape === 'straight' ? 'straight' : n.lineShape === 'curve' ? 'curve' : 'ortho',
-        color: n.stroke || '#8F959E', width: n.lineWidth || 1.5, dashed: n.lineStyle === 'dashed' || n.lineStyle === 'dotted',
-        startArrow: n.startArrow || 'none', endArrow: n.endArrow || 'arrow', label: n.label || '' });
-      return;
-    }
-    if (typeof n.x !== 'number' || typeof n.y !== 'number') return;
-    const text = String(n.text || '');
-    if (n.type === 'text') {
-      nodes.push({ id: n.id, kind: 'text', shape: 'text', x: n.x, y: n.y, w: n.w || 160, h: n.h || 40, text,
-        fontSize: n.fontSize || 16, fontWeight: n.bold ? 600 : 400, textColor: n.color || '#1F2329',
-        align: n.align || 'left', fill: 'none', stroke: 'none', strokeWidth: 0 });
-      return;
-    }
-    if (n.type === 'sticky') {
-      nodes.push({ id: n.id, kind: 'note', shape: 'note', x: n.x, y: n.y, w: n.w || 168, h: n.h || 168, text,
-        fontSize: n.fontSize || 15, fontWeight: 400, textColor: '#5B4A00', align: n.align || 'left',
-        fill: '#FFF6CC', stroke: '#F0D879', strokeWidth: 1.5, radius: 10 });
-      return;
-    }
-    if (n.type === 'shape' || n.type === 'image' || n.type === 'icon' || n.type === 'frame' || n.type === 'table' || n.type === 'code') {
-      const shape = n.type === 'shape' ? (FEISHU_TO_LEGACY_SHAPE[n.kind] || 'rect') : 'rect';
-      nodes.push({ id: n.id, kind: 'shape', shape, x: n.x, y: n.y, w: n.w || 140, h: n.h || 84, text,
-        fontSize: n.fontSize || 14, fontWeight: n.bold ? 600 : 400, textColor: n.color || '#1F2329',
-        align: n.align || 'center', fill: n.fill || '#FFFFFF', stroke: n.stroke || '#DEE0E3',
-        strokeWidth: n.strokeWidth != null ? n.strokeWidth : 1.5, radius: n.radius != null ? n.radius : 8,
-        dashed: n.dash === 'dashed', opacity: n.opacity != null ? n.opacity : 1 });
-    }
-  });
-  const st = src.settings || {};
-  return normalizeBoardView({ app: 'dsh-board', version: 1, title: src.title || '画板画布', nodes, edges,
-    settings: { grid: st.grid || 'dots', snap: true, theme: st.theme === 'dark' ? 'dark' : 'light' }, view: src.view || {} });
+function docBoardData(doc) {
+  if (!doc) return emptyBoardData();
+  if (isBoardData(doc.fbData)) return normalizeBoardView(JSON.parse(JSON.stringify(doc.fbData)));
+  if (doc.boardData && Array.isArray(doc.boardData.nodes) && doc.boardData.nodes.length) return legacyToBoard(doc.boardData);
+  return emptyBoardData(doc.title || '未命名画板');
 }
-function docFeishuData(doc) {
-  if (!doc) return feishuBoardEmpty();
-  if (isFeishuBoardData(doc.fbData)) return normalizeBoardView(JSON.parse(JSON.stringify(doc.fbData)));
-  if (doc.boardData && Array.isArray(doc.boardData.nodes) && doc.boardData.nodes.length) return legacyToFeishuBoard(doc.boardData);
-  return feishuBoardEmpty(doc.title || '未命名画板');
-}
-function docLegacyData(doc) {
-  if (!doc) return boardEmptyData();
-  const fbNodes = isFeishuBoardData(doc.fbData) && Array.isArray(doc.fbData.nodes) ? doc.fbData.nodes : [];
-  if (isLegacyBoardData(doc.boardData)) {
-    if (doc.boardData.nodes.length || !fbNodes.length) return normalizeBoardView(JSON.parse(JSON.stringify(doc.boardData)));
-  }
-  if (isFeishuBoardData(doc.fbData)) return feishuToLegacyBoard(doc.fbData);
-  return boardEmptyData(doc.title || '未命名画板');
-}
-function blockFeishuData(blk) {
+function blockBoardData(blk) {
   let fb = null, old = null;
-  try { const d = JSON.parse(blk.dataset.fbBoard || 'null'); if (isFeishuBoardData(d)) fb = d; } catch (e) { }
+  try { const d = JSON.parse(blk.dataset.fbBoard || 'null'); if (isBoardData(d)) fb = d; } catch (e) { }
   try { const d = JSON.parse(blk.dataset.board || 'null'); if (d && Array.isArray(d.nodes)) old = d; } catch (e) { }
   const fbHas = !!(fb && (fb.nodes || []).length), oldHas = !!(old && old.nodes.length);
   if (fb && (fbHas || !oldHas)) return normalizeBoardView(fb);
-  if (oldHas) return legacyToFeishuBoard(old);
-  return feishuBoardEmpty('画板画布');
+  if (oldHas) return legacyToBoard(old);
+  return emptyBoardData('画板画布');
 }
-function blockLegacyData(blk) {
-  let fb = null, old = null;
-  try { const d = JSON.parse(blk.dataset.board || 'null'); if (d && Array.isArray(d.nodes)) old = d; } catch (e) { }
-  try { const d = JSON.parse(blk.dataset.fbBoard || 'null'); if (isFeishuBoardData(d)) fb = d; } catch (e) { }
-  const fbHas = !!(fb && (fb.nodes || []).length), oldHas = !!(old && old.nodes.length);
-  if (old && (oldHas || !fbHas)) return normalizeBoardView(old);
-  if (fbHas) return feishuToLegacyBoard(fb);
-  return boardEmptyData('画板画布');
-}
-/* 切换画板方案后刷新当前视图：画板文档重载 iframe；普通笔记里的内嵌画布重建预览 */
-function refreshBoardSchemeViews() {
-  const doc = getDoc(activeDocId);
-  if (!doc) return;
-  if (doc.mode === 'board') {
-    boardFrameDocId = null;
-    renderBoardDoc();
-    try { const fmt = $('#dfInner'); if (fmt) renderModeFmt(fmt, 'board'); } catch (e) { }
-  } else if (doc.mode !== 'mindnote' && typeof editor === 'function' && editor()) {
-    $$('.cv-blk', editor()).forEach(blk => {
-      try { if (blk._cvRO) blk._cvRO.disconnect(); } catch (e) { }
-      blk._cvRO = null; blk._cvReady = false;
-      initCanvas(blk);
-    });
-    markDirty();
-  }
-}
-function feishuBoardCount(data) {
+function boardCount(data) {
   const list = (data && Array.isArray(data.nodes)) ? data.nodes : [];
   const conns = list.filter(n => n && n.type === 'connector').length;
   return { shapes: Math.max(0, list.length - conns), conns };
 }
+/* 画板文档：embed 模式下隐藏画板自带标题栏/顶栏，由宿主工具栏统一控制；
+   数据存 doc.fbData，首次打开老画板时自动把 doc.boardData 转成现结构，不破坏老数据。 */
 function renderBoardDoc() {
   const box = $('#boardDoc');
   if (!box || !activeDocId) return;
   const doc = getDoc(activeDocId);
   if (!doc || doc.mode !== 'board') return;
-  const scheme = boardScheme();
-  if (boardFrameDocId === doc.id && box.querySelector('iframe.board-frame') && box.dataset.boardScheme === scheme) return;
+  if (boardFrameDocId === doc.id && box.querySelector('iframe.board-frame')) return;
   boardFrameDocId = doc.id;
-  box.dataset.boardScheme = scheme;
-  if (scheme === 'feishu') { renderFeishuBoardDoc(box, doc); return; }
-  if (!doc.boardData) doc.boardData = docLegacyData(doc);
-  if (!(doc.boardData.nodes || []).length && isFeishuBoardData(doc.fbData) && (doc.fbData.nodes || []).length) {
-    doc.boardData = feishuToLegacyBoard(doc.fbData);
-  }
-  box.innerHTML = '<iframe class="board-frame" src="board/index.html?embed=1" title="画板"></iframe>';
+  box.innerHTML = '<iframe class="board-frame" src="board.html?embed=1" title="画板"></iframe>';
   const f = box.querySelector('iframe');
   f.onload = () => {
     try {
-      const w = f.contentWindow;
-      if (!w || !w.DB) return;
-      if (w.DB.importData) w.DB.importData(normalizeBoardView({...JSON.parse(JSON.stringify(doc.boardData)),title:doc.title}));
-      w.DB.hostReady=true;
-      w.DB.openLibrary=()=>{
-        if(doc.id===activeDocId)studioTemplates(doc.folderId,'board',w.DB.state.doc.nodes.length?null:kind=>w.DB.ui.loadTemplate(kind));
-      };
-      w.DB.newFromTemplate=kind=>{
-        if(doc.id!==activeDocId)return;
-        if($('#docWrap').classList.contains('mode-full'))toggleModeFull(false);
-        prepareDestination(doc.folderId);
-        newBoardDoc(doc.folderId,kind);
-      };
-      bindStudioKeys(w,doc);
-      try {
-        const theme = effectiveTheme();
-        const cur = ((w.DB.state.doc.settings || {}).theme) || 'light';
-        if (cur !== theme) { const btn = w.document.querySelector('#btnTheme'); if (btn) btn.click(); }
-      } catch (e) { }
-      try { syncModeSeg('board', $('#dfInner')); } catch (e) { }
-      if(!doc.boardData.nodes.length) w.DB.fitView(80);
-      studioChanged(w.DB,w.DB.exportData());
-      const base = w.DB.saveNow;
-      w.DB.saveNow = function () {
-        try {
-          if (base) base.apply(w.DB, arguments);
-          const data = w.DB.exportData ? w.DB.exportData() : null;
-          if (data && f.isConnected && getDoc(doc.id)===doc && !doc.deleted) {
-            if (!studioChanged(w.DB,data)) return;
-            doc.boardData = JSON.parse(JSON.stringify(data));
-            doc.title = data.title || doc.title;
-            const ti = $('#docTitle'); if (ti && activeDocId === doc.id) ti.value = doc.title;
-            doc.updated = Date.now();
-            if (activeDocId === doc.id) {markDirty();renderMeta();renderCrumbs();}
-            persist();
-          }
-        } catch (e) { console.warn('[board] 同步失败', e); }
-      };
-      if(doc.boardTemplate) {
-        const kind=doc.boardTemplate;delete doc.boardTemplate;
-        w.DB.ui.loadTemplate(kind);
-      }
-    } catch (e) { console.warn('[board] 嵌入初始化失败', e); toast('画板读取失败，请切换文档后重试'); }
-  };
-}
-/* 新版飞书画板（feishu-board.html）：embed 模式下隐藏自带标题栏/顶栏，由宿主工具栏统一控制；
-   数据存 doc.fbData，首次打开老画板时自动把 doc.boardData 转成新版结构，不破坏老数据。 */
-function renderFeishuBoardDoc(box, doc) {
-  box.innerHTML = '<iframe class="board-frame" src="feishu-board.html?embed=1" title="画板"></iframe>';
-  const f = box.querySelector('iframe');
-  f.onload = () => {
-    try {
-      const w = f.contentWindow, fb = w && w.FeishuBoard;
+      const w = f.contentWindow, fb = w && w.CloudBoard;
       if (!fb) return;
-      const initial = docFeishuData(doc);
+      const initial = docBoardData(doc);
       initial.title = doc.title || initial.title || '未命名画板';
       const theme = effectiveTheme();
       initial.settings = Object.assign({}, initial.settings || {}, { theme });
       fb.setTheme(theme);
       fb.loadData(initial, {});
       f._fbReady = true;
-      bindStudioKeys(w, doc, true);
+      bindStudioKeys(w, doc);
       try { syncModeSeg('board', $('#dfInner')); } catch (e) { }
       const empty = !(initial.nodes || []).length;
       studioChanged(fb, fb.getData());
@@ -4983,30 +4810,28 @@ function renderFeishuBoardDoc(box, doc) {
           doc.updated = Date.now();
           if (activeDocId === doc.id) { markDirty(); renderMeta(); renderCrumbs(); }
           if (activeDocId === doc.id || boardFrameDocId === doc.id) persist();
-        } catch (e) { console.warn('[feishu-board] 同步失败', e); }
+        } catch (e) { console.warn('[board] 同步失败', e); }
       });
-    } catch (e) { console.warn('[feishu-board] 嵌入初始化失败', e); toast('画板读取失败，请切换文档后重试'); }
+    } catch (e) { console.warn('[board] 嵌入初始化失败', e); toast('画板读取失败，请切换文档后重试'); }
   };
 }
-function bindStudioKeys(w,doc,isFeishu){
-  const theme=$('#theme-'+doc.mode);
-  if(theme && !isFeishu) w.document.head.append(w.document.importNode(theme.content,true));
-  const updateUndoState=()=>{
-    if(activeDocId!==doc.id)return;
-    for(const button of $$('.studio-history button')){
-      const source=w.document.querySelector(button.dataset.sel);
-      button.disabled=!!source?.disabled;
+function bindStudioKeys(w, doc) {
+  const updateUndoState = () => {
+    if (activeDocId !== doc.id) return;
+    for (const button of $$('.studio-history button')) {
+      const source = w.document.querySelector(button.dataset.sel);
+      button.disabled = !!source?.disabled;
     }
   };
-  const watch=new w.MutationObserver(updateUndoState);
-  for(const b of w.document.querySelectorAll('#btnUndo,#btnRedo'))watch.observe(b,{attributes:true,attributeFilter:['disabled']});
-  w.addEventListener('pagehide',()=>watch.disconnect(),{once:true});
-  w.syncUndoState=updateUndoState;
+  const watch = new w.MutationObserver(updateUndoState);
+  for (const b of w.document.querySelectorAll('#btnUndo,#btnRedo')) watch.observe(b, { attributes: true, attributeFilter: ['disabled'] });
+  w.addEventListener('pagehide', () => watch.disconnect(), { once: true });
+  w.syncUndoState = updateUndoState;
   updateUndoState();
-  w.addEventListener('keydown',e=>{
-    if(activeDocId!==doc.id || e.isComposing)return;
-    if(e.key==='Escape'&&!e.defaultPrevented&&!w.document.querySelector('.modal,.ctx-menu,.mnode.is-editing,#modalRoot:not(:empty),#helpModal:not([hidden])')&&$('#docWrap').classList.contains('mode-full'))toggleModeFull(false);
-    if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='s'){e.preventDefault();saveNow();}
+  w.addEventListener('keydown', e => {
+    if (activeDocId !== doc.id || e.isComposing) return;
+    if (e.key === 'Escape' && !e.defaultPrevented && !w.document.querySelector('.modal,.ctx-menu,.mnode.is-editing,#modalRoot:not(:empty),#helpModal:not([hidden])') && $('#docWrap').classList.contains('mode-full')) toggleModeFull(false);
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveNow(); }
   });
 }
 function newBoardDoc(folderId, boardTemplate) {
@@ -5014,8 +4839,7 @@ function newBoardDoc(folderId, boardTemplate) {
   const now = Date.now();
   const doc = {
     id: uid('d'), title: '未命名画板', mode: 'board', boardTemplate,
-    boardData: boardEmptyData('未命名画板'),
-    fbData: newBoardScheme() ? feishuBoardEmpty('未命名画板') : undefined,
+    fbData: emptyBoardData('未命名画板'),
     content: '<p><br></p>',
     folderId: folderId === undefined ? (getDoc(activeDocId)?.folderId || null) : folderId,
     star: false, tags: [], created: now, updated: now
@@ -5023,21 +4847,19 @@ function newBoardDoc(folderId, boardTemplate) {
   state.docs.unshift(doc);
   persist();
   openDoc(doc.id, { force: true });
-  if (!boardTemplate) toast('已新建画板',900);
+  if (!boardTemplate) toast('已新建画板', 900);
 }
 function blockCanvas(data) {
   const d = document.createElement('div');
   d.className = 'blk cv-blk';
   d.contentEditable = 'false';
-  const legacy = isLegacyBoardData(data) ? data : boardEmptyData();
-  d.dataset.board = JSON.stringify(legacy);
-  if (newBoardScheme()) d.dataset.fbBoard = JSON.stringify(isFeishuBoardData(data) ? data : legacyToFeishuBoard(legacy));
+  const bd = isBoardData(data) ? data : (isLegacyBoardData(data) ? legacyToBoard(data) : emptyBoardData());
+  d.dataset.fbBoard = JSON.stringify(bd);
   return d;
 }
 function canvasSummary(data) {
-  const d = data || {};
-  if (isFeishuBoardData(d)) { const c = feishuBoardCount(d); return c.shapes + ' 个图元 · ' + c.conns + ' 条连线'; }
-  return (d.nodes || []).length + ' 个图元 · ' + (d.edges || []).length + ' 条连线';
+  const c = boardCount(data);
+  return c.shapes + ' 个图元 · ' + c.conns + ' 条连线';
 }
 function syncCanvasBlockMeta(blk, data) {
   if (!blk || !data) return;
@@ -5045,7 +4867,7 @@ function syncCanvasBlockMeta(blk, data) {
   const sub = $('.cv-sub', blk); if (sub) sub.textContent = canvasSummary(data);
   const ovTip = $('.cv-expand', blk); if (ovTip) ovTip.title = '全屏编辑画布';
 }
-/* 笔记内嵌画布：直接用新版画板的 embed 模式（studio + 宿主回写），
+/* 笔记内嵌画布：直接用画板的 embed 模式（studio + 宿主回写），
    支持在笔记里直接增删图元、连线、模板、导出，编辑结果自动写回块数据。 */
 function mountCanvasInline(blk) {
   const inline = $('.cv-inline', blk);
@@ -5053,73 +4875,36 @@ function mountCanvasInline(blk) {
   if (!inline || !f) return;
   const h = parseInt(blk.dataset.cvHeight, 10);
   inline.style.height = Math.max(180, Math.min(900, h || 360)) + 'px';
-  if (newBoardScheme()) {
-    f.onload = () => {
-      try {
-        const w = f.contentWindow, fb = w && w.FeishuBoard;
-        if (!fb) return;
-        const data = blockFeishuData(blk);
-        data.title = data.title || '画板画布';
-        fb.setTheme(effectiveTheme());
-        fb.loadData(data);
-        fb.setPreview(true);
-        studioChanged(fb, fb.getData());
-        fb.on('change', out => {
-          try {
-            if (!out || !blk.isConnected) return;
-            if (!studioChanged(fb, out)) return;
-            blk.dataset.fbBoard = JSON.stringify(out);
-            blk.dataset.board = JSON.stringify(feishuToLegacyBoard(out));
-            syncCanvasBlockMeta(blk, out);
-            markDirty();
-          } catch (e) { }
-        });
-        syncCanvasBlockMeta(blk, data);
-        setTimeout(() => { try { if (fb.fitView && f.isConnected) fb.fitView(); } catch (e) { } }, 40);
-      } catch (e) { console.warn('[canvas inline feishu] 初始化失败', e); }
-    };
-    if (!f.getAttribute('src') || !/feishu-board/.test(f.getAttribute('src'))) {
-      f.setAttribute('src', 'feishu-board.html?embed=1&preview=1');
-    }
-    try {
-      if (!blk._cvRO) {
-        blk._cvRO = new ResizeObserver(() => {
-          try { const w = f.contentWindow; if (w && w.FeishuBoard && w.FeishuBoard.fitView && f.isConnected) w.FeishuBoard.fitView(); } catch (e) { }
-        });
-        blk._cvRO.observe(inline);
-      }
-    } catch (e) { }
-    return;
-  }
   f.onload = () => {
     try {
-      const w = f.contentWindow;
-      if (!w || !w.DB || !w.DB.importData) return;
-      const data = blockLegacyData(blk);
-      w.DB.importData(normalizeBoardView({ ...data, title: data.title || '画板画布' }));
-      w.DB.hostReady = true;
-      const baseSave = w.DB.saveNow.bind(w.DB);
-      w.DB.openLibrary = () => { try { openCanvasEditor(blk); } catch (e) { } };
-      w.DB.saveNow = function () {
-        if (blk.isConnected) {
-          try {
-            const out = w.DB.exportData();
-            blk.dataset.board = JSON.stringify(out);
-            syncCanvasBlockMeta(blk, out);
-            markDirty();
-          } catch (e) { }
-        }
-        return baseSave();
-      };
-      try { if (w.DB.fitView) w.DB.fitView(36); } catch (e) { }
+      const w = f.contentWindow, fb = w && w.CloudBoard;
+      if (!fb) return;
+      const data = blockBoardData(blk);
+      data.title = data.title || '画板画布';
+      fb.setTheme(effectiveTheme());
+      fb.loadData(data);
+      fb.setPreview(true);
+      studioChanged(fb, fb.getData());
+      fb.on('change', out => {
+        try {
+          if (!out || !blk.isConnected) return;
+          if (!studioChanged(fb, out)) return;
+          blk.dataset.fbBoard = JSON.stringify(out);
+          syncCanvasBlockMeta(blk, out);
+          markDirty();
+        } catch (e) { }
+      });
       syncCanvasBlockMeta(blk, data);
+      setTimeout(() => { try { if (fb.fitView && f.isConnected) fb.fitView(); } catch (e) { } }, 40);
     } catch (e) { console.warn('[canvas inline] 初始化失败', e); }
   };
-  if (!f.getAttribute('src')) f.setAttribute('src', 'board/index.html?embed=1&preview=1');
+  if (!f.getAttribute('src') || !/board\.html/.test(f.getAttribute('src'))) {
+    f.setAttribute('src', 'board.html?embed=1&preview=1');
+  }
   try {
     if (!blk._cvRO) {
       blk._cvRO = new ResizeObserver(() => {
-        try { const w = f.contentWindow; if (w && w.DB && w.DB.fitView && f.isConnected) w.DB.fitView(36); } catch (e) { }
+        try { const w = f.contentWindow; if (w && w.CloudBoard && w.CloudBoard.fitView && f.isConnected) w.CloudBoard.fitView(); } catch (e) { }
       });
       blk._cvRO.observe(inline);
     }
@@ -5128,27 +4913,18 @@ function mountCanvasInline(blk) {
 function syncCanvasPreview(blk, data) {
   try {
     const fw = $('.cv-inline-frame', blk)?.contentWindow;
-    if (newBoardScheme()) {
-      const fb = fw && fw.FeishuBoard;
-      if (!fb) return;
-      const out = isFeishuBoardData(data) ? data : legacyToFeishuBoard(data);
-      fb.loadData(out);
-      fb.setPreview(true);
-      studioChanged(fb, fb.getData());
-      return;
-    }
-    if (fw && fw.DB && fw.DB.importData) {
-      fw.DB.importData(normalizeBoardView(data));
-      setTimeout(() => { try { if (fw.DB.fitView) fw.DB.fitView(36); } catch (e) { } }, 40);
-    }
+    const fb = fw && fw.CloudBoard;
+    if (!fb) return;
+    const out = isBoardData(data) ? data : legacyToBoard(data);
+    fb.loadData(out);
+    fb.setPreview(true);
+    studioChanged(fb, fb.getData());
   } catch (e) { }
 }
 function initCanvas(blk) {
   if (!blk || blk._cvReady) return;
   blk._cvReady = true;
-  const schemeNew = newBoardScheme();
-  const data = schemeNew ? blockFeishuData(blk) : blockLegacyData(blk);
-  const src = schemeNew ? 'feishu-board.html?embed=1&preview=1' : 'board/index.html?embed=1&preview=1';
+  const data = blockBoardData(blk);
   blk.innerHTML = `<div class="cv-body" contenteditable="false">
       <span class="btile" style="--tile:#E0F5F4;--icon:#0B8C8C"><svg viewBox="0 0 24 24"><use href="#b-whiteboard"/></svg></span>
       <div class="cv-info"><div class="cv-title">${esc(data.title || '画板画布')}</div>
@@ -5156,7 +4932,7 @@ function initCanvas(blk) {
       <div class="cv-actions"><button type="button" class="mbtn cv-open cv-expand" data-cvopen title="全屏编辑画布">全屏编辑</button></div>
     </div>
     <div class="cv-inline" contenteditable="false">
-      <iframe class="cv-inline-frame" src="${src}" title="画布预览" tabindex="-1" aria-hidden="true"></iframe>
+      <iframe class="cv-inline-frame" src="board.html?embed=1&preview=1" title="画布预览" tabindex="-1" aria-hidden="true"></iframe>
       <button type="button" class="cv-preview-hit" data-cvopen title="全屏编辑画板" aria-label="全屏编辑画板"><span class="cv-preview-tip">全屏编辑</span></button>
       <div class="cv-resize" data-cvresize title="拖动调整画布高度"></div>
     </div>`;
@@ -5188,63 +4964,18 @@ function initCanvas(blk) {
   inline?.addEventListener('click', e => e.stopPropagation());
 }
 function openCanvasEditor(blk) {
-  if (newBoardScheme()) return openFeishuCanvasEditor(blk);
-  let data = boardEmptyData();
-  try { data = blockLegacyData(blk); } catch (e) { }
+  const data = blockBoardData(blk);
   openModal(`<div class="cv-ed-head">
       <div class="cv-ed-title"><span class="btile" style="--tile:#E0F5F4;--icon:#0B8C8C"><svg viewBox="0 0 24 24"><use href="#b-whiteboard"/></svg></span>
-        <div><h3>编辑画板</h3><div class="cv-ed-sub">在画布中拖动 / 双击输入文字，完成后点右侧「保存并退出」，内容会同步回笔记。</div></div></div>
+        <div><h3>编辑画板</h3><div class="cv-ed-sub">在画板中拖动画布、添加图形 / 连线 / 便签，完成后点右侧「保存并退出」，内容会同步回笔记。</div></div></div>
       <div class="cv-ed-acts"><button type="button" class="mbtn" data-cancel>退出</button>
         <button type="button" class="mbtn primary" data-ok>保存并退出</button></div>
     </div>
-    <iframe class="cv-board-frame" src="board/index.html?embed=1" title="画板编辑"></iframe>`, b => {
+    <iframe class="cv-board-frame" src="board.html?embed=1" title="画板编辑"></iframe>`, b => {
     const f = $('iframe.cv-board-frame', b);
     f.onload = () => {
       try {
-        const w = f.contentWindow;
-        if (!w || !w.DB) return;
-        // 与新建画板笔记一致：注入 studio 主题样式（左侧竖排工具条 / 底部缩放条 / 图形面板）
-        const tpl = $('#theme-board');
-        if (tpl && !w.document.getElementById('theme-board-modal')) {
-          const st = w.document.createElement('style'); st.id = 'theme-board-modal'; st.textContent = tpl.innerHTML;
-          w.document.head.appendChild(st);
-        }
-        if (w.DB.importData) {
-          w.DB.importData(normalizeBoardView(data));
-          w.DB.hostReady = true;
-          setTimeout(() => { try { if (w.DB.fitView) w.DB.fitView(70); } catch (e) { } }, 40);
-        }
-      } catch (e) { }
-    };
-    const close = () => closeModal();
-    $('[data-cancel]', b).onclick = close;
-    $('[data-ok]', b).onclick = () => {
-      try {
-        const w = f.contentWindow;
-        if (w && w.DB && w.DB.exportData) data = w.DB.exportData();
-      } catch (e) { toast('读取画布失败：' + e.message); return; }
-      blk.dataset.board = JSON.stringify(data);
-      syncCanvasBlockMeta(blk, data);
-      // 预览 iframe 无需重载笔记即可刷新
-      syncCanvasPreview(blk, data);
-      markDirty(); persist(); closeModal(); toast('画布已保存并同步到笔记');
-    };
-    f.onkeydown = e => { if (e.key === 'Escape') close(); };
-  }, { cls: 'canvas-editor' });
-}
-function openFeishuCanvasEditor(blk) {
-  const data = blockFeishuData(blk);
-  openModal(`<div class="cv-ed-head">
-      <div class="cv-ed-title"><span class="btile" style="--tile:#E0F5F4;--icon:#0B8C8C"><svg viewBox="0 0 24 24"><use href="#b-whiteboard"/></svg></span>
-        <div><h3>编辑画板</h3><div class="cv-ed-sub">在飞书画板中拖动画布、添加图形 / 连线 / 便签，完成后点右侧「保存并退出」，内容会同步回笔记。</div></div></div>
-      <div class="cv-ed-acts"><button type="button" class="mbtn" data-cancel>退出</button>
-        <button type="button" class="mbtn primary" data-ok>保存并退出</button></div>
-    </div>
-    <iframe class="cv-board-frame" src="feishu-board.html?embed=1" title="画板编辑"></iframe>`, b => {
-    const f = $('iframe.cv-board-frame', b);
-    f.onload = () => {
-      try {
-        const w = f.contentWindow, fb = w && w.FeishuBoard;
+        const w = f.contentWindow, fb = w && w.CloudBoard;
         if (!fb) return;
         const theme = effectiveTheme();
         data.settings = Object.assign({}, data.settings || {}, { theme });
@@ -5252,21 +4983,20 @@ function openFeishuCanvasEditor(blk) {
         fb.loadData(data, { fit: true, pad: 70 });
         try { fb.fitView(); } catch (e) { }
         studioChanged(fb, fb.getData());
-        bindStudioKeys(w, { id: activeDocId, mode: 'board' }, true);
-      } catch (e) { console.warn('[canvas editor feishu] 初始化失败', e); }
+        bindStudioKeys(w, { id: activeDocId, mode: 'board' });
+      } catch (e) { console.warn('[canvas editor] 初始化失败', e); }
     };
     const close = () => closeModal();
     $('[data-cancel]', b).onclick = close;
     $('[data-ok]', b).onclick = () => {
       let out = data;
       try {
-        const w = f.contentWindow, fb = w && w.FeishuBoard;
+        const w = f.contentWindow, fb = w && w.CloudBoard;
         if (!fb) throw new Error('画板未就绪');
         try { if (w.eval('typeof state!=="undefined" && state.editing && typeof commitEdit==="function"')) w.eval('commitEdit()'); } catch (e) { }
         out = fb.getData();
       } catch (e) { toast('读取画布失败：' + e.message); return; }
       blk.dataset.fbBoard = JSON.stringify(out);
-      blk.dataset.board = JSON.stringify(feishuToLegacyBoard(out));
       syncCanvasBlockMeta(blk, out);
       syncCanvasPreview(blk, out);
       markDirty(); persist(); closeModal(); toast('画布已保存并同步到笔记');
@@ -5588,8 +5318,8 @@ function outdentListItem(li) {
 }
 /* 带序号标题（ol > li > h1..h6）：序号归一化为 .hnum span，按标题层级自动编号（3. / 3.1 / 3.2 / 3.2.1…），
    跨独立列表连续；手工修改过的编号（data-manual）保留并让后续顺延。
-   V4.5.10：飞书等外部文档粘贴来的带序号标题（h[data-flat-num] / .hnum[data-flat]），
-   以及整篇没有「带序号 h1」的文档（飞书常见：H2 带序号 1. / 2. / 3.），按单级序号编号，不再垫成 1.1。 */
+   外部文档粘贴来的带序号标题（h[data-flat-num] / .hnum[data-flat]），
+   以及整篇没有「带序号 h1」的文档（常见：H2 带序号 1. / 2. / 3.），按单级序号编号，不再垫成 1.1。 */
 const HEADING_LIST_SEL = 'ol > li > h1, ol > li > h2, ol > li > h3, ol > li > h4, ol > li > h5, ol > li > h6';
 function headingListHeads(root) {
   const scope = root || editor();
@@ -6192,7 +5922,7 @@ const ICONS = {
   fill: '<svg viewBox="0 0 24 24"><path d="M5 13l7-7 7 7-7 7z"/><path d="M8 4l3 3"/><path d="M20 16c0 1.4-1 2.4-2.2 2.4S15.6 17.4 15.6 16s2.2-3.6 2.2-3.6S20 14.6 20 16z"/></svg>'
 };
 
-/* 菜单 / 操作类图标：统一 1.6 线宽、圆头圆角，参考语雀的克制风格 */
+/* 菜单 / 操作类图标：统一 1.6 线宽、圆头圆角，克制风格 */
 const MI = {
   open: '<svg viewBox="0 0 24 24"><path d="M4 6.5A1.5 1.5 0 015.5 5h4l2 2h7A1.5 1.5 0 0120 8.5v9A1.5 1.5 0 0118.5 19h-13A1.5 1.5 0 014 17.5z"/></svg>',
   rename: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.1 2.1 0 10-3-3L5 17z"/><path d="M14.5 6.5l3 3"/></svg>',
@@ -6595,7 +6325,7 @@ function bindTodo(item) {
    原因：原生复选框的勾选只改 DOM property 不改 attribute，
    innerHTML 序列化后勾选状态会丢失；而且它没有 .done 类，
    所以勾选后不会变灰/划线——这正是「表格里出现两种待办」的根源。 */
-/* 飞书纯文本待办：整段每行以 [] / [x] / ☐ 开头时，还原成待办块 */
+/* 纯文本待办：整段每行以 [] / [x] / ☐ 开头时，还原成待办块 */
 function pasteTodoLines(text) {
   const lines = String(text || '').split(/\r?\n/).map(s => s.replace(/\s+$/, ''));
   const re = /^\s*(?:\[\s*([xX]?)\s*\]|[☐☑✅✔])\s*(.*)$/;
@@ -6639,7 +6369,7 @@ function normalizeTodos(root) {
     if (h && h !== root) hosts.add(h);
   });
   let changed = false;
-  // 飞书 / 语雀 等待办：标记在 <li> 上（data-checked / todo|task 类），没有 input[type=checkbox]
+  // 外部文档粘贴的待办：标记在 <li> 上（data-checked / todo|task 类），没有 input[type=checkbox]
   $$('li', root).forEach(li => {
     if (li.closest('.todo-item')) return;
     const cls = String(li.className || '');
@@ -6676,7 +6406,7 @@ function normalizeTodos(root) {
   });
   hosts.forEach(host => {
     if (!host.isConnected) return;
-    // 语雀有时用 <label><input>文字</label> 包裹，先拆开
+    // 部分文档用 <label><input>文字</label> 包裹，先拆开
     $$('label', host).forEach(lb => {
       if ($('input[type="checkbox"]', lb)) lb.replaceWith(...Array.from(lb.childNodes));
     });
@@ -7163,7 +6893,7 @@ function openDrop(anchor, items, opts = {}) {
 const BLOCK_LABEL = { p: '正文', h1: '标题1', h2: '标题2', h3: '标题3', h4: '标题4', h5: '标题5', h6: '标题6', blockquote: '引用', li: '列表' };
 
 /* ---------------- 常驻工具栏（文档顶部） ---------------- */
-/* 交互优化：常驻格式工具栏默认收起（飞书式极简页面），顶栏按钮可切换并记住偏好。
+/* 交互优化：常驻格式工具栏默认收起（极简页面），顶栏按钮可切换并记住偏好。
    仅普通文档视图生效；画板/思维笔记的模式工具条、小记/待办等模块工具栏不受影响。 */
 function fmtBarOn() { return !!(state.settings && state.settings.fmtBarOn); }
 function applyFmtBarVis() {
@@ -7324,9 +7054,9 @@ function bindModeMenuOutside() {
 function boardExport(kind) {
   const w = modeFrame('board');
   try {
-    if (newBoardScheme() && w && w.FeishuBoard) {
+    if (w && w.CloudBoard) {
       if (kind === 'png2' || kind === 'png1') { if (typeof w.exportPNG === 'function') w.exportPNG(); else toast('当前画板暂不支持导出 PNG'); }
-      else if (kind === 'svg') { toast('新版飞书画板暂不支持导出 SVG，可导出 PNG 图片'); }
+      else if (kind === 'svg') { toast('当前画板不支持导出 SVG，可导出 PNG 图片'); }
       else if (kind === 'jsonout') { if (typeof w.exportJSON === 'function') w.exportJSON(); }
       else if (kind === 'jsonin') { const ji = w.document.querySelector('#jsonInput'); if (ji) { ji.value = ''; ji.click(); } }
       else if (kind === 'save') {
@@ -7336,13 +7066,7 @@ function boardExport(kind) {
       }
       return;
     }
-    const ui = w && w.DB && w.DB.ui;
-    if (kind === 'png2') { if (ui && ui.exportPNG) ui.exportPNG(2); }
-    else if (kind === 'png1') { if (ui && ui.exportPNG) ui.exportPNG(1); }
-    else if (kind === 'svg') { if (ui && ui.exportSVG) ui.exportSVG(); }
-    else if (kind === 'jsonout') { if (ui && ui.exportJSON) ui.exportJSON(); }
-    else if (kind === 'jsonin') { if (ui && ui.importJSON) ui.importJSON(); }
-    else if (kind === 'save') { if (w.DB && w.DB.saveNow) w.DB.saveNow(); toast('画板已保存到本地'); }
+    toast('画板尚未就绪');
   } catch (e) { toast('导出失败：' + (e.message || e)); }
 }
 /* 应用内全屏：把整个内容区（含工具条）铺满窗口，再点一次或 Esc 退出 */
@@ -7363,8 +7087,7 @@ function toggleModeFull(force) {
     if (mode === 'board') {
       const w = modeFrame('board');
       try {
-        if (newBoardScheme() && w && w.FeishuBoard && w.FeishuBoard.fitView) w.FeishuBoard.fitView();
-        else if (w && w.DB && w.DB.fitView) w.DB.fitView(110);
+        if (w && w.CloudBoard && w.CloudBoard.fitView) w.CloudBoard.fitView();
       } catch (e) { }
     }
   }, 80);
@@ -7393,15 +7116,7 @@ function renderModeFmt(box, mode) {
   } else {
     const mi = (kind, ic, label, key) =>
       `<button data-exp="${kind}"><span class="df-mi-ic">${ic}</span><span class="df-mi-t">${label}</span>${key ? `<em>${key}</em>` : ''}</button>`;
-    const expMenu = newBoardScheme()
-      ? `${mi('png2', '↓', '导出 PNG 图片', '.png')}
-        ${mi('jsonout', '↓', '导出 JSON 备份', '.json')}
-        ${mi('jsonin', '↑', '导入 JSON', '.json')}
-        <div class="df-mi-sep"></div>
-        ${mi('save', '✓', '保存到本地', '⌘S')}`
-      : `${mi('png2', '↓', '导出 PNG（2x 高清）', '.png')}
-        ${mi('png1', '↓', '导出 PNG（1x）', '.png')}
-        ${mi('svg', '↓', '导出 SVG', '.svg')}
+    const expMenu = `${mi('png2', '↓', '导出 PNG 图片', '.png')}
         ${mi('jsonout', '↓', '导出 JSON 备份', '.json')}
         ${mi('jsonin', '↑', '导入 JSON', '.json')}
         <div class="df-mi-sep"></div>
@@ -7421,15 +7136,12 @@ function renderModeFmt(box, mode) {
       const mf = b.dataset.mf;
       if (mf==='save') {
         if (mode==='board') {
-          try {
-            if(newBoardScheme()){ const doc=getDoc(activeDocId); if(doc) readStudio(doc); }
-            else modeFrame('board')?.DB?.saveNow?.();
-          } catch (e) { }
+          try { const doc=getDoc(activeDocId); if(doc) readStudio(doc); } catch (e) { }
         }
         saveNow();
       } else if (mf==='studio') {
-        if (mode==='board' && newBoardScheme()) {
-          try { const fb=modeFrame('board')?.FeishuBoard; if(fb && fb.openTemplates){ fb.openTemplates(); return; } } catch (e) { }
+        if (mode==='board') {
+          try { const fb=modeFrame('board')?.CloudBoard; if(fb && fb.openTemplates){ fb.openTemplates(); return; } } catch (e) { }
         }
         studioTemplates(getDoc(activeDocId)?.folderId,mode==='board'?'board':'mind');
       }
@@ -8200,7 +7912,7 @@ function bindEditor() {
         return;
       }
     }
-    // 输入 "---" 后回车 → 分割线（飞书/Notion 习惯）
+    // 输入 "---" 后回车 → 分割线（常见文档习惯）
     if (e.key === 'Enter' && !e.shiftKey && !slashState.open) {
       const iHr = textBeforeCaret();
       if (iHr && /^(\-{3,}|\*{3,}|_{3,})$/.test(iHr.text.trim())
@@ -8235,7 +7947,7 @@ function bindEditor() {
         const tailEmpty = !frag.textContent.trim() && !frag.querySelector('img,br');
         const lv = todoLevelOf(todo);
         if (!hadText) {
-          // 空待办再回车：子任务先退回上一层级；已是顶层则退出待办，变回普通段落（语雀/飞书习惯）
+          // 空待办再回车：子任务先退回上一层级；已是顶层则退出待办，变回普通段落
           if (lv > 0) {
             shiftTodoSubtree(todo, -1);
             placeCaretAtEnd(txt);
@@ -8872,20 +8584,13 @@ function bindEditor() {
       const todoDone = normalizeTodos(ed);
       try { normalizeHeadingNumbers(ed); } catch (err) { }
       // 外部表格 / 图片已转成云猫块，补上列宽拖拽、图片缩放等交互绑定
-      const converted = /class="[^"]*\b(table-blk|img-blk|code-blk|callout|feishu-board-ph)\b/.test(clean);
+      const converted = /class="[^"]*\b(table-blk|img-blk|code-blk|callout)\b/.test(clean);
       if (converted) initAllBlocks(ed);
       if (converted) toast('已把外部内容转成云猫组件');
-      if (clean.indexOf('feishu-board-ph') >= 0) {
-        const hasToken = !!ed.querySelector('.feishu-board-ph[data-board-token]');
-        if (hasToken && state.settings.feishuBoardAuto !== false && feishuAppConfigured() && inTauriShell()) toast('检测到飞书画板，正在自动转为图片…');
-        else toast('检测到飞书画板：已放占位块，可点「转图片」自动获取，或点「选择图片插入」');
-      }
-      else if (todoDone) toast('已把外部待办转成可勾选的待办块');
+      if (todoDone) toast('已把外部待办转成可勾选的待办块');
       markDirty();
-      // 粘贴来的外部图片转存本地（飞书签名 URL 会过期，避免变叉）
+      // 粘贴来的外部图片转存本地（临时签名 URL 会过期，避免变叉）
       setTimeout(() => { try { localizePastedImages(ed); } catch (e) { } }, 80);
-      // 含画板 Token：异步调用飞书开放平台导出图片，成功后替换占位块
-      setTimeout(() => { try { autoConvertFeishuBoardPlaceholders(ed); } catch (e) { } }, 100);
     } else if (text) {
       e.preventDefault();
       if (pasteTodoLines(text)) { markDirty(); toast('已还原为待办'); return; }
@@ -9000,7 +8705,7 @@ function dropLeadingBlank(ed) {
 
 /* 简单 HTML 清洗（粘贴用） */
 /* =========================================================
-   飞书 / 外部文档粘贴增强：代码块、高亮块、@提及、字体清洗、图片转存本地
+   外部文档粘贴增强：代码块、高亮块、@提及、字体清洗、图片转存本地
    ========================================================= */
 /* 外部 pre/code → 云猫 .code-blk */
 function normalizePastedCode(root) {
@@ -9024,7 +8729,7 @@ function normalizePastedCode(root) {
   });
 }
 
-/* 飞书 / 语雀行内代码 → 云猫 code.inline（保留灰底圆角等行内代码格式） */
+/* 外部文档行内代码 → 云猫 code.inline（保留灰底圆角等行内代码格式） */
 function normalizePastedInlineCode(root) {
   // 1) 标准 <code>（不在代码块内）统一补 class="inline"
   root.querySelectorAll('code').forEach(c => {
@@ -9032,8 +8737,8 @@ function normalizePastedInlineCode(root) {
     c.className = 'inline';
     c.removeAttribute('style');
   });
-  // 2) 飞书等平台用 span 包裹的行内代码 → code.inline
-  const sel = '.inline-code, [class*="inline-code"], [class*="inline_code"], [class*="inlineCode"], [class*="docx-code"], [class*="lark-code"], [class*="text-code"], [data-text-type="code"], [data-type="inline-code"], [data-type="inline_code"], [data-block-type="inline-code"], [data-block-type="inline_code"], [data-format="code"]';
+  // 2) 外部文档用 span 包裹的行内代码 → code.inline
+  const sel = '.inline-code, [class*="inline-code"], [class*="inline_code"], [class*="inlineCode"], [class*="docx-code"], [class*="text-code"], [data-text-type="code"], [data-type="inline-code"], [data-type="inline_code"], [data-block-type="inline-code"], [data-block-type="inline_code"], [data-format="code"]';
   Array.from(root.querySelectorAll(sel)).forEach(el => {
     if (!el.parentNode) return;
     if (el.closest('pre, .code-blk, code.inline')) return;
@@ -9046,9 +8751,9 @@ function normalizePastedInlineCode(root) {
   });
 }
 
-/* 飞书高亮块（callout）→ 云猫 .callout */
+/* 外部文档高亮块（callout）→ 云猫 .callout */
 function normalizePastedCallouts(root) {
-  const sel = '[data-block-type="callout"], [data-block-type="highlight"], .callout, .callout-block, .feishu-callout, .docx-callout';
+  const sel = '[data-block-type="callout"], [data-block-type="highlight"], .callout, .callout-block, .docx-callout';
   Array.from(root.querySelectorAll(sel)).forEach(el => {
     if (el.closest('.callout')) return;
     if (el.querySelector('table, .table-blk, .img-blk')) return;
@@ -9063,11 +8768,11 @@ function normalizePastedCallouts(root) {
   });
 }
 
-/* 飞书 @提及 → 云猫人员 chip；飞书「引用文档 / @文档」保持为蓝色文档链接，不转人员胶囊 */
+/* 外部文档 @提及 → 云猫人员 chip；「引用文档 / @文档」保持为蓝色文档链接，不转人员胶囊 */
 function normalizePastedMentions(root) {
   const MENTION_CLS = /mention|at-user|user-mention|docx-user|doc-user/i;
   const DOC_REF_ATTRS = ['data-doc-token', 'data-doc-id', 'data-docx-token', 'data-file-token', 'data-obj-token', 'data-doc-url', 'data-wiki-token', 'data-doc-type', 'data-doc-node-token', 'data-file-id'];
-  const DOC_REF_CLS = /doc[-_]?(ref|link|mention|card|token|block|biz)|mention[-_]?(doc|file)|docx[-_]?doc|docx[-_]?link|docx[-_]?block|docx[-_]?ref|wiki[-_]?link|block[-_]?link|feishu[-_]?doc|lark[-_]?doc|cloud[-_]?doc|inline[-_]?doc/i;
+  const DOC_REF_CLS = /doc[-_]?(ref|link|mention|card|token|block|biz)|mention[-_]?(doc|file)|docx[-_]?doc|docx[-_]?link|docx[-_]?block|docx[-_]?ref|wiki[-_]?link|block[-_]?link|cloud[-_]?doc|inline[-_]?doc/i;
   // 人员提及的明确特征：带用户属性 / 头像 / 文本以 @ 开头
   const USER_ATTRS = ['data-user-id', 'data-uid', 'data-user-name', 'data-username'];
   // 已知联系人名单（先建好，后续判断「不像人名」时要用）
@@ -9100,14 +8805,14 @@ function normalizePastedMentions(root) {
     if (/^(doc|docx|file|wiki|link)$/i.test(dt)) return true;
     // 内部带文档图标且文本不以 @ 开头：视为文档引用
     if (hasDocIco(el) && txt) return true;
-    // 飞书「引用文档」也会用 mention 类（如 docx-mention）序列化：不带 @、无用户属性、标题不像人名 → 文档引用而非人员胶囊
+    // 外部文档的「引用文档」也会用 mention 类（如 docx-mention）序列化：不带 @、无用户属性、标题不像人名 → 文档引用而非人员胶囊
     if (txt && (MENTION_CLS.test(cls) || el.hasAttribute('data-mention')) && !personLike(txt)) return true;
     return false;
   };
   // 先把文档引用统一成蓝色文档链接样式（保留标题；有 URL 时输出 <a> 可点击打开）
   const DOC_REF_SEL = '[data-doc-token],[data-doc-id],[data-docx-token],[data-file-token],[data-obj-token],[data-doc-url],[data-wiki-token],[data-doc-node-token],[data-file-id],' +
     '[class*="doc-link"],[class*="doc-ref"],[class*="doc-mention"],[class*="mention-doc"],[class*="docx-doc"],[class*="docx-link"],[class*="docx-mention"],[class*="doc-block"],[class*="docx-block"],' +
-    '[class*="wiki-link"],[class*="lark-doc"],[class*="feishu-doc"],.mention,[data-mention],[data-type="doc"],[data-type="docx"],[data-type="file"]';
+    '[class*="wiki-link"],.mention,[data-mention],[data-type="doc"],[data-type="docx"],[data-type="file"]';
   const docRefEls = Array.from(root.querySelectorAll(DOC_REF_SEL)).filter(el => {
     if (el.closest('.doc-ref-link, .code-blk, .callout, .cc-person')) return false;
     return !(el.parentElement && el.parentElement.closest(DOC_REF_SEL));
@@ -9157,7 +8862,7 @@ function normalizePastedMentions(root) {
     if (isDocRef(el)) return false;
     if (realMention(el)) return true;
     const t = (el.textContent || '').trim();
-    // 普通 @xxx 文本（span 内且整段只有一个 @xxx）；不带 mention 语义的 data-name/data-uid 不算（飞书云文档链接不带 @）
+    // 普通 @xxx 文本（span 内且整段只有一个 @xxx）；不带 mention 语义的 data-name/data-uid 不算（在线文档链接不带 @）
     return el.tagName === 'SPAN' && !el.querySelector('img, table') && t.length <= 25 && /^@\S/.test(t) && !/\s/.test(t.slice(1));
   };
   const cands = Array.from(root.querySelectorAll('span, a, [data-user-id], [data-mention], [data-uid], [data-user-name]')).filter(isCand);
@@ -9171,7 +8876,7 @@ function normalizePastedMentions(root) {
   };
   cands.forEach(el => {
     if (el.closest('.cc-person, .doc-ref-link, .code-blk, .callout, a')) return;
-    // 只处理最内层的候选（飞书 outer span 包 inner span 时避免整块被替换）
+    // 只处理最内层的候选（外层 span 包内层 span 时避免整块被替换）
     if (cands.some(o => o !== el && el.contains(o))) return;
     const cls = String(el.className || '');
     const txt = (el.textContent || '').trim();
@@ -9228,7 +8933,7 @@ function normalizePastedMentions(root) {
   });
 }
 
-/* 清理飞书带来的字体名 / 极端字号，保留颜色与高亮 */
+/* 清理外部文档带来的字体名 / 极端字号，保留颜色与高亮 */
 function normalizePastedFontStyles(root) {
   root.querySelectorAll('[style]').forEach(el => {
     if (!el.style) return;
@@ -9239,7 +8944,7 @@ function normalizePastedFontStyles(root) {
   });
 }
 
-/* 外部图片（飞书临时签名 URL / blob / data）转存到本地 assets，避免过期变叉 */
+/* 外部图片（临时签名 URL / blob / data）转存到本地 assets，避免过期变叉 */
 function blobToDataURL(blob) {
   return new Promise((resolve, reject) => {
     const rd = new FileReader();
@@ -9248,7 +8953,7 @@ function blobToDataURL(blob) {
     rd.readAsDataURL(blob);
   });
 }
-/* 复制外部文档（如飞书）粘贴图片：按设置自动缩放（最长边 1920px）+ 按质量重编码，避免原图过大 */
+/* 复制外部文档粘贴图片：按设置自动缩放（最长边 1920px）+ 按质量重编码，避免原图过大 */
 const PASTE_IMG_MAX_EDGE = 1920;
 function pasteImgCompressOn() {
   return !state.settings || state.settings.pasteImageCompress !== false;
@@ -9388,8 +9093,8 @@ async function localizePastedImages(scope) {
   return saved;
 }
 
-/* 飞书/外部文字链接：确保 <a href> 保留；各种伪链接（data-href / data-url / data-lark-data / class 含 link 等）转成真正的 <a href>。
-   V4.5.9：飞书剪贴板有时把超链接序列化成没有 href 的 <a>、<span class="link"> 或把 URL 塞在 data-lark-data 里，
+/* 外部文字链接：确保 <a href> 保留；各种伪链接（data-href / data-url / class 含 link 等）转成真正的 <a href>。
+   外部文档剪贴板有时把超链接序列化成没有 href 的 <a>、<span class="link">，或把 URL 塞在 data-* 属性里，
    旧逻辑只认 span[data-href]/span[data-link]/span[data-url]，其余会退化成纯文字；现统一归一化。 */
 function normalizePastedLinks(root) {
   const URL_RE = /^(https?:\/\/|mailto:|tel:|#)/i;
@@ -9411,7 +9116,7 @@ function normalizePastedLinks(root) {
     try { if (/^https?%3A/i.test(u)) u = decodeURIComponent(u); } catch (e) { }
     return cleanUrl(u);
   };
-  const LINK_ATTRS = ['href', 'data-href', 'data-lark-href', 'data-lark-url', 'data-lark-link', 'data-lark-data', 'data-link', 'data-url', 'data-link-url', 'data-url-encoded', 'data-unfolded-link', 'data-target-url', 'data-origin-url'];
+  const LINK_ATTRS = ['href', 'data-href', 'data-link', 'data-url', 'data-link-url', 'data-url-encoded', 'data-unfolded-link', 'data-target-url', 'data-origin-url'];
   const pickHref = el => {
     if (!el || !el.getAttribute) return '';
     for (const a of LINK_ATTRS) {
@@ -9423,7 +9128,7 @@ function normalizePastedLinks(root) {
     return '';
   };
   const mark = a => { a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); };
-  // 1) <a> 补 href（飞书常见 <a data-href> / 缺 href / 只有 data-lark-data）
+  // 1) <a> 补 href（常见 <a data-href> / 缺 href / URL 在 data-* 属性里）
   Array.from(root.querySelectorAll('a')).forEach(a => {
     if (a.closest('.wiki-link, .doc-ref-link, .cc-chip, .file-blk, .code-blk')) return;
     const href = pickHref(a);
@@ -9444,10 +9149,10 @@ function normalizePastedLinks(root) {
     el.replaceWith(a);
   });
 }
-/* V4.5.10：飞书等外部文档的「带序号标题」复制出来是 ol > li > hN，飞书里显示的是单级序号 1. / 2. / 3.（各层级各自顺排）。
-   云猫原生带序号标题按层级拼多级（h1=3. / h2=3.1），直接套用会把飞书顶层的 h2 垫成 1.1。
-   粘贴时给这类外部标题打 data-flat-num，编号按飞书原样单级显示，后续手工重新/继续/修改编号仍可用。 */
-/* V4.5.12：飞书复制的列表会带内联 style="list-style-type: decimal / disc / ..."，
+/* 外部文档的「带序号标题」复制出来是 ol > li > hN，外部文档里显示的是单级序号 1. / 2. / 3.（各层级各自顺排）。
+   云猫原生带序号标题按层级拼多级（h1=3. / h2=3.1），直接套用会把顶层的 h2 垫成 1.1。
+   粘贴时给这类外部标题打 data-flat-num，编号按外部文档原样单级显示，后续手工重新/继续/修改编号仍可用。 */
+/* 外部文档复制的列表会带内联 style="list-style-type: decimal / disc / ..."，
    会覆盖 .editor ul/ol 的 list-style:none，导致原生 ::marker 与云猫自绘的 ::before 序号/圆点同时显示（双序号、双圆点）。
    粘贴清洗时移除外部列表的内联 list-style* 样式，统一由云猫自己的列表标记渲染。 */
 function stripPastedListStyles(root) {
@@ -9466,7 +9171,6 @@ function stripPastedListStyles(root) {
 }
 function markPastedHeadingNumbers(root) {
   root.querySelectorAll('ol > li > h1, ol > li > h2, ol > li > h3, ol > li > h4, ol > li > h5, ol > li > h6').forEach(h => {
-    if (h.closest('.feishu-board-ph')) return;
     h.setAttribute('data-flat-num', '1');
   });
 }
@@ -9481,10 +9185,9 @@ function sanitizeHTML(html) {
       if (a.name === 'src' && /^javascript:/i.test(a.value)) n.removeAttribute('src');
     });
   });
-  // 从语雀 / 飞书 / 网页复制来的原生表格与图片，转成云猫自己的块组件
+  // 从外部文档 / 网页复制来的原生表格与图片，转成云猫自己的块组件
   normalizePastedTables(tpl);
   normalizePastedImages(tpl);
-  normalizePastedBoards(tpl);
   normalizePastedCode(tpl);
   normalizePastedInlineCode(tpl);
   normalizePastedCallouts(tpl);
@@ -9493,7 +9196,7 @@ function sanitizeHTML(html) {
   stripPastedListStyles(tpl);
   markPastedHeadingNumbers(tpl);
   normalizePastedFontStyles(tpl);
-  // 标记外部图片：粘贴后异步转存本地（飞书图片链接会过期）
+  // 标记外部图片：粘贴后异步转存本地（临时图片链接会过期）
   tpl.querySelectorAll('img').forEach(im => im.setAttribute('data-paste-img', '1'));
   return tpl.innerHTML;
 }
@@ -9507,10 +9210,10 @@ function normalizePastedTables(root) {
     const firstRow = table.querySelector('tr');
     const n = firstRow ? firstRow.cells.length : 0;
     if (!n) { table.remove(); return; }
-    // 飞书/语雀表格列宽：清 style 前先读 colgroup col 或首行单元格的宽度。
-    // V4.5.9：统一换算成 px 并给每列保底宽度 —— 旧做法按比例压进 100% 容器，飞书宽表（或带超窄列的表）
+    // 外部文档表格列宽：清 style 前先读 colgroup col 或首行单元格的宽度。
+    // 统一换算成 px 并给每列保底宽度 —— 旧做法按比例压进 100% 容器，宽表（或带超窄列的表）
     // 粘进较窄的笔记栏后，窄列会被挤到十几像素、逐字换行、整行高度暴涨；
-    // 现在按 px 保留原宽、窄列抬到可读下限，总宽超出容器时由 .tbl-scroll 横向滚动（和飞书一样可以左右拖）。
+    // 现在按 px 保留原宽、窄列抬到可读下限，总宽超出容器时由 .tbl-scroll 横向滚动（可以左右拖）。
     const readW = el => {
       const st = el.getAttribute('style') || '';
       const m = /(?:^|;)\s*width\s*:\s*([\d.]+)\s*(px|%)?/i.exec(st);
@@ -9620,241 +9323,6 @@ function normalizePastedImages(root) {
       fig.appendChild(img);
       im.parentNode.replaceChild(fig, im);
     });
-}
-
-/* ---------------- 飞书画板自动转图片（飞书开放平台 OAuth + 画板导出接口） ---------------- */
-const FEISHU_OAUTH_PORT = 17832;
-const FEISHU_OAUTH_REDIRECT = 'http://127.0.0.1:17832/feishu-callback';
-const FEISHU_BOARD_SCOPE = 'board:whiteboard:node:read offline_access';
-
-function feishuAppConfigured() {
-  const s = state.settings || {};
-  return !!(String(s.feishuAppId || '').trim() && String(s.feishuAppSecret || '').trim());
-}
-function feishuUserAuthValid(a) {
-  const now = Date.now();
-  a = a || {};
-  return !!((a.accessToken && (a.expiresAt || 0) > now + 60000) || (a.refreshToken && (a.refreshExpiresAt || 0) > now + 60000));
-}
-function feishuAuthSummary() {
-  const s = state.settings || {}, a = s.feishuAuth || {};
-  if (feishuUserAuthValid(a)) {
-    const t = a.expiresAt ? new Date(a.expiresAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
-    return '已授权用户身份' + (t ? `（当前令牌至 ${t}，过期自动续期）` : '');
-  }
-  if (feishuAppConfigured()) return '已填应用凭据（未授权用户；仅能访问应用有权限的画板）';
-  return '未配置';
-}
-function feishuAccessReady() {
-  if (!feishuAppConfigured()) return false;
-  return feishuUserAuthValid(state.settings.feishuAuth) || true; // 有应用凭据可先尝试 tenant_access_token 兜底
-}
-function feishuAuthExpiredMsg(e) {
-  const m = String(e && e.message || e || '');
-  if (/HTTP 401|HTTP 403|99991663|99991668|99991672|permission|无权限|权限|forbidden|unauthorized/i.test(m)) {
-    return m + '（请确认已开通 board:whiteboard:node:read 权限并完成用户授权，且该账号有画板访问权限）';
-  }
-  return m;
-}
-async function feishuStoreTokenResponse(v, prev) {
-  const now = Date.now(), a = Object.assign({}, prev || {});
-  if (v && v.access_token) { a.accessToken = v.access_token; a.expiresAt = now + (Number(v.expires_in) || 7200) * 1000; }
-  if (v && v.refresh_token) { a.refreshToken = v.refresh_token; a.refreshExpiresAt = now + (Number(v.refresh_token_expires_in) || 2592000) * 1000; }
-  a.updatedAt = now;
-  state.settings.feishuAuth = a; persist();
-  return a;
-}
-async function ensureFeishuBoardAccess(force) {
-  if (!inTauriShell()) return null;
-  const s = state.settings || {};
-  const appId = String(s.feishuAppId || '').trim(), appSecret = String(s.feishuAppSecret || '').trim();
-  if (!appId || !appSecret) return null;
-  const now = Date.now();
-  let a = s.feishuAuth || {};
-  if (!force && a.accessToken && (a.expiresAt || 0) > now + 60000) return { token: a.accessToken, kind: 'user' };
-  if (a.refreshToken && (a.refreshExpiresAt || 0) > now + 60000) {
-    try {
-      const v = await tauriInvoke('feishu_oauth_refresh', { appId, appSecret, refreshToken: a.refreshToken });
-      if (v && v.access_token) { const na = await feishuStoreTokenResponse(v, a); return { token: na.accessToken, kind: 'user' }; }
-    } catch (e) { console.warn('[feishu] 刷新用户令牌失败，尝试应用身份', e); }
-  }
-  let tc = s.feishuTenantCache || {};
-  if (!force && tc.token && (tc.expiresAt || 0) > now + 60000) return { token: tc.token, kind: 'tenant' };
-  try {
-    const v = await tauriInvoke('feishu_tenant_token', { appId, appSecret });
-    if (v && v.tenant_access_token) {
-      tc = { token: v.tenant_access_token, expiresAt: now + (Number(v.expire) || 7200) * 1000 };
-      state.settings.feishuTenantCache = tc; persist();
-      return { token: tc.token, kind: 'tenant' };
-    }
-  } catch (e) { console.warn('[feishu] 获取应用令牌失败', e); }
-  return null;
-}
-async function feishuFetchWhiteboardImage(token) {
-  let access = await ensureFeishuBoardAccess(false);
-  if (!access) throw new Error('请先在 设置 → 飞书画板 填写应用并授权飞书账号');
-  try {
-    return await tauriInvoke('feishu_whiteboard_image', { whiteboardId: token, accessToken: access.token });
-  } catch (firstErr) {
-    const msg = String(firstErr && firstErr.message || firstErr || '');
-    if (!/HTTP 401|99991663|99991668|unauthorized|令牌过期|invalid.*token/i.test(msg)) throw firstErr;
-    // 令牌失效：清掉缓存后刷新/重取一次
-    if (access.kind === 'user' && state.settings.feishuAuth) {
-      state.settings.feishuAuth.accessToken = '';
-      if ((state.settings.feishuAuth.expiresAt || 0) > Date.now()) state.settings.feishuAuth.expiresAt = 0;
-      state.settings.feishuTenantCache = null; persist();
-      const next = await ensureFeishuBoardAccess(true);
-      if (next && next.token && next.token !== access.token) {
-        return await tauriInvoke('feishu_whiteboard_image', { whiteboardId: token, accessToken: next.token });
-      }
-    }
-    throw firstErr;
-  }
-}
-/* 从飞书剪贴板 DOM/属性中尽量提取画板 whiteboard_id：
-   兼容 <whiteboard token="...">、data-token、data-whiteboard-id、data-lark-data JSON、画板链接等 */
-function extractWhiteboardToken(el) {
-  if (!el || !el.getAttribute) return '';
-  const good = v => {
-    v = String(v || '').trim().replace(/^["']|["']$/g, '');
-    if (!/^[A-Za-z0-9_-]{8,128}$/.test(v)) return '';
-    if (/^(true|false|null|undefined|board|whiteboard|empty)$/i.test(v)) return '';
-    return v;
-  };
-  for (const attr of ['token', 'data-token', 'data-whiteboard-id', 'data-board-token', 'whiteboard-id', 'whiteboardid', 'data-whiteboard-token']) {
-    const v = good(el.getAttribute(attr));
-    if (v) return v;
-  }
-  const rawAttrs = el.outerHTML || '';
-  const pats = [
-    /(?:whiteboard[_-]?id|board[_-]?token|whiteboardToken|token)\s*[:=]\s*["']([A-Za-z0-9_-]{8,128})["']/i,
-    /["']?(?:whiteboard_?id|board_?token)["']?\s*:\s*["']([A-Za-z0-9_-]{8,128})["']/i,
-    /https?:\/\/[^"'\s]*(?:\/board\/|\/whiteboard\/)([A-Za-z0-9_-]{8,128})/i
-  ];
-  for (const re of pats) {
-    const m = re.exec(rawAttrs);
-    if (m && good(m[1])) return good(m[1]);
-  }
-  for (const attr of ['data-lark-data', 'data-larkdata', 'data-block', 'data-json', 'data-meta']) {
-    const raw = el.getAttribute(attr);
-    if (!raw || raw.length > 500000) continue;
-    try {
-      const root = JSON.parse(raw), stack = [root];
-      while (stack.length) {
-        const x = stack.pop();
-        if (!x || typeof x !== 'object') continue;
-        for (const k of Object.keys(x)) {
-          const v = x[k];
-          if (typeof v === 'string' && /^(token|whiteboard_?id|board_?token)$/i.test(k) && good(v)) return good(v);
-          if (v && typeof v === 'object') stack.push(v);
-        }
-      }
-    } catch (e) { }
-  }
-  return '';
-}
-function replaceBoardPlaceholderWithImage(ph, src) {
-  if (!ph || !ph.isConnected || !src) return;
-  const cell = ph.closest && ph.closest('td,th');
-  if (cell) {
-    const img = document.createElement('img');
-    img.className = 'cell-img'; img.src = src; img.alt = '';
-    img.style.cssText = 'max-width:100%;height:auto;vertical-align:middle;border-radius:4px;margin:2px 0';
-    ph.replaceWith(img);
-    return;
-  }
-  const fig = document.createElement('figure');
-  fig.className = 'blk img-blk';
-  fig.contentEditable = 'false';
-  fig.dataset.w = 'orig';
-  fig.innerHTML = `<img src="${esc(src)}" alt=""><figcaption contenteditable="true"></figcaption>`;
-  ph.replaceWith(fig);
-  try { initBlock(fig); } catch (e) { }
-}
-async function autoConvertFeishuBoardPlaceholder(ph, opts) {
-  opts = opts || {};
-  if (!ph || !ph.isConnected || ph._fbBusy) return;
-  const token = ph.dataset.boardToken;
-  if (!token) return;
-  if (state.settings.feishuBoardAuto === false && !opts.manual) return;
-  if (!inTauriShell()) {
-    if (opts.manual) toast('飞书画板自动转图片需要在桌面版中使用');
-    return;
-  }
-  const access = await ensureFeishuBoardAccess(false);
-  if (!access) {
-    if (opts.manual) toast('请先在 设置 → 飞书画板 填写应用并授权飞书账号');
-    return;
-  }
-  if (!ph.isConnected) return;
-  ph._fbBusy = true; ph.classList.add('is-loading');
-  const titleEl = $('.fbp-title', ph), descEl = $('.fbp-desc', ph);
-  const oldTitle = titleEl ? titleEl.textContent : '', oldDesc = descEl ? descEl.textContent : '';
-  if (titleEl) titleEl.textContent = '正在将飞书画板转为图片…';
-  if (descEl) descEl.textContent = '正在通过飞书开放平台获取画板预览图，请稍候';
-  try {
-    let dataUrl = await feishuFetchWhiteboardImage(token);
-    if (!/^data:image\//i.test(String(dataUrl || ''))) throw new Error('飞书返回的不是图片数据');
-    if (pasteImgCompressOn()) { try { dataUrl = await compressPastedImageDataUrl(dataUrl, pasteImgQualityPct()); } catch (e) { } }
-    const src = await saveAssetIfDesktop(dataUrl, 'feishu-board-' + Date.now().toString(36) + '.' + extForDataUrl(dataUrl));
-    if (!ph.isConnected) return;
-    replaceBoardPlaceholderWithImage(ph, src);
-    markDirty();
-    toast('已自动将飞书画板转为图片');
-  } catch (err) {
-    if (!ph.isConnected) return;
-    const msg = feishuAuthExpiredMsg(err);
-    if (titleEl) titleEl.textContent = '飞书画板自动转图片未成功';
-    if (descEl) descEl.textContent = msg + '。可点「重试」，或点「选择图片插入」手动选择从飞书导出的图片。';
-    const retry = $('[data-board-fetch]', ph);
-    if (retry) retry.textContent = '重试';
-    ph.dataset.boardFail = '1';
-    if (opts.manual) toast('飞书画板转图片失败：' + msg);
-  } finally {
-    ph._fbBusy = false; ph.classList.remove('is-loading');
-  }
-}
-function autoConvertFeishuBoardPlaceholders(root) {
-  if (state.settings.feishuBoardAuto === false) return;
-  if (!inTauriShell() || !feishuAppConfigured()) return;
-  $$('.feishu-board-ph[data-board-token]', root || editor()).forEach(ph => {
-    if (ph._fbBusy || ph._fbAutoStarted || ph.dataset.boardFail === '1') return;
-    ph._fbAutoStarted = true;
-    autoConvertFeishuBoardPlaceholder(ph, {});
-  });
-}
-
-/* 飞书文档里的「画板 / 白板 / 思维笔记」块：飞书剪贴板不提供内容（只有占位），无法直接变成文字。
-   - 若剪贴板里带了预览图 <img>（前面的 normalizePastedImages 已转成 .img-blk）：拆掉画板外壳，保留图片；
-   - 否则换成引导占位块，提供「选择图片插入」按钮，把从飞书导出的 PNG / 截图一键换成本地图片块。 */
-function normalizePastedBoards(root) {
-  const SEL = 'whiteboard,lark-whiteboard,' +
-    '[data-block-type="board"],[data-block-type="whiteboard"],[data-block-type="mindnote"],[data-type="board"],[data-type="whiteboard"],' +
-    '[class*="docx-board"],[class*="board-block"],[class*="whiteboard"],[class*="lark-board"],[class*="docx-mindnote"],' +
-    '[data-whiteboard-id],[data-board-token],[data-whiteboard-token]';
-  Array.from(root.querySelectorAll(SEL)).forEach(el => {
-    if (!root.contains(el)) return;
-    if (el.closest('.img-blk, .code-blk, .callout')) return;
-    if (el.querySelector('img[src], .img-blk')) {   // 有真实图片：只拆外壳
-      const frag = document.createDocumentFragment();
-      while (el.firstChild) frag.appendChild(el.firstChild);
-      el.replaceWith(frag);
-      return;
-    }
-    const token = extractWhiteboardToken(el);
-    const ph = document.createElement('div');
-    ph.className = 'blk feishu-board-ph';
-    ph.contentEditable = 'false';
-    ph.setAttribute('data-board-ph', '1');
-    if (token) ph.dataset.boardToken = token;
-    ph.innerHTML = '<span class="fbp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="12.5" rx="2"/><path d="M8 20.5h8M12 17v3.5"/><path d="M8.5 12l2.2-2.6 2 2.2 1.6-1.8 1.9 2.2"/></svg></span>' +
-      '<div class="fbp-main"><div class="fbp-title">' + (token ? '检测到飞书画板（正在尝试转成图片）' : '飞书画板未随文字一起粘贴') + '</div>' +
-      '<div class="fbp-desc">' + (token ? '已识别画板 Token。配置并授权飞书后会自动下载画板图片；也可以点右侧「转图片」重试，或手动选择导出图片。' : '飞书画板的内容不在剪贴板文字里。在飞书画板右上角「⋯ → 导出为图片 / 复制为图片」，回到这里直接粘贴图片；或点右侧按钮选择导出的 PNG / 截图。') + '</div></div>' +
-      (token ? '<button class="fbp-btn fbp-retry" data-board-fetch="1" type="button">转图片</button>' : '') +
-      '<button class="fbp-btn" data-board-pick="1" type="button">选择图片插入</button>' +
-      '<button class="fbp-del" data-board-del="1" type="button" title="删除这个提示块" aria-label="删除这个提示块">×</button>';
-    el.replaceWith(ph);
-  });
 }
 
 /* =========================================================
@@ -10188,7 +9656,7 @@ function setChipRemind(chip, remind) {
   refreshDateChip(chip);
   markDirty();
 }
-/* ===== 语雀风格日历面板：正文日期控件与数据表日期单元格共用 ===== */
+/* ===== 日历面板：正文日期控件与数据表日期单元格共用 ===== */
 function calendarHTML() {
   return `<div class="dp">
     <div class="dp-hd">
@@ -15127,7 +14595,7 @@ function initHeadingFold(root) {
     // 不在这里绑定 onclick：按钮会被序列化进文档，重新加载后事件属性会丢失。
     // 统一走 editor 上的事件委托 handleFoldClick（见 initEditor 绑定）。
     ;
-    h.insertBefore(btn, h.firstChild);   // 放在标题最前面（飞书式），不遮挡左侧浮动手柄
+    h.insertBefore(btn, h.firstChild);   // 放在标题最前面，不遮挡左侧浮动手柄
   });
 }
 /* 标题收起范围：从标题之后开始，直到「下个同级或更高级标题」为止；没有就到文档末尾。
@@ -15217,84 +14685,9 @@ function handleFoldClick(e) {
   }
   return false;
 }
-/* 飞书画板粘贴占位的「选择图片插入」：选一张导出的 PNG / 截图，替换成云猫的本地图片块 */
-function initBoardPlaceholders(root) {
-  $$('.feishu-board-ph', root).forEach(ph => {
-    // 兼容历史笔记里已保存的占位块（旧 HTML 没有快速删除按钮）：渲染时补上「×」删除按钮
-    if (!$('[data-board-del]', ph)) {
-      const addDel = document.createElement('button');
-      addDel.className = 'fbp-del'; addDel.type = 'button'; addDel.dataset.boardDel = '1';
-      addDel.title = '删除这个提示块'; addDel.setAttribute('aria-label', '删除这个提示块');
-      addDel.textContent = '×'; ph.appendChild(addDel);
-    }
-    if (ph.dataset.boardToken && !$('[data-board-fetch]', ph)) {
-      const pickBtn = $('[data-board-pick]', ph);
-      const fbBtn = document.createElement('button');
-      fbBtn.className = 'fbp-btn fbp-retry'; fbBtn.type = 'button'; fbBtn.dataset.boardFetch = '1'; fbBtn.textContent = '转图片';
-      if (pickBtn) pickBtn.parentNode.insertBefore(fbBtn, pickBtn); else ph.appendChild(fbBtn);
-    }
-    if (ph._bound) return;
-    ph._bound = true;
-    const btn = $('[data-board-pick]', ph);
-    const del = $('[data-board-del]', ph);
-    const fetchBtn = $('[data-board-fetch]', ph);
-    if (fetchBtn) {
-      fetchBtn.addEventListener('mousedown', e => e.preventDefault());
-      fetchBtn.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); autoConvertFeishuBoardPlaceholder(ph, { manual: true }); });
-    }
-    if (del) {
-      del.addEventListener('mousedown', e => e.preventDefault());
-      del.addEventListener('click', e => {
-        e.preventDefault(); e.stopPropagation();
-        if (!ph.isConnected) return;
-        const prev = ph.previousElementSibling, next = ph.nextElementSibling;
-        const parent = ph.parentElement;
-        ph.remove();
-        if (parent && parent.tagName === 'TD' || (parent && parent.tagName === 'TH')) {
-          if (!parent.textContent.trim() && !parent.querySelector('img,table,.blk,.todo-item')) parent.innerHTML = '<br>';
-          try { placeCaretAtStart(parent); } catch (err) { }
-        } else if (prev && editor().contains(prev)) {
-          try { placeCaretAtEnd(prev); } catch (err) { }
-        } else if (next && editor().contains(next)) {
-          try { placeCaretAtStart(next); } catch (err) { }
-        }
-        markDirty();
-        try { buildOutlineSoon(); } catch (err) { }
-        toast('已删除画板提示', 800);
-      });
-    }
-    if (!btn) return;
-    btn.addEventListener('mousedown', e => e.preventDefault());
-    btn.addEventListener('click', e => {
-      e.preventDefault(); e.stopPropagation();
-      const inp = document.createElement('input');
-      inp.type = 'file'; inp.accept = 'image/*';
-      inp.onchange = () => {
-        const f = inp.files && inp.files[0];
-        if (!f || !ph.isConnected) return;
-        const rd = new FileReader();
-        rd.onload = async () => {
-          const src = await saveAssetIfDesktop(rd.result, f.name || 'board.png');
-          if (!ph.isConnected) return;
-          const fig = document.createElement('figure');
-          fig.className = 'blk img-blk';
-          fig.contentEditable = 'false';
-          fig.innerHTML = `<img src="${esc(src)}" alt=""><figcaption contenteditable="true"></figcaption>`;
-          ph.replaceWith(fig);
-          try { initBlock(fig); } catch (err) { }
-          markDirty();
-          toast('已用图片替换画板占位');
-        };
-        rd.readAsDataURL(f);
-      };
-      inp.click();
-    });
-  });
-}
 function initAllBlocks(root) {
-  initBoardPlaceholders(root);
   try { initInlineIcons(root); } catch (e) { }
-  // 表格单元格里的图片统一按 .cell-img 处理（旧文档/飞书粘贴的表格图片也能选中、双击看大图）
+  // 表格单元格里的图片统一按 .cell-img 处理（旧文档/外部粘贴的表格图片也能选中、双击看大图）
   $$('.table-blk td img, .table-blk th img', root).forEach(im => im.classList.add('cell-img'));
   // 兼容旧文档：把历史遗留的原生复选框转成待办块
   normalizeTodos(root);
@@ -15457,7 +14850,7 @@ function exportMarkdown() {
 }
 function backupAll() {
   flushEditor();
-  const payload = { app: 'yuque-offline', version: 1, exportedAt: new Date().toISOString(), data: state };
+  const payload = { app: 'cloudcat-notes', version: 1, exportedAt: new Date().toISOString(), data: state };
   const d = new Date();
   const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
   download(`云猫笔记-备份-${stamp}.json`, JSON.stringify(payload, null, 2), 'application/json');
@@ -15649,19 +15042,14 @@ function syncSubAppThemes() {
   const mn = subFrameWin('#mindnote iframe.mn-frame');
   if (mn && mn.MindNote && mn.MindNote.setTheme) { try { mn.MindNote.setTheme(t); } catch (e) { } }
   const bd = subFrameWin('#boardDoc iframe.board-frame');
-  if (bd && bd.FeishuBoard) {
-    try { bd.FeishuBoard.setTheme(t); } catch (e) { }
-  } else if (bd && bd.DB) {
-    try {
-      const cur = ((bd.DB.state.doc.settings || {}).theme) || 'light';
-      if (cur !== t) { const btn = bd.document.querySelector('#btnTheme'); if (btn) btn.click(); }
-    } catch (e) { }
+  if (bd && bd.CloudBoard) {
+    try { bd.CloudBoard.setTheme(t); } catch (e) { }
   }
   // 笔记内嵌画布（预览态）同步主题
   document.querySelectorAll('#editor iframe.cv-inline-frame, iframe.cv-board-frame').forEach(fr => {
     try {
       const w = fr.contentWindow;
-      if (w && w.FeishuBoard) w.FeishuBoard.setTheme(t);
+      if (w && w.CloudBoard) w.CloudBoard.setTheme(t);
     } catch (e) { }
   });
   const td = subFrameWin('#todoPane iframe.todo-frame');
@@ -15853,7 +15241,7 @@ function bindChrome() {
     if (docEl) openDoc(docEl.dataset.id, { allowDeleted: state.view === 'trash' });
   });
 
-  // 正文块右键菜单（语雀风格）
+  // 正文块右键菜单
   $('#editor').addEventListener('contextmenu', e => {
     const blk = e.target.closest('#editor > *');
     if (!blk) return;
@@ -16372,7 +15760,7 @@ let lastBackupAt = 0;
 
 function idbOpen() {
   return new Promise((res, rej) => {
-    const r = indexedDB.open('yuque-offline-fs', 1);
+    const r = indexedDB.open('cloudcat-notes-fs', 1);
     r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('kv')) r.result.createObjectStore('kv'); };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
@@ -16441,7 +15829,7 @@ async function ensureDirPermission() {
 async function chooseBackupDir() {
   if (!FS_OK) { toast('当前浏览器不支持文件夹写入，请用 Chrome 或 Edge'); return; }
   try {
-    const h = await window.showDirectoryPicker({ id: 'yuque-backup', mode: 'readwrite', startIn: 'documents' });
+    const h = await window.showDirectoryPicker({ id: 'cloudcat-backup', mode: 'readwrite', startIn: 'documents' });
     backupDir = h;
     await idbSet('backupDir', h);
     backupStatus = 'ready';
@@ -16471,7 +15859,7 @@ async function runBackup(reason = 'auto') {
     const versDir = await root.getDirectoryHandle('版本', { create: true });
     const stamp = stampStr();
 
-    const payload = { app: 'yuque-offline', version: 2, exportedAt: new Date().toISOString(), data: state };
+    const payload = { app: 'cloudcat-notes', version: 2, exportedAt: new Date().toISOString(), data: state };
     await writeTextFile(root, `全部数据-${stamp}.json`, JSON.stringify(payload, null, 2));
 
     // 目录索引
@@ -16658,14 +16046,14 @@ async function exportDocImage(doc) {
 async function exportAllMarkdown() {
   if (!FS_OK) { toast('当前浏览器不支持批量写文件，请用 Chrome 或 Edge'); return; }
   try {
-    const dir = await window.showDirectoryPicker({ id: 'yuque-md', mode: 'readwrite', startIn: 'documents' });
+    const dir = await window.showDirectoryPicker({ id: 'cloudcat-md', mode: 'readwrite', startIn: 'documents' });
     flushEditor();
     let n = 0;
     for (const d of docsLive()) {
       await writeTextFile(dir, safeFileName(d.title) + '.md', docToMarkdown(d));
       n++;
     }
-    toast(`已导出 ${n} 篇 Markdown，可直接拖进 ima / 语雀 / Obsidian`);
+    toast(`已导出 ${n} 篇 Markdown，可直接导入其他 Markdown 笔记软件`);
   } catch (e) {
     if (e.name !== 'AbortError') toast('导出失败：' + e.message);
   }
@@ -17202,6 +16590,117 @@ function bindSyncCenterSettings(box) {
   if (logBtn) logBtn.onclick = () => openSyncLogModal();
 }
 
+/* =========================================================
+   检查更新（开源版：GitHub Releases）
+   ========================================================= */
+const GITHUB_REPO = 'superxu001/cloudcat-notes';
+const GITHUB_RELEASES_PAGE = `https://github.com/${GITHUB_REPO}/releases/latest`;
+
+function parseVerTag(tag) {
+  const m = String(tag || '').trim().match(/^v?(\d+)\.(\d+)\.(\d+)/i);
+  return m ? [+m[1], +m[2], +m[3]] : null;
+}
+function cmpVerTag(a, b) {
+  const pa = parseVerTag(a), pb = parseVerTag(b);
+  if (!pa || !pb) return 0;
+  for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1;
+  return 0;
+}
+function desktopPlatformKey() {
+  const ua = `${navigator.platform || ''} ${navigator.userAgent || ''}`.toLowerCase();
+  if (ua.includes('mac')) return 'macos';
+  if (ua.includes('win')) return 'windows';
+  return 'other';
+}
+function pickDesktopAsset(assets) {
+  const list = (assets || []).filter(a => a && a.name && a.url);
+  const pick = re => list.find(a => re.test(a.name));
+  const plat = desktopPlatformKey();
+  if (plat === 'macos') return pick(/macOS.*\.dmg$/i) || pick(/macOS.*\.zip$/i);
+  if (plat === 'windows') return pick(/windows.*setup\.exe$/i) || pick(/windows.*\.exe$/i);
+  return null;
+}
+function desktopNotice(title, descHtml) {
+  return new Promise(resolve => {
+    openModal(`<h3>${esc(title)}</h3><p>${descHtml}</p><div class="modal-acts"><button class="mbtn primary" data-ok>知道了</button></div>`, b => {
+      $('[data-ok]', b).onclick = () => { closeModal(); resolve(true); };
+    });
+    $('#modalMask').onclick = e => { if (e.target.id === 'modalMask') { closeModal(); resolve(true); } };
+  });
+}
+let desktopUpdateChecking = false;
+async function checkDesktopUpdate(btn) {
+  if (desktopUpdateChecking) return;
+  if (!inTauriShell()) { toast('仅桌面客户端支持检查更新'); return; }
+  const st = $('#setUpdateStatus');
+  const setSt = (text, tone) => {
+    if (!st) return;
+    st.textContent = text || '';
+    st.style.color = tone === 'err' ? 'var(--danger)' : (tone === 'ok' ? 'var(--brand)' : '');
+  };
+  desktopUpdateChecking = true;
+  if (btn) { btn.disabled = true; btn.textContent = '检查中…'; }
+  setSt('正在从 GitHub 检查更新…', '');
+  try {
+    const rel = await tauriInvoke('github_latest_release');
+    const tag = String((rel && rel.tag) || '').trim();
+    if (!parseVerTag(tag)) throw new Error('未获取到有效版本号');
+    if (cmpVerTag(tag, APP_VERSION) <= 0) {
+      setSt(`已是最新版本 ${APP_VERSION}`, 'ok');
+      toast(`已是最新版本 ${APP_VERSION}`);
+      return;
+    }
+    const asset = pickDesktopAsset(rel.assets);
+    const htmlUrl = String(rel.html_url || GITHUB_RELEASES_PAGE).replace(/^http:\/\//i, 'https://');
+    const sizeTxt = asset && asset.size ? `（${fmtSize(asset.size)}）` : '';
+    const plat = desktopPlatformKey();
+    const platLabel = plat === 'macos' ? 'macOS' : (plat === 'windows' ? 'Windows' : '当前系统');
+    const act = await new Promise(resolve => {
+      openModal(`
+        <h3>发现新版本 ${esc(tag)}</h3>
+        <p>当前版本 ${esc(APP_VERSION)}，最新版本 <b>${esc(tag)}</b>。</p>
+        <p>${asset ? `将下载 ${esc(asset.name)}${sizeTxt} 到系统下载目录。` : `最新版本暂未提供 ${esc(platLabel)} 安装包，可前往 GitHub Releases 查看。`}</p>
+        <div class="modal-acts">
+          <button class="mbtn" data-cancel>取消</button>
+          <button class="mbtn" id="updOpenPage">前往 GitHub</button>
+          ${asset ? '<button class="mbtn primary" data-ok>下载更新</button>' : ''}
+        </div>`, b => {
+        const done = v => { closeModal(); resolve(v); };
+        $('[data-cancel]', b).onclick = () => done('cancel');
+        const pageBtn = $('#updOpenPage', b);
+        if (pageBtn) pageBtn.onclick = () => { tauriInvoke('open_url', { url: htmlUrl }).catch(() => { }); };
+        const okBtn = $('[data-ok]', b);
+        if (okBtn) okBtn.onclick = () => done('download');
+      });
+      $('#modalMask').onclick = e => { if (e.target.id === 'modalMask') resolve('cancel'); };
+    });
+    if (act !== 'download' || !asset) return;
+    openModal(`<h3>正在下载 ${esc(tag)}</h3><p>正在下载 ${esc(asset.name)}${sizeTxt}，请稍候…</p>`);
+    let saved = '';
+    try {
+      saved = await tauriInvoke('github_download_update', { url: asset.url, fileName: asset.name, sha256: asset.sha256 || '' });
+    } catch (e) {
+      await desktopNotice('下载失败', esc(String(e && e.message ? e.message : e)));
+      return;
+    }
+    const tip = plat === 'macos' ? '打开后把「云猫笔记」拖入「应用程序」并替换旧版本。' : '运行安装程序完成覆盖安装。';
+    const openIt = await confirmBox({
+      title: `v${tag.replace(/^v/i, '')} 下载完成`,
+      desc: `安装包已保存到：<br><span style="word-break:break-all">${esc(saved)}</span><br><br>${tip}`,
+      ok: '打开安装包',
+      danger: false
+    });
+    if (openIt) {
+      try { await tauriInvoke('open_path', { path: saved }); } catch (e) { toast('无法打开安装包：' + (e && e.message || e)); }
+    }
+  } catch (e) {
+    setSt('检查更新失败：' + (e && e.message ? e.message : e), 'err');
+  } finally {
+    desktopUpdateChecking = false;
+    if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = '检查更新'; }
+  }
+}
+
 function openSettings() {
   const s = state.settings;
   const avNow = accountAvatarUrl();
@@ -17333,13 +16832,6 @@ function openSettings() {
       <div class="set-row">
         <div class="st"><b>画板</b><span>新建画板，或在笔记中插入画布</span></div>
         <label class="sw"><input type="checkbox" id="boardSw" ${(s.boardOn !== false ? 'checked' : '')}><i></i></label>
-      </div>
-      <div class="set-row">
-        <div class="st"><b>画板方案</b><span>新版功能更完整；已有画板自动兼容，可随时切回</span></div>
-        <select id="boardScheme">
-          <option value="feishu" ${boardScheme() === 'feishu' ? 'selected' : ''}>新版 · 飞书画板</option>
-          <option value="legacy" ${boardScheme() === 'legacy' ? 'selected' : ''}>老版 · 原画板</option>
-        </select>
       </div>
     </div>
 
@@ -17494,137 +16986,19 @@ function openSettings() {
         <div class="st"><b>云猫笔记</b><span>本地优先的桌面笔记，数据存在本机</span></div>
         <span class="ver-badge">${APP_VERSION}</span>
       </div>
+      ${inTauriShell() ? `<div class="set-row">
+        <div class="st"><b>检查更新</b><span id="setUpdateStatus">从 GitHub 获取最新版本并下载安装包</span></div>
+        <button class="mbtn" id="setCheckUpdate">检查更新</button>
+      </div>` : ''}
       <div class="set-row">
         <div class="st"><b>帮助与快捷键</b><span>查看快捷键与功能说明</span></div>
         <button class="mbtn" id="setHelp">查看</button>
       </div>
       <details class="changelog">
         <summary>更新日志</summary>
-        <div class="cl-item"><b>v1.1.0</b><span>开源版同步更新：升级 PC 与移动端最新能力——项目/需求/待办/日程/人员同步修复、笔记编辑前实时拉取、默认不加载图片并显示占位图标、仅 Wi‑Fi 自动同步、OSS 只读/编辑态与同步日志、移动端可切换的毛玻璃悬浮底栏、App 内检查更新与下载安装、Android 12+ 冷启动直达过渡页；桌面提醒支持系统级本地通知；默认启用虚构示例数据，可随时关闭或一键删除。</span></div>
+        <div class="cl-item"><b>v1.2.0</b><span>① 新增检查更新：PC 端「设置 → 关于」可检查 GitHub 最新版本并下载对应平台安装包（带 SHA-256 校验）；移动端支持应用内检查更新，页面包热更新免重装，或下载安装新版 APK；② 代码清理：移除旧版重复画板与历史遗留代码，统一使用新版画板；③ 移除第三方品牌命名，统一为云猫笔记自有文案。</span></div>
+        <div class="cl-item"><b>v1.1.0</b><span>开源版同步更新：升级 PC 与移动端最新能力——项目/需求/待办/日程/人员同步修复、笔记编辑前实时拉取、默认不加载图片并显示占位图标、仅 Wi-Fi 自动同步、OSS 只读/编辑态与同步日志、移动端可切换的毛玻璃悬浮底栏、App 内检查更新与下载安装、Android 12+ 冷启动直达过渡页、手机端问题修复与体验优化。</span></div>
         <div class="cl-item"><b>v1.0.0</b><span>基线版：云猫笔记 PC 端与移动端源码基线快照。</span></div>
-        <div class="cl-item"><b>V4.27.0</b><span>同步与媒体修复：① 修复同步媒体 HTML 内联本地路径遇空格被截断的问题（Application Support），并让笔记正文变更或旧版首次上传时强制刷新含图片的媒体对象，修复手机端图片路径错误 / 图片不更新；② 配套移动端 4.27.0-mobile.1：项目需求/待办/日程/人员同步修复、编辑笔记前实时拉取、默认不加载图片并显示图片占位图标、同步中心支持仅 Wi-Fi 自动同步 / OSS 只读与编辑态 / 同步日志。</span></div>
-        <div class="cl-item"><b>V4.26.0</b><span>① 笔记正文日期提醒改为扫描全部未删除笔记，并纳入 macOS 系统级后台通知（支持事件发生时 / 提前 5 分钟 / 15 分钟 / 30 分钟 / 1 小时 / 2 小时 / 1 天 / 2 天），到点应用内卡片 + 系统通知，点击系统通知回到对应笔记并高亮日期；② 设置-手机同步新增「同步日志」（局域网/OSS 操作记录），OSS 配置完整后以只读信息展示、点「编辑」修改，自动上传不再在笔记中弹「已同步 OSS」提示；③ 设置：提醒移入「功能」并改名「到期提醒」，「桌面与提醒」改为「快捷键」，精简全部介绍文案，补充保存版本数量与保存频次说明；④ 项目看板条目右侧「在 xx 中查看」改为纯查看图标。</span></div>
-        <div class="cl-item"><b>V4.25.0</b><span>① 待办到期提醒升级系统级本地通知：到点在后台也由 macOS 系统通知弹出，支持到期时 / 提前 5 分钟 / 30 分钟 / 1 小时 / 1 天，点击通知回到对应待办，同时保留应用内提醒卡片；② 项目面板优化：参与人改为「人员」，去掉各 Tab 多余说明文案，「关联已有 X」统一为「关联 X」并去除空状态重复按钮；点击项目人员可直接打开联系人详情并继续编辑；③ 需求卡片改为状态色 1px 整体边框 + 右侧较窄浅色渐变，去掉左侧粗色竖线与弧线；④ 配套移动端 4.24.1-mobile.4：左缘右滑交还 Android 系统返回，页面内右滑呼出全局侧边栏。</span></div>
-        <div class="cl-item"><b>V4.24.1</b><span>修复电脑端局域网同步服务：监听 socket 非阻塞标志被继承导致手机 POST 请求头与请求体分包发送时读取失败（os error 35）；同步前请重启电脑端 App 到 V4.24.1。手机端 4.24.0-mobile.1 无需重装。</span></div>
-        <div class="cl-item"><b>V4.24.0</b><span>双通道增量同步：① 新增阿里云 OSS 云同步：内容寻址实体清单 + 不可变增量包 + 定期全量快照 + 图片对象分离；电脑保存后自动上传（串行化上传避免并发写乱序号），手机连 Wi-Fi 可定时/回前台自动拉取增量，也可在同步中心手动拉取；② 保留并升级局域网扫码同步：新增 v2 增量计划 /api/v2/plan，按手机基线只下发变更/删除，多网卡可切换电脑地址；③ 手机端三方合并：电脑修改应用、手机修改保留、双方冲突保留手机版并生成「电脑冲突版」、电脑删除且手机未改才软删、图片可选下载/后续补下；同步写入前 VACUUM INTO 整库备份 + 单事务提交，失败回滚；④ 设置 → 手机同步支持「局域网扫码 / 阿里云 OSS」切换与 OSS 配置/检测/保存/立即上传，关闭设置不再停掉同步服务。</span></div>
-        <div class="cl-item"><b>V4.23.1</b><span>手机同步稳定性修复：① 同步服务改为每个连接独立线程处理，慢客户端不再阻塞后续请求；快照响应在客户端支持时启用 gzip 压缩（大库可显著缩小传输体积），并延长发送超时；② 二维码面板新增「电脑地址」显示，提示手机 IP 前三段需与电脑地址一致（访客 Wi-Fi 或移动数据会连接超时）；③ 配合手机端延长同步超时并在超时提示中显示实际连接的电脑地址与排查步骤；④ 电脑端只读快照逻辑不变，不会修改电脑数据。</span></div>
-        <div class="cl-item"><b>V4.23.0</b><span>手机同步·二维码：① 设置新增「手机同步」分区，点击「生成同步二维码」会在电脑本机启动只读局域网同步服务（随机端口 + 一次性同步码），并显示二维码；重新生成、停止或关闭设置都会让旧码失效；② 手机端用「扫一扫」扫描二维码后，可选择「覆盖手机端」或「与手机端数据合并」，以及是否同步图片（关闭后不传输图片、数据更小更快）；③ 同步范围覆盖笔记、目录、历史版本、日程、小记、待办、项目、联系人与设置，电脑端数据只读快照，不会修改电脑数据；④ 同步服务停止后端口立即关闭。</span></div>
-        <div class="cl-item"><b>V4.22.0</b><span>待办到期提醒改为应用内通知：① 到点在云猫笔记窗口内弹出提醒卡片（显示任务标题、提醒提前量、到期时间与备注），支持「查看待办」直达任务或「知道了」关闭；② 不再调用 macOS 系统「提醒事项」及任何系统提醒 / 通知权限，移除相关权限声明与原生依赖；③ 设置中的「待办到期提醒」开关与「测试提醒」按钮改为应用内通知；④ 应用启动后自动检查，每 15 秒巡检一次，窗口回到前台时立即补查，重开应用仅补最近 2 小时内错过的提醒。</span></div>
-        <div class="cl-item"><b>V4.21.2</b><span>需求卡片状态线收尾：左侧状态色竖线向下延伸并绕过左下圆角，沿底边对称形成弧形并逐渐收窄消失；顶部与底部延伸长度略微缩短，整体上下协调；浅色 / 深色主题同步适配。</span></div>
-        <div class="cl-item"><b>V4.21.1</b><span>需求卡片状态样式再调整：① 去掉整卡彩色粗描边，外框改为极浅状态色细边，框内保持无底色；② 左侧状态标记改为 3px 竖线，绕过左上圆角沿顶边形成弧形并逐渐收窄消失，不再向底边延伸；③ 浅色 / 深色主题同步适配，hover 仅轻微加深边框并保留柔和阴影。</span></div>
-        <div class="cl-item"><b>V4.21.0</b><span>桌面体验迭代：① 需求卡片改为彩色描边，左侧状态色条向上下两侧延伸并逐渐收窄融入边框，去掉整卡明显底色；② 待办侧栏顶部新增「待办」标题与未完成计数；③ 设置中隐藏「快捷入口」与「飞书画板」入口；④ 新增全局快捷键设置（默认 ⌥⌘N，支持录制、关闭、恢复默认），可唤起或隐藏云猫笔记主窗口；⑤ 待办新增到期提醒：日期面板可选择提醒时间（到期时 / 提前 10 分钟 / 30 分钟 / 1 小时 / 1 天 / 不提醒），全天待办按当天 09:00 提醒；到点写入 macOS 系统「提醒事项」的「云猫笔记」列表并响铃，设置中可开关并创建测试提醒。</span></div>
-        <div class="cl-item"><b>V4.20.1</b><span>需求卡片与主R交互优化：① 需求卡片主R由整行徽章改为「主R」小头像+角色角标（产 / 研 / 测），并入信息行展示，不再单独占一行，悬浮与读屏仍保留完整「角色：姓名」；② 新建 / 编辑需求的主R改为可搜索组合框，支持按姓名、角色、部门过滤，点击或方向键 + 回车选择，支持一键清空，Esc 仅收起候选层；③ 需求卡片按状态使用浅色边框 + 同色系浅底，左侧状态色条加粗到 4px，强化待评审 / 开发中 / 测试中 / 已上线等状态区分（浅色与深色主题均已适配）。</span></div>
-        <div class="cl-item"><b>V4.20.0</b><span>需求主R（需求维度）：① 新建 / 编辑需求新增「主R」三列，可分别选择产品主R、研发主R、测试主R（候选来自项目成员与联系人）；② 主R保存在每条需求自身的 mainRoles 中，不同需求互不影响（同一个人可在 A 需求是产品主R、B 需求不是），不改变参与人员列表；③ 需求卡片展示对应主R徽章，全局搜索支持按主R姓名或角色命中需求；④ 批量导入支持 productOwner / devOwner / qaOwner 以及「产品主R / 研发主R / 测试主R」中文表头，旧需求数据自动兼容；⑤ 撤销联系人维度的主R属性，主R只属于需求。</span></div>
-        <div class="cl-item"><b>V4.19.1</b><span>项目模块细节优化：① 新建 / 编辑需求弹窗去掉各字段下方说明文案，预计上线日期缩短为与实际开始 / 结束时间同宽；② 项目页「编辑项目」「批量导入」按钮改为仅展示图标（保留悬浮提示与无障碍标签）；③ 项目概览「关联资源」中需求、笔记、待办、日程、参与人的数量与标题同行展示，摘要仍换行。</span></div>
-        <div class="cl-item"><b>V4.19.0</b><span>项目模块全局搜索（参考语雀交互）：① 项目侧栏搜索框改为放大镜图标按钮，点击或按 ⌘K / Ctrl+K 打开居中搜索弹层；② 支持按项目名称 / 项目编号、需求名称 / 需求编号（REQ-xx）搜索，并可跨全部项目搜索需求与待办模块的全部待办（不再局限于当前项目）；③ 搜索结果按「项目 / 需求 / 待办」分组并高亮命中关键词，支持 ↑↓ 切换、↵ 打开、Esc 或点击遮罩关闭；④ 点击项目结果回到项目概览，点击需求或已关联待办跳转到所属项目的对应页签并定位高亮，未关联待办直接打开待办模块对应任务；⑤ 项目列表不再受已废弃搜索框的旧关键词过滤。</span></div>
-        <div class="cl-item"><b>V4.18.0</b><span>项目「需求」页签细节优化：① 修复窄窗口下工具栏「分组 / 排序」下拉菜单被容器裁剪、文字显示不全的问题，菜单按可用空间自动左 / 右对齐；② 「更多状态」支持多选（待评审 / 已排期 / 已取消），菜单保持展开并显示多个勾选，已选状态在筛选行以胶囊展示、可单独移除，与主筛选互斥；③ 排序新增「需求名称」正序 / 倒序；④ 需求搜索从工具栏移到需求标题行，默认仅显示放大镜图标，点击后展开完整搜索框并自动聚焦，清空并失焦后自动收起；更新内容 V4.18.0</span></div>
-        <div class="cl-item"><b>V4.17.0</b><span>项目「需求」页签体验升级：① 修复需求编辑弹窗内容较长时无法滚动、底部按钮被截断的问题；② 需求卡片支持双击打开编辑；③ 简化卡片「更多」菜单，去掉「复制链接」；④ 分组支持按状态或按预计上线时间（月份）；⑤ 排序支持按开始时间、结束时间、预计上线时间、创建时间的正序与倒序；⑥ 优化引用笔记与引用链接展示，链接改为精简名称显示并保留完整链接提示，避免撑宽卡片；⑦ 页头「新建需求」旁新增「批量导入」，支持粘贴或选择文件导入 JSON / CSV / TSV，并在弹窗中提供 JSON 示例与字段说明；更新内容 V4.17.0</span></div>
-        <div class="cl-item"><b>V4.16.0</b><span>日程模块优化：① 外部订阅日程详情隐藏飞书日历同步的邮件地址（不再展示 no-reply 邮箱）；② 参与者列表支持收起 / 展开，人数较多时默认收起显示头像堆叠与 +N，点击标题可展开查看并关联联系人；③ 本地日程支持设置参与人，可从猫笔记联系人中搜索、多选、移除；保存飞书日程到本地日历时同步保存全部参与人（已关联联系人优先用联系人姓名）；④ 本地创建的日程支持删除（带二次确认）；⑤ 外部日程弹窗去掉底部「关闭」按钮与说明文案，仅保留来源旁的「外部日历」标注；⑥ 修复日程等独立模块页面最右侧仍会误触笔记大纲的问题；更新内容 V4.16.0</span></div>
-        <div class="cl-item"><b>V4.15.0</b><span>日程模块升级：① 日程左侧栏新增「订阅日历」列表，已订阅的外部日历集中展示，勾选即可显示或隐藏对应日程（隐藏不停止同步），并支持快捷进入订阅管理；② 参考飞书日历重构外部订阅日程详情弹窗，展示彩色标题、时间与星期、视频会议入口及链接复制、地点、组织者、参与者人数与接受/拒绝/未回复统计、状态角标、备注与来源，支持浅色与墨黑主题；③ 外部日程的组织者/参与者可关联猫笔记联系人（支持按姓名/邮箱自动匹配，也可手动搜索更换或取消关联）；④ 外部日程支持一键「保存到本地日历」，保存后可在日程中直接编辑，已关联的联系人会一并保留；同步扩展 ICS 解析，支持 ORGANIZER、多个 ATTENDEE 以及会议链接提取；更新内容 V4.15.0</span></div>
-        <div class="cl-item"><b>V4.14.1</b><span>修复飞书 CalDAV 日历订阅报「无权限访问该日历（HTTP 403）」：日历发现阶段遇到根路径 403 时不再直接报错，自动按飞书方式请求 PROPFIND /calendars/（Depth:1）获取真实日历路径，也支持直接填写完整日历地址；拉取日程改为 calendar-query + calendar-multiget 批量获取事件详情，避免飞书对单个事件 / 集合 GET 返回 403，空日历不再回退 GET；同步失败时错误提示补充完整地址格式与 CalDAV 专用密码指引；设置中的飞书配置说明同步更新；更新内容 V4.14.1</span></div>
-        <div class="cl-item"><b>V4.14.0</b><span>项目「需求」页签按新设计稿重构样式：需求页头精简为一句汇总；主筛选仅保留全部/开发中/测试中/已上线，其余状态收进「更多状态」；支持搜索需求并按状态分组折叠；卡片改为三行低噪音结构（Key + 标题 + 状态胶囊/更多菜单，优先级 + 实际日期/预计上线/浅底头像组，仅有关联资源时显示资源行），去掉缺失占位与说明文案；已上线需求不再整卡染绿，仅保留绿色状态轨与胶囊；同步适配墨黑主题；更新内容 V4.14.0</span></div>
-        <div class="cl-item"><b>V4.13.0</b><span>项目模块优化：参与人唯一负责人（负责人标记与角色统一，切换负责人后旧负责人自动改为成员，负责人始终置顶且不可直接改角色）；需求状态更醒目（状态胶囊与卡片左侧色条按状态着色，已上线需求在编号前显示绿色「已上线」标记并高亮卡片，已取消需求置灰划线）；更新内容 V4.13.0</span></div>
-        <div class="cl-item"><b>V4.12.0</b><span>项目需求与项目关联自动同步：保存需求时，需求中选择的 PRD 文档自动加入项目的「笔记」列表，需求参与人员（含项目成员、联系人与手动填写的参与人）自动加入项目的「参与人」列表；已存在的文档与成员自动去重，不会重复添加，也不会删除项目里已有的关联；保存后提示同步结果；更新内容 V4.12.0</span></div>
-        <div class="cl-item"><b>V4.11.1</b><span>修复侧边栏与右侧区域状态不一致时点击左侧文档不生效的问题：在项目模块（以及联系人、小记、待办、日程、日历等独立视图）中点击侧边栏文档时，统一先切回「全部文档」并关闭对应模块面板，再打开文档，侧边栏高亮与右侧内容保持一致；更新内容 V4.11.1</span></div>
-        <div class="cl-item"><b>V4.11.0</b><span>① 项目需求看板：参与人员仅展示头像图标，鼠标悬停显示完整姓名，卡片不再平铺姓名文字（超过 6 人折叠为 +N，悬停查看其余人员）；② 需求新增「预计上线日期」：编辑弹窗使用云猫笔记标准日历面板，卡片展示预计上线日期并对逾期未上线需求高亮提醒；③ 新增快捷入口：展开侧边栏时在底部「设置」同一行显示仅图标快捷入口，点击与侧边栏对应导航效果一致，支持「＋」弹层添加/移除、右键移除，同时在主区域底部提供悬浮快捷栏；④ 设置新增「快捷入口」分区：可选择快捷入口展示在侧边栏、底部快捷栏、两处同时展示或都不展示，并可勾选要显示的入口，配置自动保存；更新内容 V4.11.0</span></div>
-        <div class="cl-item"><b>V4.10.1</b><span>项目「需求」编辑体验优化：① 参与人员改为搜索式人员选择器（参考项目参与人组件），支持从项目成员与联系人中按姓名/角色/部门/邮箱搜索并多选，已选人员以胶囊展示可随时移除，选择后保留表单中未保存的内容；② PRD 文档改为可搜索的文档选择器（参考项目关联笔记选择器），支持按文档标题/文件夹搜索并单选，选中后以卡片展示可更换或取消关联；更新内容 V4.10.1</span></div>
-        <div class="cl-item"><b>V4.10.0</b><span>① 项目日期控件升级：项目、里程碑、待办、日程、需求中的日期字段统一替换为云猫笔记标准日历面板（与正文/数据表日期控件一致），不再使用系统原生日期选择器；② 新建项目后自动生成默认里程碑（按项目起止日期分布，底层模板同样生成基础节点），里程碑支持点击或悬停编辑名称、日期与完成状态；③ 项目新增「需求」页签，用于管理项目下的子需求：支持需求状态流转（待评审/已排期/开发中/测试中/已上线/已取消）、优先级、参与人员、PRD 文档或外部链接、实际起止时间与说明，支持状态筛选、行内改状态、编辑与删除；概览页同步汇总需求数量与逾期提醒，项目示例数据补充需求示例；更新内容 V4.10.0</span></div>
-        <div class="cl-item"><b>V4.9.0</b><span>① 新增「项目」模块：可在 设置 → 功能 中开启（默认关闭），侧边栏出现「项目」入口，支持项目阶段/进度看板、里程碑、关联笔记、参与人、待办与日程，并随宿主主题在浅色与墨黑深色之间切换；② 项目模块与笔记、待办、日程、联系人打通：可从项目内新建笔记/待办/日程并自动关联，也可点击关联项直接打开对应笔记、待办或日程；③ 笔记中「@ 提及 → 日程」的日程列表改为按开始时间倒序排列（最新日程在前）；更新内容 V4.9.0</span></div>
-        <div class="cl-item"><b>V4.8.0</b><span>① 新增「墨黑」主题：设置 → 主题模式可选择 浅色 / 墨黑 / 跟随系统，原深色模式整体替换为墨黑色板（主背景 #13161c、侧栏 #171a22、浮层 #1e2129、分割线 #2b2f39、强调蓝 #6b93ff），并兼容旧版深色设置；② 小记、待办、联系人模块同步墨黑主题：小记深色配色与全局统一；联系人补全深色适配（列表、资料卡、搜索筛选、相关笔记、编辑/确认弹窗、预览与 Toast），修复深色下联系人仍显示浅色的问题；③ 待办标签改为胶囊样式，参考笔记标签使用圆角浅蓝底 + 蓝色文字；④ 修复点击笔记中的图片或高亮块、代码块等组件时，光标/页面突然跳到笔记最后面的问题；⑤ 墨黑主题下降低笔记正文图片（含表格内图片）亮度，避免夜间浏览刺眼；更新内容 V4.8.0</span></div>
-        <div class="cl-item"><b>V4.7.4</b><span>待办模块深色模式配色与云猫笔记全局深色主题统一：沿用全局深蓝灰背景、更深的侧栏底色、蓝色选中态与强调色，以及对应的文字、分割线和浮层配色；更新内容 V4.7.4</span></div>
-        <div class="cl-item"><b>V4.7.3</b><span>待办侧栏目录层级优化（参考滴答清单）：工作区作为一级分组加粗显示，分组之间增加间距；其下清单作为二级条目加深缩进、缩小图标与字号，并加入浅色层级引导线；选中清单保持整行圆角高亮，一级与二级的从属关系更清晰；更新内容 V4.7.3</span></div>
-        <div class="cl-item"><b>V4.7.2</b><span>待办详情工具条改为底部停靠式：入口按钮移到详情底部「添加标签」旁（Aa），点击在底部、页脚上方展开紧凑的多行 Markdown 工具条，再次点击隐藏；工具条占用独立底部区域，不再悬浮遮挡描述编辑区；打开时保持编辑区光标与选区，可继续输入 Markdown 实时渲染，或用底部工具条调整选中文字样式；更新内容 V4.7.2</span></div>
-        <div class="cl-item"><b>V4.7.1</b><span>待办描述编辑区对齐滴答清单样式：底部右侧新增「Aa 文本样式···」按钮，点击展开/收起 Markdown 工具条，点击外部自动收起；编辑区直接输入 Markdown 语法即时生效，补齐 - [ ] 待办清单快捷输入、直接输入 [ ] 生成待办清单，以及清单项内回车继续创建下一条勾选项、空项回车退出清单；修复空节点光标定位问题；更新内容 V4.7.1</span></div>
-        <div class="cl-item"><b>V4.7.0</b><span>待办详情改为实时预览编辑器：描述区输入 Markdown 即时渲染（标题、加粗/斜体/下划线/删除线/高亮、待办清单、无序/有序列表、引用、代码块、分割线、链接、附件、日期），支持 # / - / 1. / > / [ ] 行首快捷输入与行内语法自动转换、工具栏快捷键（⌘/Ctrl+B/I/U/K）、剪贴板 Markdown 粘贴、清单勾选；Markdown 格式工具条不再常驻，点击「Aa 格式」按钮浮现、点击外部收起；看板视图支持调整任务顺序：卡片可拖拽同列/跨列排序并显示蓝色插入线，右键菜单新增「上移一位」「下移一位」，排序自动切到手动模式并持久化；更新内容 V4.7.0</span></div>
-        <div class="cl-item"><b>V4.6.0</b><span>待办功能升级：① 详情编辑区新增 Markdown 工具条（展开编辑区、H 标题、加粗、斜体、下划线、删除线、高亮、待办清单、无序/有序列表、分割线、日期时间、链接、代码、引用、插入附件），支持快捷键与 Markdown 预览（标题、高亮、下划线、任务清单、引用、代码、分割线、链接/图片）；② 工作区与清单图标改为统一图标选择面板（推荐、表情符号、系统图标、Iconify、iconfont，支持搜索与本地缓存），点击工作区图标或菜单即可更换；③ 「添加清单」弹窗支持名称、图标、清单颜色、所属工作区，并支持新建/重命名/删除工作区；④ 待办条目右键/更多菜单新增「置顶」「放弃」：置顶任务独立成组置顶显示，放弃任务移入侧栏「已放弃」列表并可一键恢复；修复长描述编辑时与下方子任务/标签重叠的问题；更新内容 V4.6.0</span></div>
-        <div class="cl-item"><b>V4.5.35</b><span>经典独立标题栏高度对齐老版本：顶部窗口标题栏由 50px 调整为 32px，红黄绿按钮、标题文字与下方顶栏/侧栏起始位置与 V4.5.30 保持一致；更新内容 V4.5.35</span></div>
-        <div class="cl-item"><b>V4.5.34</b><span>新增窗口标题栏样式设置：设置 → 外观 → 窗口标题栏可在「侧栏融合」（红黄绿融入侧栏顶部，收起后侧栏 76px 略宽）与「经典独立」（系统工具栏独立占顶部一行，收起后侧栏 48px 很窄，V4.5.30 风格）之间切换，立即生效并持久化保存；经典模式保留顶部标题栏拖拽与双击最大化；更新内容 V4.5.34</span></div>
-        <div class="cl-item"><b>V4.5.33</b><span>侧边栏收起态改版：窄栏宽度调整为与红黄绿窗口按钮区一致（76px），拥有独立浅色底与右侧分割线；去掉顶栏汉堡按钮，展开入口统一为窄栏顶部的展开按钮，顶栏与内容区从窄栏右侧开始；更新内容 V4.5.33</span></div>
-        <div class="cl-item"><b>V4.5.32</b><span>侧边栏收起状态视觉优化：红黄绿窗口按钮所在顶部一行与顶栏统一为同一底色，去掉该行的侧栏竖线与顶栏底线，竖向分割线从顶栏下方开始，消除顶部割裂感；更新内容 V4.5.32</span></div>
-        <div class="cl-item"><b>V4.5.31</b><span>macOS 桌面端标题栏融合：启用原生标题栏浮层，红黄绿三个系统窗口按钮直接融合在侧栏顶部，不再单独占用一行；侧栏顶部预留按钮空间，顶栏与侧栏空白区域可拖拽移动窗口（双击最大化），侧栏收起后自动避让；更新内容 V4.5.31</span></div>
-        <div class="cl-item"><b>V4.5.30</b><span>引入 Iconify 与 iconfont 两套在线图标库：① 笔记「/」功能面板新增「图标」，点击唤起可搜索的图标面板（推荐 / 表情符号 / 预置图标 / Iconify / iconfont，支持关键词搜索与加载更多），选中后作为行内图标插入正文，点击可重新更换或移除；② 高亮提示块的图标面板新增 Iconify / iconfont 两个图标库标签页，支持搜索并选用在线图标，图标 SVG 本地缓存并随块保存，离线也能正常显示；更新内容 V4.5.30</span></div>
-        <div class="cl-item"><b>V4.5.29</b><span>修复新版待办未完成任务带描述时复选框被描述图标替换的问题：未完成任务一律显示复选框（有描述仍保留标题下方摘要与详情查看）；更新内容 V4.5.29</span></div>
-        <div class="cl-item"><b>V4.5.28</b><span>待办方案升级替换：采用新版「滴答清单」待办模块（todo.html）替换原待办方案——左侧清单/工作区/标签导航、摘要/回收站、自然语言快速添加（日期时间/重复/优先级/标签/清单）、任务详情抽屉（描述 Markdown 预览、子任务添加与完成进度、到期/优先级/标签/清单/复制/删除）、列表与看板双视图（可自定义阶段分组、列内快速添加）、拖拽排序、三态主题；宿主数据模型升级到 v2（兼容旧 todoData / todoItems 迁移，新增 workspaces/stages/trash 并自动回写），与云猫笔记原有工具栏/搜索/清单切换/全屏/主题同步保持兼容；更新内容 V4.5.28</span></div>
-        <div class="cl-item"><b>V4.5.27</b><span>飞书画板自动转图片：从飞书文档复制粘贴时识别画板 Token（兼容 whiteboard 标签及其 data 属性 / JSON），在 设置 → 飞书画板 填写飞书自建应用 App ID / App Secret 并授权账号后，自动调用飞书开放平台画板导出接口下载预览图并替换为笔记图片（沿用粘贴图片压缩与本地转存）；未配置或失败时保留占位块，提供「转图片 / 重试」「选择图片插入」「×删除」；支持关闭自动转换开关；更新内容 V4.5.27</span></div>
-        <div class="cl-item"><b>V4.5.26</b><span>兼容历史笔记：之前粘贴保存的「飞书画板未随文字一起粘贴」提示块（旧 HTML 无删除按钮）在打开时自动补上「×」快速删除按钮，点击即可删除这个提示块并恢复光标；更新内容 V4.5.26</span></div>
-        <div class="cl-item"><b>V4.5.25</b><span>① 画板方案升级：新增「新版 · 飞书画板」方案（feishu-board，替换原画板为新版交互：完整图形 / 泳道 / 连线 / 对齐吸附 / 便签等），设置 → 功能 → 「画板方案」可在新版与老版原画板之间切换；已有画板的图形、便签、连线会自动兼容转换显示，可随时切回不丢原数据；新建画板、笔记内嵌画布预览与全屏编辑、主题、模板库、导出均接入新版；② 修复表格单元格里最后一条待办（空待办行）点击无法插入光标的问题；③ 飞书画板粘贴占位提示增加快速删除按钮；更新内容 V4.5.25</span></div>
-        <div class="cl-item"><b>V4.5.24</b><span>设置新增「粘贴」分区：复制外部文档（如飞书）时可开启图片自动压缩（默认开启，最长边 1920px，超大图自动缩小）并设置压缩质量（60% / 70% / 80% / 90%）；粘贴 HTML 外部图片与表格内图片、粘贴图片文件时均自动按设置压缩后保存到本地，保留透明图（WebP/PNG）与 GIF/SVG 原样；桌面端下载外部图片走原图字节→前端压缩→本地存盘；更新内容 V4.5.24</span></div>
-        <div class="cl-item"><b>V4.5.23</b><span>修复鼠标移向左侧功能图标时路径经过空白/其他块导致图标消失或跳动无法点击的问题（增加悬停通道保护与延迟隐藏）；表格内待办按回车新增后按 Tab/Shift+Tab 缩进子任务更兼容 WKWebView（按键目标为单元格时也按选区识别待办）；更新内容 V4.5.23</span></div>
-        <div class="cl-item"><b>V4.5.22</b><span>表格内待办支持 Tab/Shift+Tab 缩进形成子任务（与正文待办一致），去掉待办子任务左侧竖向引导线；表格单元格内的待办、段落、标题等组件悬停时按组件自身定位并显示对应功能图标（与表格外一致）；更新内容 V4.5.22</span></div>
-        <div class="cl-item"><b>V4.5.21</b><span>待办支持多级子任务（语雀式待办大纲）：待办中回车新增同级项，按 Tab 缩进为上一待办的子任务（下一层级），Shift+Tab 退回上一级；Enter 在子任务上继续新增同层级子任务；父任务回车新项插在整个子树之后，原有子任务保持归属；空子任务回车/退格先退回上一级，顶层空待办回车退出为普通段落；子任务层级以 data-level 保存并带左侧层级引导线，兼容历史 margin-left 缩进；更新内容 V4.5.21</span></div>
-        <div class="cl-item"><b>V4.5.20</b><span>修复画布拖动对齐异常：拖动节点时对齐计算误用上一次 pointermove 已改写的位置，导致连续拖动时位移被反复叠加、下方节点实际位置偏移却仍显示与上方对齐的参考线；现改为按拖动起点原始坐标计算，连续拖动后下方组件与上方左/右边缘精确对齐；更新内容 V4.5.20</span></div>
-        <div class="cl-item"><b>V4.5.19</b><span>画板与图形库升级：① 修复笔记内画板块左侧手柄不显示画板图标（改用内联画板 SVG，不再依赖缺失的 svg symbol），并修正悬停定位；② 泳道图补齐 3 种（横向泳道：左侧标题列+双泳道、纵向泳道：顶部标题行+双泳道、泳道矩阵：3列×2行）；③ 流程图图形扩充至 19 种（流程、开始/结束、数据、文档、数据库、直接数据、延迟、预定义流程、手动输入、手动操作、准备、离页连接符、页内连接符、或、合并、汇总连接、内部存储、显示、提取），补齐标准流程图/drawio 常用符号并优化形状面板预览图标；更新内容 V4.5.19</span></div>
-        <div class="cl-item"><b>V4.5.18</b><span>画板细节优化：① 修复新建画板与笔记内嵌画板图形面板图标不显示（主题样式误隐藏图标预览层），图形库完整图标恢复；② 笔记内画板块手柄类型图标改为画板图标（不再误显示正文 T），全屏编辑统一使用新建画板的 studio 界面/工具栏/主题样式；③ 优化画布对齐参考线：仅精确对齐边生成虚线、边缘对齐时不再叠出多余中线、缩放只显示拖动边参考线；④ 优化连接线：从端口连线自动对到目标对侧端口，近似对齐（≤28px）的对侧端口直接直连不弯折，减少无意义折线；⑤ 修复输入 /rq 后日期提醒等面板结果项文字未与图标垂直居中的问题；更新内容 V4.5.18</span></div>
-        <div class="cl-item"><b>V4.5.17</b><span>画板体验修复：① 修复图形面板图标不显示（只隐藏文字标签时误隐藏了预览图标），图形库恢复完整图标网格；② 笔记内嵌画布改为飞书式「预览模式」——默认只渲染画板内容并自适应缩放，隐藏工具栏/缩放条/小地图/属性面板/边框手柄等编辑组件，悬停显示「全屏编辑」入口；③ 修复「全屏编辑」：画板编辑器改为真正全屏（铺满窗口，顶部标题+退出/保存并退出），在编辑器里编辑后点保存即同步回笔记预览与图元计数，无需重载笔记；更新内容 V4.5.17</span></div>
-        <div class="cl-item"><b>V4.5.16</b><span>画板与笔记内嵌画布升级：① 笔记中可直接插入画布（「/」面板选择「画板」，支持搜索），以飞书式内嵌画布在笔记中直接编辑图元/连线/模板/导出，拖动底部可调高度，标题栏一键全屏编辑，编辑结果自动写回笔记并同步图元/连线数量；旧画布块兼容保留；② 画板图形库扩充至 37 种（基础、直线、泳道、流程图、类图分组，支持搜索、图标网格预览），默认宽度统一对齐；③ 移动与缩放组件时支持多边/中线对齐吸附，显示飞书式蓝色虚线对齐参考线（等宽组件左右边同时对齐并限定参考线区间），平移/缩放更顺滑；更新内容 V4.5.16</span></div>
-        <div class="cl-item"><b>V4.5.15</b><span>修复画板 / 思维笔记工具栏中「已保存 12:34」与「模板库」重叠：已保存状态按钮改为自适应宽度（不再受工具栏通用 30px 按钮宽度限制），文字完整显示且不压住后面的按钮；更新内容 V4.5.15</span></div>
-        <div class="cl-item"><b>V4.5.14</b><span>画板 / 思维笔记顶栏精简：去掉右上角独立的已保存+图标按钮区（模板库、导出、全屏等前方不再与之重复）；已保存状态移到模板库按钮之前，整组操作按钮靠右对齐，左侧标题/元信息展示空间更大；更新内容 V4.5.14</span></div>
-        <div class="cl-item"><b>V4.5.13</b><span>画板方案升级：替换为 CloudCat V3.9-R3 新版画板（更完整的流程/思维导图工具栏、模板中心、属性面板、右键菜单、PNG/SVG/JSON 导出与嵌入模式适配），新增画板与笔记内嵌画布共用新方案；兼容已有画板数据（view 的 zoom/scale 自动归一化，不删除任何已有画板内容）；更新内容 V4.5.13</span></div>
-        <div class="cl-item"><b>V4.5.12</b><span>修复飞书列表粘贴后出现双序号/双圆点：飞书剪贴板列表自带内联 list-style-type（decimal/disc 等），会与云猫自绘的列表序号叠加；粘贴时清除外部列表的内联 list-style* 样式，并在编辑器样式中强制列表只使用云猫自绘标记（旧笔记里已粘贴的列表也自动恢复单序号）；更新内容 V4.5.12</span></div>
-        <div class="cl-item"><b>V4.5.11</b><span>修复 macOS 输入法组合输入时光标与预编辑拼音重叠：拼音/双拼输入时原生插入光标偶尔压在最后一个字母中间，现于组合期隐藏原生光标、按选区在预编辑文本末尾绘制同尺寸光标，选字上屏后恢复原生光标；更新内容 V4.5.11</span></div>
-        <div class="cl-item"><b>V4.5.10</b><span>带序号标题编号优化：① 飞书带序号标题兼容——从飞书复制的带序号标题（如 H2 的「1. 背景说明」）粘贴后不再按标题层级垫成「1.1」，按飞书原样单级编号（1. / 2. / 3.，各层级各自顺排）；此前已粘贴、没有带序号一级标题的笔记打开后也会自动改回单级编号；② 编号位数不再被标题层级锁死——「修改编号」可输入任意位数（1、3.1、3.1.2，也支持「一、」这类自定义文本），按输入原样显示，后面的编号按其格式自动顺延（如 h2 改成 1. 后下一个 h2 是 2.，改成 5.1 后下一个是 5.2）；③ 修复「重新编号」点了没反应——单级编号重排为 1.，层级编号在有上级时重排为 上级.1、没有带序号上级时重排为 1.；更新内容 V4.5.10</span></div>
-        <div class="cl-item"><b>V4.5.9</b><span>飞书粘贴三项优化：① 表格列宽适配——粘入的表格列宽统一换算成 px 并给每列 72px 保底宽度，窄列不再被压到逐字换行；总宽超出笔记栏时由表格容器横向滚动（列宽仍可左右拖动调整），比笔记栏窄时等比铺满；② 链接还原——飞书伪链接（缺 href 的 a、class 含 link/hyperlink、data-href / data-url / data-lark-data 等）统一归一化为可点击的链接并保留原文字样式，省略协议的网址自动补 https://；③ 飞书画板——剪贴板带预览图时拆壳保留图片；没有图片时生成占位块，提示在飞书画板「⋯ → 导出为图片 / 复制为图片」后直接粘贴，或点「选择图片插入」选导出的 PNG / 截图一键替换为本地图片块；更新内容 V4.5.9</span></div>
-        <div class="cl-item"><b>V4.5.8</b><span>飞书「引用文档」粘贴修正：飞书文档里的引用文档（蓝色文档图标 + 标题）此前被当作 @ 人员提及转成联系人胶囊（圆点头像 + 粗体名字）；现统一按文档引用识别——带 docx-mention / mention 类但无 @、无用户属性、标题不像人名（排除 2–4 字纯中文姓名与联系人名单）的元素转成蓝色文档链接样式（文档图标 + 标题，带链接时可点击），不再生成人员胶囊；真正的 @ 人员（@文本 / data-user-id / 头像）仍正常转人员胶囊；更新内容 V4.5.8</span></div>
-        <div class="cl-item"><b>V4.5.7</b><span>侧边栏标签去重：进入标签视图后，侧栏顶部的「标签」栏目（色点 + 计数 + 展开收起）与列表区里又渲染一遍的标签云同时出现，造成重复；现统一只保留顶部「标签」栏作为唯一标签入口，列表区只展示所选标签的文档列表与「清除筛选」，未选标签时给出引导提示；选中的标签若排在前 3 之外会自动保留在可见列表里，色点按标签稳定取色；移除不再使用的标签云样式；更新内容 V4.5.7</span></div>
-        <div class="cl-item"><b>V4.5.6</b><span>选中文字浮动工具条按 BT-3.2 规范重构样式：容器 40 高 / 圆角 10 / 1px 描边 / 双层轻浮影；按钮统一 32/40 栅格（单功能 32、带箭头 40、段落按钮 min-width 54、颜色/高亮拆分 26+14）；图标统一 16px / 1.7 描边并做光学校准（列表、对齐、代码、高亮笔），下拉箭头改为 12px 视窗 / 1.6 描边；B/S/I/U 统一 15px/600/20 行盒，Aa 与 A 14.5/600，段落标签 13/500；仅保留 1 条 1×16 分隔线，移除最前面的「清除格式」小笔按钮；补齐 role=toolbar、aria-label 与 title；其他笔记模块样式不变；更新内容 V4.5.6</span></div>
-        <div class="cl-item"><b>V4.5.5</b><span>修复块手柄（左侧功能图标）与对应块未对齐：飞书粘贴的文档整体包在根容器 div 中时，手柄此前按顶层容器计算位置与类型导致与列表项 / 标题错位半行；改为按指针所在的具体语义块（标题、列表项、段落、表格块、代码块、待办、提示块、飞书段落 .ace-line 等）定位手柄、判定类型徽标与悬停高亮，块菜单也作用于当前语义块；更新内容 V4.5.5</span></div>
-        <div class="cl-item"><b>V4.5.4</b><span>文档内普通有序列表的序号热区补齐悬停交互：鼠标移到序号区域时显示与标题序号一致的浅蓝色圆角背景（暗色主题同步适配）并变为手型光标，移开后恢复；更新内容 V4.5.4</span></div>
-        <div class="cl-item"><b>V4.5.3</b><span>修复块手柄悬停高亮范围过大：当文档内容位于容器内时不再给整个容器染浅蓝色，改为精确匹配指针所在的标题 / 段落 / 列表项 / 表格块等具体内容块（并排除编辑器与文档容器本身）；更新内容 V4.5.3</span></div>
-        <div class="cl-item"><b>V4.5.2</b><span>块左侧功能图标（手柄）悬停交互对齐飞书：鼠标移入手柄时当前块区域显示浅蓝色背景高亮，移开手柄或滚动页面自动取消，折叠标题时同步清理高亮；更新内容 V4.5.2</span></div>
-        <div class="cl-item"><b>V4.5.1</b><span>修复列表项内标题（带 1. / 一、序号）的折叠按钮与序号重叠：列表内标题的展开收起三角改为行内排列在标题文字前，不再压住列表序号；笔记正文与文档大纲中 H1–H6 各级标题文字统一使用主文字黑色，不再按层级深浅区分（大纲当前选中项保留高亮色）；飞书行内代码复制到云猫笔记不再丢格式：兼容 code 与飞书 span 行内代码容器，统一转为 code.inline 灰底圆角代码样式；左上角默认头像改用裸色云猫 logo（yunmao-logo-W2-bare-600.png），透明底显示并与「云猫笔记」文字高度对齐；修复飞书复制的带序号标题序号全部变成 1：带序号标题改用跨列表连续计数器，序号与标题同字号同高，折叠三角展示在序号左侧；修复表格单元格内待办框、文字与日期 / 日程 / 提醒胶囊未垂直居中：待办框按首行行高居中（多行文字只对齐第一行），胶囊统一与文字行中线对齐；思维笔记模式移除顶栏的格式工具栏开关、大纲、历史、收藏、查找按钮（保留已保存与更多操作）；带序号标题的序号改为独立可点击区域：悬停显示浅蓝色热区与手型光标，点击弹出设置编号菜单，折叠仍由左侧三角独立触发不重叠；带序号标题支持飞书式多级小数编号（3. / 3.1 / 3.2 / 3.2.1…）：按标题层级自动递进、跨独立列表连续，飞书复制粘贴后编号不再错乱，手工修改编号后后续自动顺延；更新内容 V4.5.1</span></div>
-        <div class="cl-item"><b>V4.5.0</b><span>文档新增「添加云猫」图标：鼠标悬停在标题区时顶部浮现「添加云猫」按钮，点击把「欢迎使用 · 云猫笔记」里的云猫插画添加到当前文档标题右侧；鼠标悬停在云猫上时右上角显示移除按钮，点击即可移除；云猫图标按文档独立保存（doc.cat），欢迎页文档保留原有插画不重复显示按钮，画板 / 思维笔记不显示入口；目录树置顶图钉重绘为与收藏星标等高的紧凑实心造型，两图标间距进一步收紧；更新内容 V4.5.0</span></div>
-        <div class="cl-item"><b>V4.4.0</b><span>交互体验对齐飞书「轻柔」手感：选中文字后浮动工具栏立即弹出（拖选 150ms 防抖，mouseup/keyup 立即弹出）；块手柄悬停只出现手柄、点击才打开块菜单（去掉悬停 380ms 自动弹菜单，高亮块以外点击类型徽标正常冒泡）；常驻格式工具栏默认收起，顶栏新增开关按钮可切换并记住偏好（画板/思维笔记与各工具模块不受影响）；块手柄淡入与位置平滑过渡；斜杠面板紧凑化（最大高度 380px，内部滚动）；选中文字底色减淡；撤销/重做保持滚动位置；切换文档内容区 160ms 淡入；Esc 可真正关闭块菜单；修复设置页头像上传后不回显（设置打开即按当前头像渲染预览，资源地址统一走 normalizeAssetUrl）；已置顶实心图钉高度收紧与收藏星标对齐并缩短两图标间距；更新内容 V4.4.0</span></div>
-        <div class="cl-item"><b>V4.3.2</b><span>已置顶文档的图钉改为实心图标，尺寸与收藏星标对齐（同为 15px / 同高居中）；目录树交互统一：已置顶 / 已收藏的图标常驻标题后且可直接点击取消，未置顶 / 未收藏的仅在鼠标移入时显示线框图标按钮，点击即可置顶 / 收藏；已置顶文档悬停不再重复显示置顶按钮（收藏同理），右键菜单同步补充「收藏 / 取消收藏」；代码块支持收起 / 展开：代码块头部新增折叠按钮，点击收起正文仅保留语言与操作栏，收起状态随文档保存，旧文档 / 粘贴来的代码块自动补齐按钮，收起时复制与导出 Markdown 仍包含完整代码；更新内容 V4.3.2</span></div>
-        <div class="cl-item"><b>V4.3.1</b><span>已置顶文档的图钉改为与收藏同位置的完整图钉图标（标题后展示，取消标题前的图标）；日程看板移除「订阅日历」入口与同步状态提示，订阅管理入口仅保留在设置「功能 → 日历订阅」中（日程内保留刷新同步按钮）；文档大纲 H1–H6 层级徽标改为更浅的灰底浅字，减少对目录文字的视觉干扰；文末「反向引用 / 本文引用」的文档图标统一为左侧目录树同款文档图标；图片大图预览缩放性能优化：缩放 / 拖动合并到每帧一次渲染（requestAnimationFrame），transform 改用 translate3d 触发 GPU 合成层，去掉滚轮缩放时的过渡动画、百分比与状态类仅在变化时更新，连续滚轮缩放与拖动更跟手；更新内容 V4.3.1</span></div>
-        <div class="cl-item"><b>V4.3.0</b><span>表格块菜单「复制」改为写入系统剪贴板（HTML + 纯文本，不再在当前文档里重复一份），可直接粘贴到其他云猫笔记并还原表格 / 代码块 / 图片等块结构（「剪切」同步支持富文本）；日程顶部工具条移除「订阅日历」按钮（保留刷新同步按钮与左侧订阅入口）；图片大图预览支持放大缩小：底部工具栏 −/＋/适应、滚轮以光标为中心缩放、双击在 100% / 200% 间切换、放大后可拖动平移、+/-/0 快捷键；左侧文档目录树支持置顶：点击行内图钉按钮或右键「置顶到顶部」把文档固定到当前文件夹最前，置顶文档始终优先展示；设置新增「文档排序」：手动排序（拖动）/ 创建时间正反序 / 修改时间正反序 / 名称正反序；小记编辑框复用创建框的样式与交互（同一圆角输入框、工具条、发送按钮与字数统计，编辑时可增删图片、使用标签 / 文字样式 / 列表 / 关联文档工具，⌘+Enter 保存、Esc 取消）；修复飞书「引用文档 / @文档」粘贴后被误转为人员胶囊（识别文档引用属性与文档图标，保留为蓝色文档链接）；更新内容 V4.3.0</span></div>
-        <div class="cl-item"><b>V4.2.0</b><span>日程新增 CalDAV 日历订阅：可订阅飞书日历、iCloud、Nextcloud 等 CalDAV 日历或直接订阅 .ics 链接（支持 Basic 认证、PROPFIND 自动发现日历集合、REPORT calendar-query 拉取事件，网络请求由桌面壳发起以绕开跨域限制）；内置 iCalendar 解析：VEVENT 标题/时间/地点/备注、全天与多天事件、TZID 时区换算、RRULE 重复规则（日/周/月/年 + INTERVAL/COUNT/UNTIL/BYDAY/BYMONTHDAY/BYMONTH）、EXDATE 排除与 RECURRENCE-ID 单次改期；同步后的日程以只读形式显示在日/周/月视图（带订阅标识），点击查看详情不进入编辑，本地日程不受影响；日程工具条与左侧新增「订阅日历」入口、立即同步按钮与同步状态，支持多订阅、颜色区分、编辑/删除订阅，启动后与每 15 分钟自动增量同步，失败原因在订阅列表与日程侧栏提示；设置「功能」新增「日历订阅 · 管理」；更新内容 V4.2.0</span></div>
-        <div class="cl-item"><b>V4.1.0</b><span>性能与存储架构升级：笔记正文（doc:&lt;id&gt;）与历史版本（rev:&lt;docId&gt;）从 state 整包 JSON 拆出、按文档增量保存，保存时不再整包序列化/传输/解析上百 MB（正文未变不重写）；历史版本增加全局字符预算（约 12M 字符，最新优先保留）并限制自动快照最短 60 秒一次（修复大文档每次保存都复制整篇快照导致版本暴涨）；启动自动迁移旧数据并后台压缩数据库；输入时「空文档」判定改为 O(1) 快速路径（大文档不再每键扫描全文），拖拽撤销栈上限收紧（40 步 / 4M 字符）；更新内容 V4.1.0</span></div>
-        <div class="cl-item"><b>V4.0.5</b><span>选中文字浮动工具栏视觉对齐「问问豆包」：42px 白底 #FFFFFF、1px #DFE1E4 细边、圆角 6、下方轻阴影；按钮 32×32、图标 16px/1.5px 细线、B/S/I/U 为 500 字重字母、下拉 36×32 且间隔 8、分割线 1×20 仅组间；顺序改为 笔 | Aa 正文▾ 列表▾ 对齐▾ | B S I U 链接 代码 A▾ 高亮▾；文字颜色 A 以字形显示当前色（默认 #D93E31，去掉下划线），高亮只在笔尖局部上色（默认 #FFC60A）；下拉菜单同步为白底细边圆角 8/项高 32；回收站支持右键「清空回收站」（文档右键与空白处右键均可，确认后永久删除回收站全部文档）；更新内容 V4.0.5</span></div>
-        <div class="cl-item"><b>V4.0.4</b><span>选中文字浮动工具栏对齐飞书大字：按钮 42px、图标 26px、B/S/I/U 20px（无衬线粗体）、分隔线 28px、颜色按钮/下拉同步放大；标题、折叠三角、块手柄统一垂直中线对齐（三角按首行中心 0.7em 定位，不再随标题块高度漂移；手柄与三角间距收紧到 8px）；修复联系人「相关笔记」点击打开无反应（统一 openDoc 处理、按标题兜底定位、强制隐藏联系人页并刷新引用数据）；收紧飞书 @ 提及识别：云文档链接标题（如「【示例】业务流程优化」）不再被误转成人员胶囊；更新内容 V4.0.4</span></div>
-        <div class="cl-item"><b>V4.0.3</b><span>表格内图片与文档图片统一手型光标（不再显示放大镜），鼠标悬停与选中均显示浅蓝色框选效果；选中文字的浮动工具栏图标/按钮再次放大（按钮 38px、图标 22px、字重与间距对齐飞书）；修复飞书 @ 提及粘贴后不生成人员胶囊（兼容 @xxx 文本、mention 类无 @ 前缀、嵌套 span 与纯文本 @已知联系人）；修复文档内查找点「下一个」不跳转（按匹配文本精确位置滚动，长表格/大段落内也会跳转）；更新内容 V4.0.3</span></div>
-        <div class="cl-item"><b>V4.0.2</b><span>选中文字浮动工具栏对齐飞书样式（更大的按钮与图标、更清晰的线条/字重、分组间距更舒展）；表格内图片选中改为使用与文档图片一致的工具条（左/中/右对齐、25%–100% 宽度、原始、删除，不再只有放大/删除两个图标）；正文链接点击可直接用系统浏览器打开（拖选文字时不触发），并修复飞书文字链接粘贴丢失（a[href]/data-href 归一化为可点击链接）；更新内容 V4.0.2</span></div>
-        <div class="cl-item"><b>V4.0.1</b><span>修复回收站里的文档点击无法打开（允许在回收站视图查看已删除文档）；飞书复制的表格内图片自动识别为单元格图片（单击浅蓝选中 + 悬浮查看大图/删除，双击直接展开大图）；粘贴外部表格保留飞书列宽比例（读取 colgroup/cell 宽度，无宽度时按首行内容长度估算，不再一律等宽）；整体性能优化：只在联系人页可见时才同步笔记提及到联系人模块（其它页面输入不再触发全量解析）、笔记提及与联系人数据增加缓存与签名对比（无变化不重渲染 iframe/不写库）、联系人模块事件不再触发整页侧栏重建、自动保存防抖延长到 1.2s 降低大文档保存频率；版本号规则调整：无大功能不升大版本，按更新幅度使用 +1 / +0.1 / +0.0.01</span></div>
-        <div class="cl-item"><b>V4.0</b><span>飞书文档复制兼容增强：代码块转为云猫代码块（保留语言）、高亮块转为提示块、@提及转为人员胶囊、清理字体名与极端字号（保留颜色高亮）；复制来的图片自动转存本地（桌面壳走 fetch_image 下载，避免飞书签名链接过期后变成裂图）；表格内图片支持单击选中（浅蓝高亮 + 悬浮工具条：查看大图 / 删除）、双击打开大图预览；修复附件重新打开文档/应用后无法预览或打开（附件块事件丢失，恢复点击预览、预览按钮与下载按钮用系统默认应用打开）；生成基线版本（可导出给其他 Agent 继续开发）；浮动文本工具栏：文字颜色/背景色改为「图标本体 + 独立下拉箭头」（主按钮直接应用上次颜色，箭头才展开调色板），去掉前进/后退，字号移到段落类型之前，符号整体加粗；常驻顶部工具栏尺寸加大一号并加粗线宽；分栏占比只在鼠标移入或拖动时显示（不再常驻）；@ 面板改为「全部 / 人员 / 文档 / 日程」四栏，去掉「同时发送通知」、「提及」改「确定」、搜索文案改「搜索人员/文档/日程」、弹窗右侧留白收紧；高亮块与正文插入的图标预置完整 emoji 分类表（常用推荐 / 笑脸 / 手势 / 人物 / 动物自然 / 食物 / 活动 / 旅行 / 物品 / 符号 / 旗帜，500+ 个）；修复嵌套标题行的块手柄被识别成正文</span></div>
-        <div class="cl-item"><b>V3.9</b><span>生成基线版本（可导出给其他 Agent 继续开发）；浮动文本工具栏：文字颜色/背景色改为「图标本体 + 独立下拉箭头」（主按钮直接应用上次颜色，箭头才展开调色板），去掉前进/后退，字号移到段落类型之前，符号整体加粗；常驻顶部工具栏尺寸加大一号并加粗线宽；分栏占比只在鼠标移入或拖动时显示（不再常驻）；@ 面板改为「全部 / 人员 / 文档 / 日程」四栏，去掉「同时发送通知」、「提及」改「确定」、搜索文案改「搜索人员/文档/日程」、弹窗右侧留白收紧；高亮块与正文插入的图标预置完整 emoji 分类表（常用推荐 / 笑脸 / 手势 / 人物 / 动物自然 / 食物 / 活动 / 旅行 / 物品 / 符号 / 旗帜，500+ 个）；修复嵌套标题行的块手柄被识别成正文</span></div>
-        <div class="cl-item"><b>V3.8</b><span>思维笔记 / 画板工具条去掉左侧模式文字：左侧只留撤销重做，右侧分别放「大纲·分屏·脑图」与「导出」下拉（PNG 2x/1x、SVG、JSON 备份、导入 JSON、保存到本地），并新增内容区全屏；画布默认一屏高；收起态窄栏不再显示画板入口；修复日程点开右侧偶发不加载（编辑区让位 + 滚动归零）；「备份与版本」并入「数据占用」；小记改用 memo.html：关联文档可点击跳转、支持深浅色、卡片超 6 行折叠、搜索框移到顶部，思维笔记/画布/待办/小记全部跟随深浅色（设置新增「跟随系统」），隐藏日历开关；日程隐藏顶栏；待办输入框两行高度并支持 Markdown、备注区加高支持 Markdown 预览、看板按自定义分组（默认未分组、支持拖动排序）、卡片单行标题只留优先级/重复/日期、清单归属工作区、详情日期与优先级小按钮；表格内待办垂直居中；日期弹层提醒勾选加大并可确认；标题折叠按钮移到左侧留白（标题与正文对齐）；块手柄收窄并夹在编辑区内（不越出内容容器）、不影响折叠按钮；日程日视图点空白时段新建（半小时吸附）；表格内待办复选框与首行居中、单元格多行时块手柄按行对齐；表格内日期提醒勾选即变闹钟+时间；选中文字约 0.5s 后弹出带非线性动画的浮动文本工具栏（字号/加粗/斜体/删除线/下划线/对齐/文字色/背景色/链接/行内代码），移开或取消选中即消失；日程日视图点空白时段新建（半小时吸附）；表格内待办复选框与首行居中、单元格多行时块手柄按行对齐；表格内日期提醒勾选即变闹钟+时间；侧栏日历入口移除，功能条仍在输入框底部；待办改用 todo.html（滴答清单方案）作为独立模块：隐藏笔记顶栏、整块主区交给模块（保留自带侧栏/顶栏/详情抽屉），内容铺满仅留 20px 边距，数据托管在笔记里并自动迁移旧待办；目录树区分笔记 / 思维笔记 / 画板图标；小记改版：新增气泡入口图标、隐藏顶栏、富文本编辑（加粗/下划线/删除线/高亮 + 标签、图片、字号、列表、提及）、标签候选下拉、卡片白底分组更清晰；@ 提及面板重做样式（人=圆形头像 + 部门副标题，云文档=彩色圆角图标 + 最近修改，全部/人/云文档/群名片四个 tab、提及按钮与同时发送通知）；日期统一改闹钟提醒样式（本周/下周橙、之后蓝，有时间显示时间，实心/线框区分是否设提醒）；支持 ⌘A 全选笔记正文并补全选中效果；列表空项回车逐级向前缩进、一级转普通文本；插入日期提醒自动打开日历弹窗；高亮块支持「推荐/表情符号/图标」切换表情与移除；新增 2–5 栏分栏容器（栏内可放任意组件、分隔条拖动改占比并显示百分比）；修复「/关键字」一次性上屏不激活组件面板；浮动文本工具栏去掉前进后退、字号移到段落类型前、颜色图标与顶部一致并整体加粗符号；修复嵌套标题行块手柄被识别成正文</span></div>
-        <div class="cl-item"><b>V3.7</b><span>「/」面板按分组 + 分隔线 + 两列网格重排，更紧凑美观（图标规格不变）；底部呼出改为向上翻，展示内容不再被压缩；移除面板中的画板入口，「引用日程」改为工具栏 @ 的「提及」；修复面板按钮上下双提示；画布 / 思维笔记的功能按钮区移到与笔记相同的常驻工具栏行，画布区域跟随设置页宽，并补上标签与更新时间；设置里「日程看板」更名「日程」；修复笔记首行空白块删不掉</span></div>
-        <div class="cl-item"><b>V3.6</b><span>补齐提示块左侧类型图标（原先空白）；点击提示块图标弹出选择器，支持标准 Emoji 与笔记预置图标，选择后保存到文档</span></div>
-        <div class="cl-item"><b>V3.5</b><span>思维笔记改用 mindnote.html 方案（大纲与脑图双向同步、专注/折叠/拖拽）；新增画板文档与「新增画布」笔记块，复用 diagram-board 的流程图/思维导图编辑能力并保存嵌入；思维笔记与画板开关默认开启，去掉流程图开关；附件预览/下载按钮 hover 统一为浅蓝底</span></div>
-        <div class="cl-item"><b>V3.4</b><span>附件图标按 block-icons v1.0 规范重做（25 个 24 网格/1.6 线宽图标、6 组语义底板色，按扩展名自动匹配），新增「预览」按钮并支持用系统默认应用打开；日历可在设置里开关（默认关），日程默认开；收起态窄图标条只展示已开启模块的图标</span></div>
-        <div class="cl-item"><b>V3.3</b><span>思维导图画布与流程画布都加上左侧工具栏、顶部抓手/适应/缩放/全屏工具条，流程图新增基础图形面板；设置功能区增加思维导图与流程图开关，开启后「/」面板显示两个画布入口；新增思维笔记模式（大纲列表与思维导图双向切换，目录树 + 号与右键可创建）</span></div>
-        <div class="cl-item"><b>V3.2</b><span>侧栏栏目支持点击标题收起/再次点击展开（chevron 悬停才出现），去掉标签「＋ 管理」并把「清除筛选」改为横向、默认隐藏；收起态窄图标条不再出现双提示；点击窄条功能改为临时展开，鼠标移出侧栏自动收起，只有点展开按钮才固定；悬停唤出的大纲与顶栏同色融合、去掉明显分隔阴影；设置里新增「删除历史版本」</span></div>
-        <div class="cl-item"><b>V3.1</b><span>APP 图标换成 yunmao-logo-W2-600 圆角蓝底白猫（保留透明角、去掉 macOS 菜单栏空白方块），白色背景备用色系存于图标目录 bare/；小记重构为 flomo 式记录流（#标签自动归类、标签/关键词筛选、置顶、就地编辑、复制、随机回顾、连续记录天数）；待办重构为滴答清单式（智能清单/自定义清单、日期/优先级/备注/星标、快速添加语法、进度与排序、任务编辑弹窗，保留看板/列表双视图）</span></div>
-        <div class="cl-item"><b>V3.0</b><span>目录项加 H1–H6 层级徽章；侧栏标签改紧凑胶囊节省高度；APP 图标换成 yunmao-logo-W2-100 线条猫；工具模块新增「小记」（快速记录+按日归档）与「待办」（分组看板/列表双视图），均可在设置里开关</span></div>
-        <div class="cl-item"><b>V2.11</b><span>补齐数据表图标缺失的 SVG symbol（手柄不再空白）；修复从面板添加人员会跑到表格外的问题（打开面板前保存选区、插入时还原）；智能助手开关移到「功能」分区；保存性能优化（历史快照字数不再解析整篇 DOM、版本查找改单次遍历）</span></div>
-        <div class="cl-item"><b>V2.10</b><span>待办内优先级/日期与文字保持同一行；表格去掉多余滚动条（边框改 outline、滚动条细化）；附件图标改为回形针（与工具栏一致）；设置新增「智能助手」开关（默认关闭）；修复无序↔有序转换压平层级（嵌套列表递归转换 + 补缩进）；修复列表回车后序号不显示与光标丢失；数据表图标改用表格样式并加记录点区分</span></div>
-        <div class="cl-item"><b>V2.9</b><span>标签与更新时间合并到同一行；日期/日程统一为椭圆胶囊（日期浅蓝、日程蓝、提醒橙）；表格字号跟随正文；修复表格列宽把手在合并表头/横向滚动时错位；优先级标识右侧可落光标（点右半边定位、左半边弹菜单）；转为待办时保留优先级/日期/人员等行内控件样式</span></div>
-        <div class="cl-item"><b>V2.8</b><span>有序/无序列表在块左侧显示专用图标（123+横线 / 圆点+横线）；人员信息弹窗头像旁不再重复姓名、去掉底部羽化阴影；日期控件支持勾选「提醒我」并显示为橙色闹钟+相对时间（明天 14:00）；修复表格单元格内无法唤起组件选择器</span></div>
-        <div class="cl-item"><b>V2.7</b><span>性能优化：鼠标跟随改为合并单帧处理（去掉每帧最贵的选区查询、缓存块位置与类型图标）；输入时不再读取 innerText（避免强制重排），空状态判断加缓存；光标变化合并到下一帧；修复拖拽中断后手柄不再出现（dragEl 泄漏）；序号热区取消蓝底与手型光标，折叠后不再残留手型</span></div>
-        <div class="cl-item"><b>V2.6</b><span>人员控件改椭圆胶囊+浅蓝底+圆形头像；有序序号常驻蓝色、点击弹出编号调整；手柄改 6 点图标、折叠箭头统一前置并带提示；列表块类型标识显示 T；插入链接支持「文本+链接」并可直接点击跳转（新增系统浏览器打开命令）；全局弹窗支持 Esc 关闭；文末新增「反向引用 / 本文引用」双标签模块；输入 --- 生成分割线；无序↔有序切换保留全部内容只换序号</span></div>
-        <div class="cl-item"><b>V2.5</b><span>工具栏带箭头按钮改为自适应宽度（修复图标重合）；有序列表序号热区扩大并悬停变蓝、显示「设置编号」提示；标题折叠箭头移到标题前并带收起/展开提示；块左侧手柄显示当前块类型（H1-H6/T/表格等）；鼠标悬停手柄自动弹出块菜单（弹性浮现动画）</span></div>
-        <div class="cl-item"><b>V2.4</b><span>有序列表菜单改为「重新编号/继续编号/修改编号」并去掉修改样式；粘贴/插入图片默认左对齐且不再自动生成 image 图注；修复连续回车序号重叠（空项保证行高、两位数序号加宽）并支持 Shift+Enter 在列表项内换行不新增序号；缓解 WKWebView 首次点击编辑区不出现光标（按下即主动聚焦、弹窗输入框二次聚焦）</span></div>
-        <div class="cl-item"><b>V2.3</b><span>修复优先级图标显示 undefined（补 ICONS.priority/event）；修复表格内引用日程跑到表外（插入前恢复选区）；优先级可插入正文任意位置（光标处而非仅段首）；文档底部新增「引用本文档」反向链接列表（可点击跳转、显示引用上下文）</span></div>
-        <div class="cl-item"><b>V2.2</b><span>修复日程弹窗内标题/地点/备注点进去打不了字（WKWebView 焦点不转移，打开即聚焦首个输入框并释放编辑器焦点）；日期去掉日历组件改为直接输入（支持 2026-12-12 / 12-12 等写法）；笔记中引用日程会自动把该笔记记入日程「关联笔记」，日程弹窗内可点开跳转</span></div>
-        <div class="cl-item"><b>V2.1</b><span>中文顿号、可唤起组件选择器（input 兜底，规避输入法吞键）；组件面板图标与工具栏统一为 17px/1.4；面板「基础」区新增优先级、引用日程；工具栏去掉列表前分隔线、统一分隔间距；日期控件当前年份不再显示年份</span></div>
-        <div class="cl-item"><b>V2.01</b><span>日程看板新增日/周/月三种视图（时间轴、当前时间红线、点空白格按时段新建、月视图每格列日程）；日程日期改用编辑器同款自定义日历；全天开关联动禁用时间；修复设置关闭日程后侧栏入口仍显示（hidden 被 display:flex 覆盖）</span></div>
-        <div class="cl-item"><b>V2.0</b><span>新增日程看板（设置启用、侧栏入口、新建/编辑/删除日程、正文 @ 引用日程）；工具栏移除优先级（改由组件面板 / 插入，任意块可加）、恢复分组；优先级支持移除；中文顿号、与 / 均可唤起组件面板；列表 Tab 缩进改为合法嵌套结构并修复缩进后回车失效</span></div>
-        <div class="cl-item"><b>V1.92</b><span>修复表格内插入人员跑到表格外（弹窗打开前保存选区、插入前恢复）；人员卡片点击改为展示姓名/手机/邮箱/部门/备注并可编辑、可更换；@面板输入不存在姓名可直接新建并插入</span></div>
-        <div class="cl-item"><b>V1.91</b><span>编辑区铺满可视区、空白处点击即可继续输入；标题/目录折叠改事件委托（修复重载后点不动）；设置面板固定高度、右侧独立滚动；工具栏新增优先级标识 P0-P3</span></div>
-        <div class="cl-item"><b>V1.9</b><span>列表编号改用 CSS counter 手动渲染（修复桌面壳 WKWebView 下序号不显示、空项无编号）；文档拖动改为 pointer 事件实现（摆脱 HTML5 DnD 在桌面壳失效）；标题折叠按钮移到标题文字后不再遮挡拖动手柄；目录加「目录」标题可折叠、去虚线下划线</span></div>
-        <div class="cl-item"><b>V1.81</b><span>目录改 [toc] 原生语法、去背景横线；修复列表回车编号丢失；@面板去插入目录项、@唤起组件面板；文档拖动数组重排；文档图标改方框线状；设置改左右模块化布局；去右侧羽化；macOS 隐藏 Dock 图标</span></div>
-        <div class="cl-item"><b>V1.8</b><span>表格拖动留白与列热区修复、选中框改浅；列表快捷输入结构修复；文件夹添加改加号菜单、文件图标线状、文档拖动排序、标题折叠；填色桶色条、附件图标、斜杠添加目录、中文输入法/斜杠面板；@面板人/内容筛选</span></div>
-        <div class="cl-item"><b>V1.71</b><span>去掉段落菜单与工具栏的「引用」、工具栏末尾「清除格式」；列表回车改为生成同级下一项，修复连续回车编号/项目符号丢失</span></div>
-        <div class="cl-item"><b>V1.7</b><span>设置面板精简（去掉导入旧数据/本地存储/批量导出，数据存在哪里改为数据占用）；列表回车生成下级列表；去掉表格工具条；点其他单元格释放行选中；三个颜色按钮合并同组、对齐与列表分隔</span></div>
-        <div class="cl-item"><b>V1.62</b><span>工具栏按语雀样式重排分组：正文/字号在最前，颜色按钮箭头紧贴主体；字号去掉箭头、点击直接设置并支持 8–72px 自定义；引号与分隔线图标改为语雀风格</span></div>
-        <div class="cl-item"><b>V1.61</b><span>修正单元格填色桶图标为油漆桶（不再与高亮笔重复）；统一工具栏图标与下拉箭头尺寸、加大组间分隔，间距更协调</span></div>
-        <div class="cl-item"><b>V1.6</b><span>工具栏图标按 v1.1 规范重做（24 画布 / 17px / 1.4 线宽 / colorBar）；附件按类型展示图标并可点击预览；有序列表改为多级 1./a./i. 编号，点序号可重新编号、继续编号、切换三种样式</span></div>
-        <div class="cl-item"><b>V1.5</b><span>表格宽度改为各列之和写在自身、拖动只影响当前表格不影响其他表格，超宽允许横向滚动并去掉残留手柄线；点单元格不再常驻显示表格工具条；移除工具栏「插入」按钮；单元格填色桶改为带当前色主按钮＋三角下拉，选中整行/整列时可直接填色</span></div>
-        <div class="cl-item"><b>V1.4</b><span>细节按参考图优化：蓝色新建按钮与搜索框等高、去掉 ⌘K 提示；工具栏目移除「更多」，主题与帮助收进设置；面包屑字号收小并加大级别间距；标题下展示标签、右侧只显示更新于与字数；侧栏字号加大、栏目默认常驻展开（去掉折叠箭头）、标签默认前 3 个其余可展开；替换应用图标</span></div>
-        <div class="cl-item"><b>V1.3</b><span>整体 UI 按新版样式调整：左侧入口拆分为「工作区 / 标签 / 工具」三大栏目，标签改为带色点计数列表常驻展示、不常用入口收进工具「更多」；顶部面包屑去掉图标、三级统一字号放大且末级加粗；搜索框加 ⌘K 提示</span></div>
-        <div class="cl-item"><b>V1.2</b><span>表格手柄与选中样式优化：嵌套表格删除按钮常驻表头上方、悬停淡色高亮、上移下移兼容 WKWebView、点单元格直接输入、最右列拖拽整体缩宽；头像预览可更换删除、设置弹窗加关闭、收起态显示头像</span></div>
-        <div class="cl-item"><b>V1.11</b><span>表格行/列手柄按表格内部坐标重新对齐，hover 整行整列高亮，去掉遮挡的原生提示；目录添加按钮、嵌套表格删除、账号区美化</span></div>
-        <div class="cl-item"><b>V1.1</b><span>日期面板重做（语雀风格）、品牌横幅与收起细条、工具栏 @ 提及 / 目录 / 锚点、图片自动并排、全局正文字号、颜色最近使用、单元格背景色</span></div>
-        <div class="cl-item"><b>V1.0</b><span>桌面版首发：本地 SQLite、定时备份 OSS、多级目录、数据表 2.0、日期与人员控件、图片缩放并排</span></div>
       </details>
     </div>
     <div class="modal-acts">
@@ -17646,7 +17020,7 @@ function openSettings() {
     if (calMgr) calMgr.onclick = () => { closeModal(); openCalSubModal(); };
     // 手机同步：局域网扫码 / 阿里云 OSS 云同步
     bindSyncCenterSettings(b);
-    // 左右两栏模块化布局：左侧各模块导航，右侧当前模块内容（参考语雀设置页）
+    // 左右两栏模块化布局：左侧各模块导航，右侧当前模块内容
     (function layoutSettings(box) {
       let secs = $$('.set-sec', box);
       if (secs.length < 2) return;
@@ -17961,56 +17335,10 @@ function openSettings() {
     if (sampleSw) sampleSw.onchange = () => { toggleSampleData(!!sampleSw.checked); };
     const sampleDel = $('#sampleDeleteBtn', b);
     if (sampleDel) sampleDel.onclick = () => { toggleSampleData(false); };
-    const boardSchemeSel = $('#boardScheme', b);
-    if (boardSchemeSel) boardSchemeSel.onchange = () => {
-      flushEditor();
-      state.settings.boardScheme = boardSchemeSel.value === 'legacy' ? 'legacy' : 'feishu';
-      persist();
-      refreshBoardSchemeViews();
-      toast(state.settings.boardScheme === 'legacy' ? '已切换为老版画板方案' : '已切换为新版画板方案（飞书画板）');
-    };
-    bindSw('feishuBoardAuto', 'feishuBoardAuto', '已开启飞书画板自动转图片', '已关闭飞书画板自动转图片');
-    const fAppId = $('#feishuAppId', b), fAppSecret = $('#feishuAppSecret', b), fAuthBtn = $('#feishuAuthBtn', b), fLogout = $('#feishuLogout', b), fState = $('#feishuAuthState', b);
-    const saveFeishuCreds = () => {
-      state.settings.feishuAppId = (fAppId ? fAppId.value : '').trim();
-      state.settings.feishuAppSecret = (fAppSecret ? fAppSecret.value : '').trim();
-      persist();
-    };
-    if (fAppId) fAppId.onchange = () => { saveFeishuCreds(); if (fState) fState.textContent = feishuAuthSummary(); };
-    if (fAppSecret) fAppSecret.onchange = () => { saveFeishuCreds(); if (fState) fState.textContent = feishuAuthSummary(); };
-    if (fLogout) fLogout.onclick = () => {
-      state.settings.feishuAuth = null; state.settings.feishuTenantCache = null; persist();
-      if (fState) fState.textContent = feishuAuthSummary();
-      toast('已断开飞书账号授权');
-    };
-    if (fAuthBtn) fAuthBtn.onclick = async () => {
-      saveFeishuCreds();
-      const appId = state.settings.feishuAppId, appSecret = state.settings.feishuAppSecret;
-      if (!appId || !appSecret) { toast('请先填写飞书 App ID 和 App Secret'); return; }
-      if (!inTauriShell()) { toast('飞书账号授权需要在桌面版中使用'); return; }
-      const prevTxt = fAuthBtn.textContent;
-      fAuthBtn.disabled = true; fAuthBtn.textContent = '等待授权…';
-      try {
-        const authUrl = `https://accounts.feishu.cn/open-apis/authen/v1/authorize?app_id=${encodeURIComponent(appId)}&redirect_uri=${encodeURIComponent(FEISHU_OAUTH_REDIRECT)}&scope=${encodeURIComponent(FEISHU_BOARD_SCOPE)}&state=cloudcat`;
-        const waitP = tauriInvoke('wait_feishu_oauth', { port: FEISHU_OAUTH_PORT, timeoutSecs: 300, path: '/feishu-callback' });
-        await tauriInvoke('open_url', { url: authUrl });
-        toast('已打开飞书授权页面，请在浏览器中点击「授权」…', 2200);
-        const res = await waitP;
-        if (!res || !res.code) throw new Error((res && res.error) || '未获取到授权码');
-        const tok = await tauriInvoke('feishu_oauth_exchange', { appId, appSecret, code: res.code, redirectUri: FEISHU_OAUTH_REDIRECT });
-        if (!tok || !tok.access_token) throw new Error('飞书未返回访问令牌');
-        await feishuStoreTokenResponse(tok, {});
-        state.settings.feishuTenantCache = null; persist();
-        if (fState) fState.textContent = feishuAuthSummary();
-        toast('飞书账号已授权，复制飞书文档时会自动将画板转成图片');
-      } catch (e) {
-        toast('飞书授权失败：' + (e && e.message || e));
-      } finally {
-        fAuthBtn.disabled = false; fAuthBtn.textContent = prevTxt;
-      }
-    };
     const setHelpBtn = $('#setHelp', b);
     if (setHelpBtn) setHelpBtn.onclick = () => { closeModal(); openHelp(); };
+    const setUpdateBtn = $('#setCheckUpdate', b);
+    if (setUpdateBtn) setUpdateBtn.onclick = () => checkDesktopUpdate(setUpdateBtn);
     $('#revKeep', b).onchange = e => { state.settings.revKeep = +e.target.value; pruneRevs(); persist(); renderHistory(); };
     $('#revInterval', b).onchange = e => { state.settings.revInterval = +e.target.value; persist(); };
     const revDel = $('#revDelete', b);
@@ -18354,7 +17682,7 @@ function initBlockHandle() {
   const handle = $('#blkHandle');
   const line = $('#dropLine');
   let hover = null, dragEl = null, dropBefore = null;
-  // 悬停左侧功能图标（块手柄）时，给当前块区域加浅蓝色背景高亮（对齐飞书交互）
+  // 悬停左侧功能图标（块手柄）时，给当前块区域加浅蓝色背景高亮
   let hlBlk = null, hoverHl = null;
   const setBlkHighlight = blk => {
     // 只高亮具体内容块，绝不把编辑器/文档容器整体染色
@@ -18392,7 +17720,7 @@ function initBlockHandle() {
     return v;
   };
   // 解析指针所在的具体语义块（用于手柄定位/类型徽标/悬停高亮）：
-  // 飞书粘贴的文档常被包在根容器 div 中，若直接用顶层容器计算会与当前行错位半行。
+  // 外部粘贴的文档常被包在根容器 div 中，若直接用顶层容器计算会与当前行错位半行。
   const SEMANTIC_BLK_SEL = 'h1,h2,h3,h4,h5,h6,p,li,blockquote,hr,.table-blk,.code-blk,.callout,.todo-item,.db-blk,.img-blk,.file-blk,.toc-blk,.col-blk,.cv-blk,.ace-line';
   const semanticAnchor = (target, blk) => {
     if (!target || !target.closest) return blk;
@@ -18419,7 +17747,7 @@ function initBlockHandle() {
     if (li) return li;
     const basic = target.closest('#editor p,#editor blockquote,#editor .ace-line,#editor hr');
     if (basic) return basic;
-    // 纯文本 div（飞书段落 / 容器内块）：取最近的没有块级子元素的 div
+    // 纯文本 div（外部文档段落 / 容器内块）：取最近的没有块级子元素的 div
     const div = target.closest('#editor div');
     if (div && !div.querySelector('h1,h2,h3,h4,h5,h6,p,li,ul,ol,table,blockquote,div')) return div;
     return blk;
@@ -18525,7 +17853,7 @@ function initBlockHandle() {
       if (inner && inner !== cell && cell.contains(inner)) blk = inner;
     }
     if (!blk) { scheduleHideHandle(240); return; }
-    // 优先用指针所在的具体语义块定位与判定类型；顶层容器（如飞书根 div）本身不作为锚点
+    // 优先用指针所在的具体语义块定位与判定类型；顶层容器（如外部文档根 div）本身不作为锚点
     const anchorBlk = semanticAnchor(target, blk) || blk;
     const topSemantic = anchorBlk === blk && blk.matches && blk.matches(SEMANTIC_BLK_SEL);
     hover = topSemantic ? blk : anchorBlk;
@@ -18649,23 +17977,6 @@ function initBlockHandle() {
 /* =========================================================
    启动
    ========================================================= */
-/* 旧数据里的品牌名迁移（语雀离线版 → 云猫笔记） */
-function migrateBrand() {
-  if (state.settings && state.settings.brandV === 2) return;
-  const fix = t => String(t)
-    .replace(/语雀\s*[·・]\s*离线版/g, '云猫笔记')
-    .replace(/语雀离线版/g, '云猫笔记');
-  let changed = false;
-  (state.docs || []).forEach(d => {
-    if (d.title && /语雀/.test(d.title)) { d.title = fix(d.title); changed = true; }
-    if (d.content && /语雀\s*[·・]?\s*离线版/.test(d.content)) { d.content = fix(d.content); changed = true; }
-  });
-  (state.folders || []).forEach(f => {
-    if (f.name && /语雀/.test(f.name)) { f.name = fix(f.name); changed = true; }
-  });
-  state.settings.brandV = 2;
-  if (changed) persist();
-}
 async function init() {
   // 桌面壳里整条顶栏参与窗口拖拽（WKWebView 不支持时也无副作用）
   if (inTauriShell()) document.body.classList.add('in-tauri');
@@ -18692,7 +18003,6 @@ async function init() {
     persist();
   }
   if (!state.revisions) state.revisions = [];
-  migrateBrand();
   if (!state.settings) state.settings = defaultState().settings;
   if (state.settings.globalHotkeyOn === undefined) state.settings.globalHotkeyOn = true;
   if (!state.settings.globalHotkey) state.settings.globalHotkey = DEFAULT_HOTKEY;

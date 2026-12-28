@@ -1,4 +1,4 @@
-# 云猫笔记 · 桌面版（Tauri）· v1.1.0
+# 云猫笔记 · 桌面版（Tauri）· v1.2.0
 
 本地优先的桌面笔记应用：**HTML 骨架 + 外置 `app.js` 主逻辑**，外层为 Rust 壳（Tauri 2），提供原生 SQLite 存储、自动备份、关窗隐藏（点 Dock 图标唤回）等能力。
 
@@ -6,10 +6,9 @@
 
 - `云猫笔记.html`、`app.js`：主界面与核心逻辑
 - `projects.html`：项目模块（项目、需求、里程碑、人员、关联资源）
-- `todo.html`、`memo.html`、`contacts.html`、`mindnote.html`、`feishu-board.html`：内嵌功能模块
+- `todo.html`、`memo.html`、`contacts.html`、`mindnote.html`、`board.html`：内嵌功能模块
 - `src-tauri/`：Tauri Rust 原生壳与 SQLite / 同步 / 通知实现
 - `scripts/`：构建前资源准备与本地开发服务
-- `tests/`：回归与验证脚本（仅开发使用）
 - 图标资源：`icon-180.png`、`icon-192.png`、`icon-512.png`
 
 ## 开发与构建
@@ -21,7 +20,7 @@ npm run build        # scripts/prepare-web.mjs 同步前端到 dist/，再执行
 
 macOS 下把 `src-tauri/target/release/bundle/macos/云猫笔记.app` 部署到所需运行位置后打开即可。
 
-应用内版本号由 `app.js` 的 `APP_VERSION`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 统一维护（当前 v1.1.0）。
+应用内版本号由 `app.js` 的 `APP_VERSION`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 统一维护（当前 v1.2.0）。
 
 ## 提醒与同步
 

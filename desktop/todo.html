@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>待办 · 滴答清单</title>
+<title>待办</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%234772fa'/%3E%3Cpath d='M9.8 16.4l4 4 8.2-8.6' stroke='%23fff' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='26' cy='7' r='3' fill='%23ff9f1a'/%3E%3C/svg%3E">
 <script>
 (function () {
   try {
-    var t = localStorage.getItem('dida.todo.theme') || 'light';
+    var t = localStorage.getItem('cloudcat.todo.theme') || 'light';
     if (t === 'auto' || !t) t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
     document.documentElement.dataset.theme = t;
     var q = new URLSearchParams(location.search);
@@ -727,11 +727,10 @@ html.is-embed .content-inner{max-width:none;padding-left:12px;padding-right:12px
   <!-- ================= Sidebar (rail + panel) ================= -->
   <aside class="sidebar" aria-label="导航">
     <div class="rail">
-      <div class="rail-logo" title="滴答清单">
+      <div class="rail-logo" title="云猫待办">
         <svg viewBox="0 0 32 32" aria-hidden="true">
-          <circle cx="16" cy="16" r="13" fill="#4772fa"/>
+          <circle cx="16" cy="16" r="13" fill="#3772ff"/>
           <path d="M9.8 16.4l4 4 8.2-8.6" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="26" cy="7" r="3" fill="#ff9f1a"/>
         </svg>
       </div>
       <nav class="rail-top" aria-label="功能">
@@ -892,8 +891,8 @@ html.is-embed .content-inner{max-width:none;padding-left:12px;padding-right:12px
 (function () {
   'use strict';
 
-  const STORE_KEY = 'dida.todo.v1';
-  const THEME_KEY = 'dida.todo.theme';
+  const STORE_KEY = 'cloudcat.todo.v1';
+  const THEME_KEY = 'cloudcat.todo.theme';
   const PARAMS = new URLSearchParams(location.search);
   const DAY = 86400000;
   const WEEK_CN = ['日', '一', '二', '三', '四', '五', '六'];
@@ -1347,7 +1346,7 @@ html.is-embed .content-inner{max-width:none;padding-left:12px;padding-right:12px
       { id: 'seed11', title: '整理设计系统组件库', listId: 'work', order: 6, due: at(5, 15, 0), priority: 1, tags: ['设计', '研发'], createdAt: created(-5) },
 
       { id: 'seed12', title: '设计待办模块的清单视图', listId: 'project', order: 1, due: laterToday(16, 0), priority: 2, createdAt: created(-1),
-        notes: '对照滴答清单桌面版，先把任务行的视觉细节定下来。' },
+        notes: '先把任务行的视觉细节定下来。' },
       { id: 'seed13', title: '宿主集成自测', listId: 'project', order: 2, due: at(1, 11, 0), createdAt: created(-1) },
 
       { id: 'seed14', title: '给绿植浇水', listId: 'life', order: 1, due: laterToday(8, 0), repeat: { type: 'weekly', weekday: (now.getDay() + 2) % 7 }, priority: 1, tags: ['生活'], createdAt: created(-9) },
@@ -1878,7 +1877,7 @@ html.is-embed .content-inner{max-width:none;padding-left:12px;padding-right:12px
     });
   }
 
-  /* ---------- 日期选择器（滴答风格） ---------- */
+  /* ---------- 日期选择器 ---------- */
   const REMIND_OPTIONS = [
     { v: -1, label: '不提醒' },
     { v: 0, label: '到期时提醒' },
@@ -3941,7 +3940,7 @@ html.is-embed .content-inner{max-width:none;padding-left:12px;padding-right:12px
       if (k === 'sync') { emitChange('sync'); toast('已同步到本地'); return; }
       if (k === 'notify') { toast('没有新的提醒'); return; }
       const names = { calendar: '日历', matrix: '四象限', habit: '打卡', focus: '专注' };
-      toast('「' + (names[k] || k) + '」是滴答清单桌面版的完整功能，这个待办模块只包含任务清单');
+      toast('「' + (names[k] || k) + '」是云猫笔记完整版的功能，这个待办模块只包含任务清单');
     });
 
     /* sidebar */

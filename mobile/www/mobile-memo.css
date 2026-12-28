@@ -1,4 +1,4 @@
-/* 云猫笔记 · 小记模块移动端交互（flomo 式：卡片流 + 右下悬浮 FAB 打开底部输入面板） */
+/* 云猫笔记 · 小记模块移动端交互（卡片流 + 右下悬浮 FAB 打开底部输入面板） */
 html.m-page-memo{height: 100%; -webkit-text-size-adjust: 100%;}
 html.m-page-memo body{
   height: 100%; overflow: hidden; overscroll-behavior: none;

@@ -159,7 +159,7 @@ async function buildDbSnapshot(dbPath) {
     const exportedAt = new Date(sourceMs || Date.now()).toISOString();
     data.__exportedAt = exportedAt;
 
-    const payload = { app: 'yuque-offline', version: 1, exportedAt, source: 'pc-sqlite', data };
+    const payload = { app: 'cloudcat-notes', version: 1, exportedAt, source: 'pc-sqlite', data };
     const raw = JSON.stringify(payload);
     const info = summarize({ kind: 'db', label: '电脑数据库 cloudcat.db', path: dbPath }, raw, data);
     return { kind: 'db', path: dbPath, raw, data, info };
@@ -180,7 +180,7 @@ function loadFileSnapshot(file) {
   }
   data.__exportedAt = exportedAt;
   // 仍是旧版整包备份时顺手补齐标准导出外壳，手机端校验读取 data 不影响
-  const outRaw = json && json.data ? raw : JSON.stringify({ app: 'yuque-offline', version: 1, exportedAt, data });
+  const outRaw = json && json.data ? raw : JSON.stringify({ app: 'cloudcat-notes', version: 1, exportedAt, data });
   const info = summarize({ kind: 'file', label: path.basename(file), path: file }, outRaw, data);
   return { kind: 'file', path: file, raw: outRaw, data, info };
 }
@@ -482,7 +482,7 @@ function snapshotResponseRaw(url) {
     const payload = JSON.parse(current.raw);
     const data = payload && payload.data ? payload.data : payload;
     transformSnapshotValue(data, includeImages, new Map());
-    return JSON.stringify(payload && payload.data ? payload : { app: 'yuque-offline', version: 1, exportedAt: payload.exportedAt || data.__exportedAt || null, data });
+    return JSON.stringify(payload && payload.data ? payload : { app: 'cloudcat-notes', version: 1, exportedAt: payload.exportedAt || data.__exportedAt || null, data });
   } catch (e) {
     return current.raw;
   }
@@ -534,7 +534,7 @@ const server = http.createServer(async (req, res) => {
         if (!data || !Array.isArray(data.docs)) throw new Error('不是云猫笔记备份（缺少 data.docs）');
         const exportedAt = (json && json.exportedAt) || data.__exportedAt || new Date().toISOString();
         data.__exportedAt = exportedAt;
-        const outRaw = JSON.stringify({ app: 'yuque-offline', version: 1, exportedAt, data });
+        const outRaw = JSON.stringify({ app: 'cloudcat-notes', version: 1, exportedAt, data });
         current = { kind: 'upload', path: '', raw: outRaw, data, info: summarize({ kind: 'upload', label: '(浏览器上传)' }, outRaw, data) };
         send(res, 200, { ok: true, ...current.info });
       } catch (e) { send(res, 400, { ok: false, error: e.message }); }

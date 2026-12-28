@@ -847,23 +847,6 @@ html[data-todostyle="none"] .todo-item.done .todo-text{text-decoration:none;colo
 .tbl-scroll::-webkit-scrollbar-thumb{background:var(--line-2);border-radius:4px}
 .tbl-scroll::-webkit-scrollbar-track{background:transparent}
 
-/* 飞书画板粘贴占位块（V4.5.9）：没带来图片时给引导 + 「选择图片插入」 */
-.feishu-board-ph{display:flex;align-items:center;gap:10px;margin:10px 0;padding:10px 12px;border:1px dashed var(--line-2);border-radius:8px;background:var(--bg-soft);font-size:13px;line-height:1.55}
-.feishu-board-ph .fbp-ico{flex:0 0 auto;width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;background:var(--brand-soft);color:var(--brand-dark)}
-.feishu-board-ph .fbp-ico svg{width:18px;height:18px;display:block}
-.feishu-board-ph .fbp-main{flex:1;min-width:0}
-.feishu-board-ph .fbp-title{font-weight:600;color:var(--text)}
-.feishu-board-ph .fbp-desc{color:var(--text-3);font-size:12px}
-.feishu-board-ph .fbp-btn{flex:0 0 auto;padding:5px 10px;border-radius:6px;border:1px solid var(--brand);background:var(--brand);color:#fff;font-size:12px;cursor:pointer;white-space:nowrap}
-.feishu-board-ph .fbp-btn:hover{filter:brightness(.95)}
-.feishu-board-ph .fbp-retry{background:transparent;color:var(--brand);border-color:var(--brand)}
-.feishu-board-ph .fbp-retry:hover{background:var(--brand-soft);filter:none}
-.feishu-board-ph.is-loading{opacity:.85}
-.feishu-board-ph.is-loading .fbp-ico{animation:fbpPulse 1s ease-in-out infinite}
-@keyframes fbpPulse{0%,100%{opacity:1}50%{opacity:.45}}
-.feishu-board-ph .fbp-del{flex:0 0 auto;width:26px;height:26px;border-radius:6px;border:1px solid transparent;background:transparent;color:var(--text-3);font-size:17px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .12s}
-.feishu-board-ph .fbp-del:hover{background:var(--bg-hover);color:var(--danger);border-color:var(--line-2)}
-
 .editor table{border-collapse:collapse;width:100%;font-size:inherit;line-height:1.6}
 .editor table td,.editor table th{
   border:1px solid var(--line);padding:7px 12px;vertical-align:top;
@@ -2592,7 +2575,7 @@ body.col-dragging #editor{touch-action:none}
 .blk-handle .bh-type.cv{color:#12b3a8}
 .blk-handle .bh-type.lst{color:var(--blue);min-width:16px}
 .blk-handle .bh-type.lst svg{width:13px;height:13px}
-/* 块手柄悬停时当前块浅蓝色高亮（飞书式块悬停） */
+/* 块手柄悬停时当前块浅蓝色高亮 */
 .editor .blk-hover{background:rgba(var(--brand-rgb),.10)!important;border-radius:6px;box-shadow:0 0 0 3px rgba(var(--brand-rgb),.10)}
 [data-theme="dark"] .editor .blk-hover{background:rgba(var(--brand-rgb),.18)!important;box-shadow:0 0 0 3px rgba(var(--brand-rgb),.18)}
 
@@ -3121,7 +3104,7 @@ html[data-pagewidth="wide"] #docWrap:is(.mn-mode,.board-mode):not(.notes-mode,.c
 .sc-sub.off .cal-dot{opacity:.45;box-shadow:0 0 0 1.5px var(--line);background:transparent!important}
 .sc-sub-err{flex:0 0 auto;width:14px;height:14px;border-radius:50%;background:rgba(245,74,69,.14);color:var(--danger);font-size:10px;line-height:14px;text-align:center;font-weight:700}
 
-/* ===== V4.15.0 外部订阅日程详情（参考飞书日历） ===== */
+/* ===== 外部订阅日程详情 ===== */
 .modal.cal-ev-modal{width:min(560px,94vw);max-width:100%;padding:0;overflow:hidden;border-radius:16px;max-height:88vh;display:flex;flex-direction:column}
 .cev{display:flex;flex-direction:column;min-height:0;max-height:88vh;background:var(--bg);color:var(--text)}
 .cev-head{flex:0 0 auto;padding:18px 20px 12px}

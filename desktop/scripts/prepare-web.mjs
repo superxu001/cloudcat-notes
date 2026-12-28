@@ -23,27 +23,15 @@ const MAP = [
   ['icon-cloudcat.png', 'icon-cloudcat.png'],
   ['manifest.webmanifest', 'manifest.webmanifest'],
   ['mindnote.html', 'mindnote.html'],
-  ['feishu-board.html', 'feishu-board.html'],
+  ['board.html', 'board.html'],
   ['todo.html', 'todo.html'],
   ['memo.html', 'memo.html'],
   ['contacts.html', 'contacts.html'],   // 联系人模块（独立单文件，iframe 载入）
-  ['projects.html', 'projects.html'],   // 项目模块（独立单文件，iframe 载入）
-  ['board/index.html', 'board/index.html'],
-  ['board/styles.css', 'board/styles.css'],
-  ['board/js/util.js', 'board/js/util.js'],
-  ['board/js/store.js', 'board/js/store.js'],
-  ['board/js/layout.js', 'board/js/layout.js'],
-  ['board/js/router.js', 'board/js/router.js'],
-  ['board/js/render.js', 'board/js/render.js'],
-  ['board/js/edit.js', 'board/js/edit.js'],
-  ['board/js/interactions.js', 'board/js/interactions.js'],
-  ['board/js/ui.js', 'board/js/ui.js'],
-  ['board/js/app.js', 'board/js/app.js']
+  ['projects.html', 'projects.html']   // 项目模块（独立单文件，iframe 载入）
 ];
 
 rmSync(DIST, { recursive: true, force: true });
 mkdirSync(DIST, { recursive: true });
-mkdirSync(join(DIST, 'board', 'js'), { recursive: true });
 
 let n = 0;
 for (const [src, dest] of MAP) {

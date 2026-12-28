@@ -1,4 +1,4 @@
-# 云猫笔记 · 移动端（Android）· v1.1.0
+# 云猫笔记 · 移动端（Android）· v1.2.0
 
 基于 Android 原生 WebView 壳打包的移动端应用，Web 资源位于 `www/`，Android 工程位于 `android/`。
 
@@ -12,8 +12,6 @@
 | `sync-web.mjs` | 从桌面前端同步 Web 资源并注入移动端适配层 |
 | `pc-sync.mjs` | 电脑端局域网同步服务（只读读取电脑端数据，供手机扫码拉取） |
 | `publish-web-update-github.mjs` | 将 `www/` 打成 Web 页面包并上传到 GitHub Release（`cloudcat-notes-<tag>-web.zip`），供开源版客户端免安装热更新页面 |
-| `publish-update.mjs` | （OSS 方案，开源版默认不用）发布 APK 与 `latest.json` 到 OSS |
-| `publish-web-update.mjs` | （OSS 方案，开源版默认不用）将 `www/` 打成 Web 页面包并发布 `web-latest.json` |
 | `boot-splash.html` | 冷启动过渡背景片段 |
 
 ## 构建
@@ -22,7 +20,7 @@
 ./build-apk.sh
 ```
 
-产物默认输出为 `云猫笔记-Android-v1.1.0.apk`。Android 工程包名 `com.yunmao.notes.mobile`，最低系统 Android 8.0（API 26），targetSdk 37。
+产物默认输出为 `云猫笔记-Android-v1.2.0.apk`。Android 工程包名 `com.yunmao.notes.mobile`，最低系统 Android 8.0（API 26），targetSdk 37。
 
 Linux 环境构建需自行准备 JDK 17+、Android SDK Platform 37.0 / Build-Tools 37.0.0 与 Gradle 9.3.1，并通过 `JAVA_HOME`、`ANDROID_HOME`、`GRADLE_BIN` 指定路径后执行：
 
@@ -34,7 +32,7 @@ Linux 环境构建需自行准备 JDK 17+、Android SDK Platform 37.0 / Build-To
 
 - **底部可配置导航 + 悬浮 FAB**：默认笔记 / 小记 / 日程 / 待办 / 项目，可在「设置 → 底部功能」增删（可选联系人）并排序，超过 5 个时显示前 4 个 +「更多」。
 - **设置页**：全屏卡片分组 + 二级页面（外观 / 功能 / 底部功能 / 粘贴 / 手机同步 / 数据与存储 / 关于云猫笔记）。
-- **待办**：滴答式界面，记住上次打开的工作区 / 清单 / 智能视图。
+- **待办**：清单式界面，记住上次打开的工作区 / 清单 / 智能视图。
 - **笔记 / 小记 / 日程 / 项目 / 联系人**：独立全局搜索、全屏表单、阅读与编辑双态、长按操作等移动端交互。
 - **存储与同步**：笔记数据保存在应用私有 SQLite 数据库 `cloudcat.db`，离线可用；支持局域网扫码增量同步与阿里云 OSS 增量同步（配置可在设置中维护），可开启「仅 Wi‑Fi 自动同步」；支持笔记、目录、日程、小记、待办、项目、需求、联系人与设置同步；默认不加载图片，含图片笔记显示占位图标，点击或下载后再展示；设置中可切换毛玻璃悬浮底栏效果。
 

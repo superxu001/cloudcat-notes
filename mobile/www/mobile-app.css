@@ -581,7 +581,7 @@ html.m-app .schedule-pane[data-mode="day"] .sc-cell{height: 36px;}
 .m-doc-img-note svg{width:14px;height:14px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
 
 /* =========================================================
-   设置页重构：参考滴答清单的卡片分组 + 二级设置页
+   设置页重构：卡片分组 + 二级设置页
    ========================================================= */
 html.m-app .modal.settings-modal.m-settings-ready{
   display: block !important;

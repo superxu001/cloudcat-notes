@@ -1468,7 +1468,7 @@
           var k = 'ym_sync_v2:' + pair[0];
           if (pair[1] == null) localStorage.removeItem(k); else localStorage.setItem(k, pair[1]);
         });
-        localStorage.setItem('yuque_offline_v1', JSON.stringify(result.state));
+        localStorage.setItem('cloudcat_notes_v1', JSON.stringify(result.state));
         applyRes = { ok: true, backupPath: '' };
       } catch (e) { applyRes = { ok: false, error: '本地存储写入失败：' + (e && e.message ? e.message : e) }; }
     }
@@ -1613,7 +1613,7 @@
           var k = 'ym_sync_v2:' + pair[0];
           if (pair[1] == null) localStorage.removeItem(k); else localStorage.setItem(k, pair[1]);
         });
-        localStorage.setItem('yuque_offline_v1', JSON.stringify(res.state));
+        localStorage.setItem('cloudcat_notes_v1', JSON.stringify(res.state));
         applyRes = { ok: true, backupPath: '' };
       } catch (e) {
         applyRes = { ok: false, error: '本地存储写入失败：' + (e && e.message ? e.message : e) };

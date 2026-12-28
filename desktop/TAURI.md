@@ -172,16 +172,8 @@ Chrome（V8）对此宽松，所以同一份文件在浏览器里完全正常，
 ### 推荐开发流程
 
 1. `npm run dev:server` + Chrome 打开 `http://127.0.0.1:5180/` —— DevTools 全套调试，秒级刷新
-2. `node tests/browser-e2e.mjs` —— 53 项完整功能回归（约 1 分钟）
-3. `node tests/r11-e2e.mjs` —— 36 项专项：真实点击 / 粘贴 / 输入 / 切视图
-4. `node tests/chip-e2e.mjs` —— 10 项日期/人员控件专项
-5. `node tests/r13-e2e.mjs` —— 7 项排版专项：图片并排 / chip 不被拉伸
-6. `node tests/r14-e2e.mjs` —— 8 项交互专项：日期面板 / 品牌横幅 / 收起细条 / @ 面板
-7. `node tests/r15-e2e.mjs` —— 13 项细节专项：三角 / 目录图标 / 面板定位 / 内部链接 / 字号 / 版本 / 删除 / 颜色 / 表格填充
-8. `node tests/r18-e2e.mjs` —— 7 项交互专项（手柄/链接/图片/行列/账号/外置资源）
-9. `npm run dev` —— 在真实 WKWebView 里点一遍新功能（HTML 通过 ≠ APP 通过）
-10. 需要交付时 `npm run build` —— 38 秒出 `.app`
-7. 桌面冒烟（`.run-e2e` 标记）—— 13 项确认壳没坏
+2. `npm run dev` —— 在真实 WKWebView 里点一遍新功能（HTML 通过 ≠ APP 通过）
+3. 需要交付时 `npm run build` —— 出 `.app`
 
 ### 热重载实现
 
@@ -194,57 +186,9 @@ Chrome（V8）对此宽松，所以同一份文件在浏览器里完全正常，
 
 只有改 Rust（`src-tauri/`）才需要重启 `npm run dev`；改前端永远不重编译。
 
-## 自动化测试
+## 测试
 
-四套测试，测的是同一份 `app.js`：
-
-```bash
-# 1) 桌面壳：验证"能加载、能渲染、入口齐全"（13 项，含日期/人员控件渲染探测）
-touch "$HOME/Library/Application Support/com.cloudcat.notes/.run-e2e"
-open 云猫笔记.app
-# 结果：~/Library/Application Support/com.cloudcat.notes/e2e-result.json
-
-# 2) 浏览器端：完整功能测试（53 项，自带 headless Chrome）
-node tests/browser-e2e.mjs
-
-# 3) 浏览器端：第 11 轮专项（36 项，真实操作界面）
-node tests/r11-e2e.mjs
-
-# 4) 浏览器端：日期/人员控件专项（10 项，样式 / 图标 / 整块删除 / 旧数据迁移）
-node tests/chip-e2e.mjs
-
-# 5) 浏览器端：排版专项（7 项，图片并排 / chip 不被拉伸）
-node tests/r13-e2e.mjs
-
-# 6) 浏览器端：交互专项（8 项，日期面板 / 品牌横幅 / 收起细条 / @ 面板）
-node tests/r14-e2e.mjs
-
-# 7) 浏览器端：细节专项（10 项，三角 / 目录图标 / 面板定位 / 内部链接 / 字号 / 版本 / 删除 / 颜色 / 表格填充）
-node tests/r15-e2e.mjs
-```
-
-**为什么要分两套**：WKWebView 在程序化驱动下不稳定——`execCommand`、`insertBlock`、
-`placeCaret*`、甚至侧栏重绘都会随机死锁。这不是产品缺陷（真实用户操作正常），
-而是 WebView 的限制。所以编辑类功能放到 Chrome 里用 CDP 验证，桌面壳只测加载与渲染。
-
-### 桌面版测试用例（tests/e2e.js）
-| 组 | 内容 |
-|---|---|
-| A | 工具栏存在、20 个按钮、编辑器、侧栏文档、tauri 模式 |
-| B | 文档项可点、6 个视图入口（含标签）齐全、折叠窄图标条、设置面板、日历格子、大纲 |
-
-### 浏览器版测试用例（tests/browser-e2e.mjs）
-工具栏 20 按钮逐个 → 输入文字 → 加粗/斜体/下划线/删除线 → H1 → 无序列表 →
-待办+勾选 → 引用 → 分割线 → 撤销/重做 → 插入表格 → 块右键菜单（项齐全、转化为子菜单）→
-内部链接面板 → 目录树点击 → 侧栏右键菜单 → 文件夹折叠 → 视图切换 →
-日历格子 → 设置面板 → 正文宽度 → 大纲 → 搜索过滤 → 导出函数
-
-### 第 11 轮专项（tests/r11-e2e.mjs）
-真实派发事件而非只查 DOM：表格列宽拖拽不改总宽 → 创建时间排序 →
-`ClipboardEvent` 粘贴外部表格/图片 → 品牌区尺寸 → 标签增/删/视图/搜索 →
-设置面板无残留绑定 → 折叠图标条点选与行内「＋」新建 → 画布类隐藏 →
-数据表字段渲染 / 旧格式迁移 / 列菜单 / 排序 / 看板 / 添加记录 / 单元格编辑 / 搜索 / 导出 →
-日期控件与 `@` 人员控件的插入、点选、Markdown 导出。
+开源版仓库不包含自动化回归脚本，请用 `npm run dev` 或浏览器手动验证。
 
 ## 已知限制
 

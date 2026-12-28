@@ -479,7 +479,7 @@ fn build_snapshot(db_path: &Path, data_dir: &Path, include_images: bool) -> Resu
     process_value(&mut data, data_dir, include_images, &mut cache);
 
     let payload = serde_json::json!({
-        "app": "yuque-offline",
+        "app": "cloudcat-notes",
         "version": 1,
         "exportedAt": exported_str,
         "source": "pc-qr",
@@ -741,7 +741,7 @@ mod tests {
         assert!(!txt.contains("asset://localhost/"), "images=0 不应残留本地资源地址");
         assert!(!txt.contains("data:image/"), "images=0 不应内联图片");
         let light: Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(light["app"], "yuque-offline");
+        assert_eq!(light["app"], "cloudcat-notes");
         assert_eq!(light["source"], "pc-qr");
         assert!(light["exportedAt"].as_str().map(|s| s.contains('T')).unwrap_or(false));
         assert!(light["data"]["__exportedAt"].is_string());

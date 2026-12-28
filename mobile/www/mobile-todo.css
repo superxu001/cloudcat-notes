@@ -95,7 +95,7 @@ html.m-page-todo body{height: 100%; overflow: hidden; overscroll-behavior: none;
   html.m-page-todo .toast{bottom: calc(24px + env(safe-area-inset-bottom, 0px));}
 }
 
-/* ===== 移动端交互重构：滴答清单式底部快速添加面板 ===== */
+/* ===== 移动端交互重构：底部快速添加面板 ===== */
 @media (max-width: 900px){
   html.m-page-todo .topbar{height: 46px !important; border-bottom: 0 !important; background: var(--bg);}
   html.m-page-todo .topbar-in{height: 46px !important; padding: 0 8px !important;}

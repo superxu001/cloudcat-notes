@@ -549,7 +549,7 @@ a{color:inherit}
 .confirm-desc{margin:0;font-size:13px;line-height:1.7;color:var(--ink-2)}
 
 /* ============================================================
-   Global search (Yuque-style command palette)
+   Global search (command palette)
    ============================================================ */
 .search-layer{
   position:fixed;inset:0;z-index:180;background:rgba(18,24,38,.34);
@@ -1587,7 +1587,7 @@ function renderProjectList(){
 }
 
 /* ============================================================
-   C2. Global search（参考语雀：放大镜唤起居中命令面板）
+   C2. Global search（放大镜唤起居中命令面板）
    搜索范围：项目名称 / 项目编号、全部项目的需求名称 / REQ 编号、全部待办
    ============================================================ */
 let searchState = { open: false, query: '', index: 0, items: [], prevFocus: null };
@@ -2156,14 +2156,6 @@ function reqLinkDisplay(url){
   try {
     const u = new URL(raw);
     const host = u.hostname.replace(/^www\./i, '').toLowerCase();
-    if (/(^|\.)feishu\.cn$|(^|\.)larksuite\.com$|(^|\.)larkoffice\.com$/.test(host)) {
-      const p = u.pathname || '';
-      if (p.indexOf('/wiki/') === 0) return '飞书知识库';
-      if (p.indexOf('/sheets/') === 0) return '飞书表格';
-      if (p.indexOf('/docs/') === 0) return '飞书文档';
-      if (p.indexOf('/drive/') === 0) return '飞书云盘';
-      return '飞书链接';
-    }
     return host || raw.replace(/^https?:\/\//i, '').split('/')[0];
   } catch (e) {
     return raw.replace(/^https?:\/\//i, '').split('/')[0];

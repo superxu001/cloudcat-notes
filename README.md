@@ -1,4 +1,4 @@
-# 云猫笔记（CloudCat Notes）· v1.1.0
+# 云猫笔记（CloudCat Notes）· v1.2.0
 
 本地优先的跨端笔记应用：PC 端基于 HTML + JavaScript 与 Tauri 2 原生壳，移动端基于 Android WebView + SQLite。
 
@@ -6,7 +6,7 @@
 
 ```
 云猫笔记APP/
-├── VERSION                 # 版本号：v1.1.0
+├── VERSION                 # 版本号：v1.2.0
 ├── README.md
 ├── desktop/                # PC 端（macOS / Tauri）源码
 └── mobile/                 # 移动端（Android）源码
@@ -58,4 +58,4 @@ cd mobile
 
 ## 版本
 
-v1.1.0（云电脑开源版版本号独立维护）
+v1.2.0（云电脑开源版版本号独立维护）

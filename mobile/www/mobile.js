@@ -1,7 +1,7 @@
 /* 云猫笔记 · 移动端原生交互脚本（仅 mobile/www 使用，不合并回桌面端）
    结构：
-   - 主应用：底部 5 Tab + 右下 FAB + 双态顶栏 + 卡片化笔记首页 + 飞书式月历议程
-   - 子页面：小记（flomo 式底部输入面板）、待办（滴答式底部快速添加）、项目（底部动作面板）
+   - 主应用：底部 5 Tab + 右下 FAB + 双态顶栏 + 卡片化笔记首页 + 月历议程
+   - 子页面：小记（卡片流 + 底部输入面板）、待办（底部快速添加）、项目（底部动作面板）
    - 保留：Android 桥接、返回键、长按菜单、文档操作面板、大纲/历史/查找/导出 */
 (function () {
   'use strict';
@@ -381,7 +381,7 @@
   }
 
   /* =========================================================
-     子页面：小记（flomo 式底部输入面板）
+     子页面：小记（卡片流 + 底部输入面板）
      ========================================================= */
   function initMemoPage() {
     if (window.__mMemoInit) return;
@@ -559,7 +559,7 @@
   }
 
   /* =========================================================
-     子页面：待办（滴答清单式底部快速添加）
+     子页面：待办（底部快速添加）
      ========================================================= */
   function initTodoPage() {
     if (window.__mTodoInit) return;
@@ -2067,7 +2067,7 @@
         }
       }
     }
-    var MOBILE_WEB_BUILD = { code: 1, name: 'v1.1.0' };
+    var MOBILE_WEB_BUILD = { code: 10200, name: 'v1.2.0' };
     /* 开源版：检查更新走 GitHub Release（不依赖用户的 OSS 配置）
        - 页面包热更新：Release 中的 cloudcat-notes-<tag>-web.zip（免重装 APK）
        - APK 更新：Release 中的 cloudcat-notes-<tag>-android.apk（应用内下载后交给系统安装器）
@@ -2187,7 +2187,7 @@
               var total = 0;
               for (var i = 0; i < localStorage.length; i++) {
                 var k = localStorage.key(i);
-                if (!k || k === 'yuque_offline_v1' || k.indexOf('ym_sync_v2:') === 0 || k.indexOf('m_sync_') === 0) continue;
+                if (!k || k === 'cloudcat_notes_v1' || k.indexOf('ym_sync_v2:') === 0 || k.indexOf('m_sync_') === 0) continue;
                 var val = localStorage.getItem(k);
                 if (val == null) continue;
                 val = String(val);
@@ -2390,7 +2390,7 @@
       var sw = $('#mSetNavGlassSw', row);
       if (sw) sw.checked = navGlassOn();
     }
-    /* ---------- 移动端设置页：参考滴答清单的卡片列表 + 二级设置页 ---------- */
+    /* ---------- 移动端设置页：卡片分组列表 + 二级设置页 ---------- */
     var M_SET_PAGE_LABEL = { profile: '个人中心', appearance: '外观', features: '功能', tabs: '底部功能', paste: '粘贴', sync: '手机同步', storage: '数据与存储', about: '关于云猫笔记' };
     var M_SET_PAGE_SEC = { profile: '个人中心', appearance: '外观', features: '功能', paste: '粘贴', sync: '手机同步', storage: '数据占用', about: '关于' };
     var M_SET_TAB_META = [
@@ -4511,7 +4511,7 @@
       return false;
     }
 
-    /* ---------- 日程：飞书式月历 + 选中日议程 ---------- */
+    /* ---------- 日程：月历 + 选中日议程 ---------- */
     var mSchedSel = null;
     var mSchedMonthSig = '';
     var mAgSig = '';
@@ -4644,7 +4644,7 @@
       }
       renderAgenda(ag, sel);
     }
-    /* ---------- 飞书风格移动端日程表单（覆盖桌面弹窗 openEventEditor） ---------- */
+    /* ---------- 移动端日程表单（覆盖桌面弹窗 openEventEditor） ---------- */
     var mEvState = null;
     function closeMobileEventEditor() {
       var pg = $('#mEvPage');

@@ -17,7 +17,7 @@ use std::io::Write;
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// 跨端同步的白名单设置；主题、快捷键、飞书密钥、本机路径等不进入同步。
+/// 跨端同步的白名单设置；主题、快捷键、本机路径等不进入同步。
 pub const SHARED_SETTING_KEYS: &[&str] = &[
     "revKeep",
     "revInterval",

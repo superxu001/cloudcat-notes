@@ -7,7 +7,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 ANDROID_DIR="$ROOT/android"
-OUT_APK="$ROOT/云猫笔记-Android-v1.1.0.apk"
+VERSION="$(tr -d '[:space:]' < "$ROOT/../VERSION" 2>/dev/null || echo v1.2.0)"
+OUT_APK="$ROOT/云猫笔记-Android-$VERSION.apk"
 ONLINE=0
 SKIP_SYNC=0
 for arg in "$@"; do
