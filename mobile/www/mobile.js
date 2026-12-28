@@ -2068,7 +2068,27 @@
       }
     }
     var MOBILE_WEB_BUILD = { code: 1, name: 'v1.1.0' };
-    var mUpdateState = { busy: false, downloading: false, ready: false, latest: null, status: '', tone: '' };
+    /* 开源版：检查更新走 GitHub Release（不依赖用户的 OSS 配置）
+       - 页面包热更新：Release 中的 cloudcat-notes-<tag>-web.zip（免重装 APK）
+       - APK 更新：Release 中的 cloudcat-notes-<tag>-android.apk（应用内下载后交给系统安装器）
+       - webCode / versionCode 约定与版本号一致：主*10000 + 次*100 + 修订 */
+    var GITHUB_UPDATE_API = 'https://api.github.com/repos/superxu001/cloudcat-notes/releases/latest';
+    var mUpdateState = { busy: false, downloading: false, ready: false, latest: null, pendingApk: null, status: '', tone: '' };
+    function verLabel(name) {
+      var s = String(name || '').trim();
+      if (!s) return '';
+      return /^v/i.test(s) ? s : 'v' + s;
+    }
+    function parseVerTag(tag) {
+      var m = String(tag || '').trim().match(/^v?(\d+)\.(\d+)\.(\d+)/i);
+      return m ? [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10)] : null;
+    }
+    function versionCodeOfTag(tag) {
+      var p = parseVerTag(tag);
+      return p ? (p[0] * 10000 + p[1] * 100 + p[2]) : 0;
+    }
+    function updateAssetUrl(a) { return String((a && (a.browser_download_url || a.url)) || ''); }
+    function updateAssetSha(a) { return String((a && a.digest) || '').replace(/^sha256:/i, '').toLowerCase(); }
     function hostAppInfo() {
       var b = bridge();
       if (!b || typeof b.getAppVersionInfo !== 'function') return null;
@@ -2107,7 +2127,7 @@
         var msg = mUpdateState.status;
         if (!msg) {
           var wNow = hostWebInfo();
-          msg = info ? ('当前版本 v' + info.name + (wNow.hot ? ' · 页面包 v' + wNow.name : '')) : '仅 Android 客户端支持应用内更新';
+          msg = info ? ('当前版本 ' + verLabel(info.name) + (wNow.hot ? ' · 页面包 ' + verLabel(wNow.name) : '')) : '仅 Android 客户端支持应用内更新';
         }
         st.textContent = msg;
         st.style.color = mUpdateState.tone === 'err' ? 'var(--danger)' : (mUpdateState.tone === 'ok' ? 'var(--brand-dark)' : '');
@@ -2128,21 +2148,17 @@
       updateRowUi(document);
     }
     function startMobileWebUpdate(latest) {
-      var E2 = window.MobileSyncV2;
       var b = bridge();
-      if (!latest || !E2 || !b || typeof b.downloadWebUpdate !== 'function') return;
-      var cfg = E2.loadConfig();
-      if (!E2.ossReady(cfg)) { setUpdateStatus('请先在同步中心配置 OSS', 'err'); return; }
-      var prefix = E2.syncPrefixOf(cfg).replace(/\/+$/, '');
-      var key = String(latest.bundleKey || latest.apkKey || '');
-      if (!key) { setUpdateStatus('页面包清单缺少下载地址', 'err'); return; }
-      if (!/^https?:\/\//i.test(key) && key.indexOf(prefix + '/') !== 0) key = prefix + '/' + key.replace(/^\/+/, '');
+      if (!latest || !b || typeof b.downloadWebUpdateFromUrl !== 'function') {
+        setUpdateStatus('当前客户端不支持页面包热更新，请前往 GitHub Releases 下载新版 APK', 'err'); return;
+      }
+      if (!latest.url) { setUpdateStatus('更新信息缺少页面包下载地址', 'err'); return; }
       mUpdateState.busy = true;
       mUpdateState.downloading = true;
       mUpdateState.ready = false;
-      setUpdateStatus('正在下载页面包 v' + latest.webVersion + '… 0%', '');
+      setUpdateStatus('正在下载页面包 ' + verLabel(latest.webVersion) + '… 0%', '');
       window.__mUpdateProgress = function (pct) {
-        mUpdateState.status = '正在下载页面包 v' + latest.webVersion + '… ' + Math.max(0, Math.min(100, Number(pct) || 0)) + '%';
+        mUpdateState.status = '正在下载页面包 ' + verLabel(latest.webVersion) + '… ' + Math.max(0, Math.min(100, Number(pct) || 0)) + '%';
         updateRowUi(document);
       };
       window.__mWebUpdateDownloadResult = function (ok, msg) {
@@ -2150,9 +2166,20 @@
         mUpdateState.downloading = false;
         window.__mUpdateProgress = null;
         window.__mWebUpdateDownloadResult = null;
-        if (!ok) { setUpdateStatus('页面包下载失败：' + (msg || '请稍后重试'), 'err'); return; }
+        if (!ok) {
+          msg = msg || '请稍后重试';
+          if (String(msg).indexOf('需要新版客户端') >= 0 && mUpdateState.pendingApk) {
+            mUpdateState.latest = mUpdateState.pendingApk;
+            mUpdateState.pendingApk = null;
+            mUpdateState.ready = false;
+            setUpdateStatus('该页面更新需要新版客户端，请下载并安装新版 APK', 'err');
+            return;
+          }
+          setUpdateStatus('页面包下载失败：' + msg, 'err');
+          return;
+        }
         setUpdateStatus('页面包已就绪，正在切换…', 'ok');
-        try { localStorage.setItem('ym_web_update_notice', '页面包已更新到 v' + latest.webVersion); } catch (e) { }
+        try { localStorage.setItem('ym_web_update_notice', '页面包已更新到 ' + verLabel(latest.webVersion)); } catch (e) { }
         setTimeout(function () {
           try {
             var prefs = {};
@@ -2174,8 +2201,7 @@
         }, 180);
       };
       try {
-        var o = cfg.oss || {};
-        b.downloadWebUpdate(o.endpoint, o.bucket, key, o.accessKeyId, o.accessKeySecret, String(latest.sha256 || ''), 180000, String(latest.webVersion || ''), Number(latest.webCode) || 0);
+        b.downloadWebUpdateFromUrl(String(latest.url), String(latest.sha256 || ''), 180000, String(latest.webVersion || ''), Number(latest.webCode) || 0);
       } catch (e) {
         mUpdateState.busy = false; mUpdateState.downloading = false;
         window.__mUpdateProgress = null; window.__mWebUpdateDownloadResult = null;
@@ -2185,21 +2211,17 @@
     function startMobileUpdateDownload() {
       var latest = mUpdateState.latest;
       if (latest && latest.kind === 'web') { startMobileWebUpdate(latest); return; }
-      var E2 = window.MobileSyncV2;
       var b = bridge();
-      if (!latest || !E2 || !b || typeof b.downloadOssUpdate !== 'function') return;
-      var cfg = E2.loadConfig();
-      if (!E2.ossReady(cfg)) { setUpdateStatus('请先在同步中心配置 OSS', 'err'); return; }
-      var prefix = E2.syncPrefixOf(cfg).replace(/\/+$/, '');
-      var key = String(latest.apkKey || latest.key || '');
-      if (!key) { setUpdateStatus('更新清单缺少安装包地址', 'err'); return; }
-      if (!/^https?:\/\//i.test(key) && key.indexOf(prefix + '/') !== 0) key = prefix + '/' + key.replace(/^\/+/, '');
+      if (!latest || !b || typeof b.downloadApkUpdateFromUrl !== 'function') {
+        setUpdateStatus('当前客户端不支持应用内下载，请前往 GitHub Releases 下载新版', 'err'); return;
+      }
+      if (!latest.url) { setUpdateStatus('更新信息缺少安装包下载地址', 'err'); return; }
       mUpdateState.busy = true;
       mUpdateState.downloading = true;
       mUpdateState.ready = false;
-      setUpdateStatus('正在下载 v' + latest.versionName + '… 0%', '');
+      setUpdateStatus('正在下载 ' + verLabel(latest.versionName) + '… 0%', '');
       window.__mUpdateProgress = function (pct) {
-        mUpdateState.status = '正在下载 v' + latest.versionName + '… ' + Math.max(0, Math.min(100, Number(pct) || 0)) + '%';
+        mUpdateState.status = '正在下载 ' + verLabel(latest.versionName) + '… ' + Math.max(0, Math.min(100, Number(pct) || 0)) + '%';
         updateRowUi(document);
       };
       window.__mUpdateDownloadResult = function (ok, msg) {
@@ -2218,8 +2240,7 @@
         } catch (e) { setUpdateStatus('无法打开系统安装器：' + (e && e.message ? e.message : e), 'err'); }
       };
       try {
-        var o = cfg.oss || {};
-        b.downloadOssUpdate(o.endpoint, o.bucket, key, o.accessKeyId, o.accessKeySecret, String(latest.sha256 || ''), 300000);
+        b.downloadApkUpdateFromUrl(String(latest.url), String(latest.sha256 || ''), 300000);
       } catch (e) {
         mUpdateState.busy = false; mUpdateState.downloading = false;
         window.__mUpdateProgress = null; window.__mUpdateDownloadResult = null;
@@ -2229,79 +2250,74 @@
     function checkMobileUpdate() {
       if (mUpdateState.busy) return;
       var b = bridge();
-      var E2 = window.MobileSyncV2;
-      if (!b || typeof b.ossGet !== 'function' || (typeof b.downloadOssUpdate !== 'function' && typeof b.downloadWebUpdate !== 'function')) {
-        setUpdateStatus('仅 Android 客户端支持应用内更新', 'err'); return;
+      if (!b || typeof b.githubGetText !== 'function') {
+        setUpdateStatus('当前客户端不支持应用内检查更新，请前往 GitHub Releases 下载新版', 'err'); return;
       }
-      if (!E2) { setUpdateStatus('同步组件尚未加载，请稍后重试', 'err'); return; }
       var info = hostAppInfo();
       if (!info) { setUpdateStatus('无法读取当前版本', 'err'); return; }
-      var cfg = E2.loadConfig();
-      if (!E2.ossReady(cfg)) { setUpdateStatus('请先在同步中心配置 OSS，用于检查更新', 'err'); return; }
       mUpdateState.busy = true;
       mUpdateState.latest = null;
+      mUpdateState.pendingApk = null;
       mUpdateState.ready = false;
       mUpdateState.status = '';
-      setUpdateStatus('正在检查更新…', '');
+      setUpdateStatus('正在从 GitHub 检查更新…', '');
       setTimeout(function () {
         try {
-          var prefix = E2.syncPrefixOf(cfg).replace(/\/+$/, '');
-          var o = cfg.oss || {};
-          // 1) 先查页面包热更新：只更新 Web 资源，不需要安装 APK
-          if (typeof b.downloadWebUpdate === 'function') {
-            var webRaw = b.ossGet(o.endpoint, o.bucket, prefix + '/app/web-latest.json', o.accessKeyId, o.accessKeySecret, 30000);
-            if (webRaw && webRaw.indexOf('@@OSS_ERR@@') !== 0) {
-              var wm = null;
-              try { wm = JSON.parse(webRaw); } catch (e) { wm = null; }
-              if (wm && Number(wm.webCode) && wm.webVersion) {
-                var minNative = Number(wm.minNativeVersionCode || 0);
-                var curWeb = hostWebInfo();
-                if (minNative <= info.code && Number(wm.webCode) > Number(curWeb.code)) {
-                  mUpdateState.busy = false;
-                  mUpdateState.latest = {
-                    kind: 'web',
-                    webCode: Number(wm.webCode),
-                    webVersion: String(wm.webVersion),
-                    bundleKey: String(wm.bundleKey || wm.apkKey || ''),
-                    sha256: String(wm.sha256 || ''),
-                    notes: String(wm.notes || '')
-                  };
-                  var wnote = wm.notes ? '：' + String(wm.notes).slice(0, 60) : '';
-                  setUpdateStatus('发现页面更新 v' + wm.webVersion + wnote, 'ok');
-                  updateRowUi(document);
-                  return;
-                }
-              }
-            }
-          }
-          // 2) 再查 APK 更新
-          var raw = b.ossGet(o.endpoint, o.bucket, prefix + '/app/latest.json', o.accessKeyId, o.accessKeySecret, 30000);
-          if (raw && raw.indexOf('@@OSS_ERR@@') === 0) {
-            var parts = raw.split('@@');
-            var code = parts[2] || '';
+          var raw = b.githubGetText(GITHUB_UPDATE_API, 20000);
+          if (!raw || raw.indexOf('@@ERR@@') === 0) {
             mUpdateState.busy = false;
-            setUpdateStatus(code === '404' ? '尚未发布更新版本' : ('检查更新失败：' + (parts.slice(3).join('@@') || ('HTTP ' + code))), code === '404' ? '' : 'err');
+            var errMsg = raw ? String(raw).split('@@')[2] || '' : '';
+            setUpdateStatus('检查更新失败：' + (errMsg || '请稍后重试'), 'err');
             return;
           }
-          var latest = null;
-          try { latest = JSON.parse(raw); } catch (e) { latest = null; }
-          if (!latest || !latest.versionCode || !latest.versionName) {
+          var rel = null;
+          try { rel = JSON.parse(raw); } catch (e) { rel = null; }
+          if (!rel || !rel.tag_name) { mUpdateState.busy = false; setUpdateStatus('更新信息格式不正确', 'err'); return; }
+          var tag = String(rel.tag_name).trim();
+          var codeAtTag = versionCodeOfTag(tag);
+          if (!codeAtTag) { mUpdateState.busy = false; setUpdateStatus('最新版本号无法识别：' + tag, 'err'); return; }
+          var assets = rel.assets || [];
+          var webAsset = null, apkAsset = null;
+          for (var i = 0; i < assets.length; i++) {
+            var nm = String((assets[i] && assets[i].name) || '');
+            if (!webAsset && /-web\.zip$/i.test(nm)) webAsset = assets[i];
+            if (!apkAsset && /-android\.apk$/i.test(nm)) apkAsset = assets[i];
+          }
+          var curWeb = hostWebInfo();
+          if (webAsset && codeAtTag > Number(curWeb.code || 0)) {
             mUpdateState.busy = false;
-            setUpdateStatus('更新清单格式不正确', 'err');
+            if (apkAsset && codeAtTag > info.code) {
+              mUpdateState.pendingApk = {
+                kind: 'apk', versionCode: codeAtTag, versionName: tag,
+                url: updateAssetUrl(apkAsset), sha256: updateAssetSha(apkAsset)
+              };
+            }
+            mUpdateState.latest = {
+              kind: 'web', webCode: codeAtTag, webVersion: tag,
+              url: updateAssetUrl(webAsset), sha256: updateAssetSha(webAsset)
+            };
+            setUpdateStatus('发现页面更新 ' + tag + '，可直接热更新（免重装 APK）', 'ok');
+            updateRowUi(document);
+            return;
+          }
+          if (apkAsset && codeAtTag > info.code) {
+            mUpdateState.busy = false;
+            mUpdateState.latest = {
+              kind: 'apk', versionCode: codeAtTag, versionName: tag,
+              url: updateAssetUrl(apkAsset), sha256: updateAssetSha(apkAsset)
+            };
+            setUpdateStatus('发现新版本 ' + tag, 'ok');
+            updateRowUi(document);
             return;
           }
           mUpdateState.busy = false;
-          if (Number(latest.versionCode) <= info.code) {
-            mUpdateState.latest = null;
-            var wNow = hostWebInfo();
-            setUpdateStatus('已是最新版本 v' + info.name + (wNow.hot ? ' · 页面包 v' + wNow.name : ''), 'ok');
+          mUpdateState.latest = null;
+          if (codeAtTag > info.code) {
+            setUpdateStatus('发现新版本 ' + tag + '，该版本未提供 Android 安装包', '');
             return;
           }
-          latest.kind = 'apk';
-          mUpdateState.latest = latest;
-          var note = latest.notes ? '：' + String(latest.notes).slice(0, 60) : '';
-          setUpdateStatus('发现新版本 v' + latest.versionName + note, 'ok');
-          updateRowUi(document);
+          var wNow = hostWebInfo();
+          setUpdateStatus('已是最新版本 ' + verLabel(info.name) + (wNow.hot ? ' · 页面包 ' + verLabel(wNow.name) : ''), 'ok');
         } catch (e) {
           mUpdateState.busy = false;
           setUpdateStatus('检查更新失败：' + (e && e.message ? e.message : e), 'err');

@@ -17180,6 +17180,117 @@ function bindSyncCenterSettings(box) {
   if (logBtn) logBtn.onclick = () => openSyncLogModal();
 }
 
+/* =========================================================
+   检查更新（开源版：GitHub Releases）
+   ========================================================= */
+const GITHUB_REPO = 'superxu001/cloudcat-notes';
+const GITHUB_RELEASES_PAGE = `https://github.com/${GITHUB_REPO}/releases/latest`;
+
+function parseVerTag(tag) {
+  const m = String(tag || '').trim().match(/^v?(\d+)\.(\d+)\.(\d+)/i);
+  return m ? [+m[1], +m[2], +m[3]] : null;
+}
+function cmpVerTag(a, b) {
+  const pa = parseVerTag(a), pb = parseVerTag(b);
+  if (!pa || !pb) return 0;
+  for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1;
+  return 0;
+}
+function desktopPlatformKey() {
+  const ua = `${navigator.platform || ''} ${navigator.userAgent || ''}`.toLowerCase();
+  if (ua.includes('mac')) return 'macos';
+  if (ua.includes('win')) return 'windows';
+  return 'other';
+}
+function pickDesktopAsset(assets) {
+  const list = (assets || []).filter(a => a && a.name && a.url);
+  const pick = re => list.find(a => re.test(a.name));
+  const plat = desktopPlatformKey();
+  if (plat === 'macos') return pick(/macOS.*\.dmg$/i) || pick(/macOS.*\.zip$/i);
+  if (plat === 'windows') return pick(/windows.*setup\.exe$/i) || pick(/windows.*\.exe$/i);
+  return null;
+}
+function desktopNotice(title, descHtml) {
+  return new Promise(resolve => {
+    openModal(`<h3>${esc(title)}</h3><p>${descHtml}</p><div class="modal-acts"><button class="mbtn primary" data-ok>知道了</button></div>`, b => {
+      $('[data-ok]', b).onclick = () => { closeModal(); resolve(true); };
+    });
+    $('#modalMask').onclick = e => { if (e.target.id === 'modalMask') { closeModal(); resolve(true); } };
+  });
+}
+let desktopUpdateChecking = false;
+async function checkDesktopUpdate(btn) {
+  if (desktopUpdateChecking) return;
+  if (!inTauriShell()) { toast('仅桌面客户端支持检查更新'); return; }
+  const st = $('#setUpdateStatus');
+  const setSt = (text, tone) => {
+    if (!st) return;
+    st.textContent = text || '';
+    st.style.color = tone === 'err' ? 'var(--danger)' : (tone === 'ok' ? 'var(--brand)' : '');
+  };
+  desktopUpdateChecking = true;
+  if (btn) { btn.disabled = true; btn.textContent = '检查中…'; }
+  setSt('正在从 GitHub 检查更新…', '');
+  try {
+    const rel = await tauriInvoke('github_latest_release');
+    const tag = String((rel && rel.tag) || '').trim();
+    if (!parseVerTag(tag)) throw new Error('未获取到有效版本号');
+    if (cmpVerTag(tag, APP_VERSION) <= 0) {
+      setSt(`已是最新版本 ${APP_VERSION}`, 'ok');
+      toast(`已是最新版本 ${APP_VERSION}`);
+      return;
+    }
+    const asset = pickDesktopAsset(rel.assets);
+    const htmlUrl = String(rel.html_url || GITHUB_RELEASES_PAGE).replace(/^http:\/\//i, 'https://');
+    const sizeTxt = asset && asset.size ? `（${fmtSize(asset.size)}）` : '';
+    const plat = desktopPlatformKey();
+    const platLabel = plat === 'macos' ? 'macOS' : (plat === 'windows' ? 'Windows' : '当前系统');
+    const act = await new Promise(resolve => {
+      openModal(`
+        <h3>发现新版本 ${esc(tag)}</h3>
+        <p>当前版本 ${esc(APP_VERSION)}，最新版本 <b>${esc(tag)}</b>。</p>
+        <p>${asset ? `将下载 ${esc(asset.name)}${sizeTxt} 到系统下载目录。` : `最新版本暂未提供 ${esc(platLabel)} 安装包，可前往 GitHub Releases 查看。`}</p>
+        <div class="modal-acts">
+          <button class="mbtn" data-cancel>取消</button>
+          <button class="mbtn" id="updOpenPage">前往 GitHub</button>
+          ${asset ? '<button class="mbtn primary" data-ok>下载更新</button>' : ''}
+        </div>`, b => {
+        const done = v => { closeModal(); resolve(v); };
+        $('[data-cancel]', b).onclick = () => done('cancel');
+        const pageBtn = $('#updOpenPage', b);
+        if (pageBtn) pageBtn.onclick = () => { tauriInvoke('open_url', { url: htmlUrl }).catch(() => { }); };
+        const okBtn = $('[data-ok]', b);
+        if (okBtn) okBtn.onclick = () => done('download');
+      });
+      $('#modalMask').onclick = e => { if (e.target.id === 'modalMask') resolve('cancel'); };
+    });
+    if (act !== 'download' || !asset) return;
+    openModal(`<h3>正在下载 ${esc(tag)}</h3><p>正在下载 ${esc(asset.name)}${sizeTxt}，请稍候…</p>`);
+    let saved = '';
+    try {
+      saved = await tauriInvoke('github_download_update', { url: asset.url, fileName: asset.name, sha256: asset.sha256 || '' });
+    } catch (e) {
+      await desktopNotice('下载失败', esc(String(e && e.message ? e.message : e)));
+      return;
+    }
+    const tip = plat === 'macos' ? '打开后把「云猫笔记」拖入「应用程序」并替换旧版本。' : '运行安装程序完成覆盖安装。';
+    const openIt = await confirmBox({
+      title: `v${tag.replace(/^v/i, '')} 下载完成`,
+      desc: `安装包已保存到：<br><span style="word-break:break-all">${esc(saved)}</span><br><br>${tip}`,
+      ok: '打开安装包',
+      danger: false
+    });
+    if (openIt) {
+      try { await tauriInvoke('open_path', { path: saved }); } catch (e) { toast('无法打开安装包：' + (e && e.message || e)); }
+    }
+  } catch (e) {
+    setSt('检查更新失败：' + (e && e.message ? e.message : e), 'err');
+  } finally {
+    desktopUpdateChecking = false;
+    if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = '检查更新'; }
+  }
+}
+
 function openSettings() {
   const s = state.settings;
   const avNow = accountAvatarUrl();
@@ -17470,6 +17581,10 @@ function openSettings() {
         <div class="st"><b>云猫笔记</b><span>本地优先的桌面笔记，数据存在本机</span></div>
         <span class="ver-badge">${APP_VERSION}</span>
       </div>
+      ${inTauriShell() ? `<div class="set-row">
+        <div class="st"><b>检查更新</b><span id="setUpdateStatus">从 GitHub 获取最新版本并下载安装包</span></div>
+        <button class="mbtn" id="setCheckUpdate">检查更新</button>
+      </div>` : ''}
       <div class="set-row">
         <div class="st"><b>帮助与快捷键</b><span>查看快捷键与功能说明</span></div>
         <button class="mbtn" id="setHelp">查看</button>
@@ -17987,6 +18102,8 @@ function openSettings() {
     };
     const setHelpBtn = $('#setHelp', b);
     if (setHelpBtn) setHelpBtn.onclick = () => { closeModal(); openHelp(); };
+    const setUpdateBtn = $('#setCheckUpdate', b);
+    if (setUpdateBtn) setUpdateBtn.onclick = () => checkDesktopUpdate(setUpdateBtn);
     $('#revKeep', b).onchange = e => { state.settings.revKeep = +e.target.value; pruneRevs(); persist(); renderHistory(); };
     $('#revInterval', b).onchange = e => { state.settings.revInterval = +e.target.value; persist(); };
     const revDel = $('#revDelete', b);

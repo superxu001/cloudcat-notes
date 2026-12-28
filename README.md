@@ -1,60 +1,37 @@
 # 云猫笔记（CloudCat Notes）· v1.1.0
 
-> 把笔记、日程、待办收进一个安静的工作台。
+本地优先的跨端笔记应用：PC 端基于 HTML + JavaScript 与 Tauri 2 原生壳，移动端基于 Android WebView + SQLite。
 
-云猫笔记是一款**本地优先**的跨端知识工作台：文档、小记、日程、待办、项目、画板、思维笔记与联系人，全在一个软件里。支持 Windows、macOS（Apple 芯片）和 Android，数据只存在你自己的电脑和手机里，不经过第三方服务。
-
-**官网与界面预览：** <https://superxu001.github.io/cloudcat-notes-site/>
-
-## 功能一览
-
-- **文档 · 数据表**：富文本、引用、高亮与图标库；插入数据表就是结构化记录，字段、筛选和看板视图都支持。
-- **小记**：一个输入框随手记；`#标签` 自动归类，图片可粘贴、可拖拽，`⌘ + Enter` 保存。
-- **日程**：迷你月历配月 / 周 / 日视图，点日期直接新建；支持订阅外部日历（只读）。
-- **待办**：今天、最近 7 天、收集箱与自定义清单；标签、摘要、已完成归档一应俱全。
-- **项目**：需求卡片、优先级、进度与里程碑自动汇总；每个项目聚合笔记、待办、日程和成员。
-- **画板**：无限画布，支持泳道流程图、便签、连线与箭头，配模板库、缩略图与缩放。
-- **思维笔记**：左边写大纲，右边实时长成思维导图；多色分支区分层级，折叠、调整都顺手。
-- **联系人**：记录联系人档案与备注；正文里 `@` 某人，相关笔记都会出现在他的主页。
-
-## 手机端
-
-Android 版按手机习惯重新设计，不是把电脑界面缩小：默认底部是笔记、小记、日程、待办、项目；打开笔记先看到干净的阅读界面，想改再点小笔；右上角搜索能一次找到所有内容。数据存在手机本地，离线照常写；想和电脑同步时，扫一下二维码就行。
-
-## 数据与隐私
-
-- **数据在自己手里**：笔记默认保存在自己的电脑和手机里，不上传云端，也没有我们的服务器。
-- **不注册、不登录、不绑账号**：打开就能写、能查、能整理。
-- **同步是可选项**：同一个 Wi-Fi 下扫码直连，电脑端数据只读，不会被手机改掉；也可以用自己的 OSS，数据只进自己的存储桶，不经过第三方服务。
-- **离线可用**：不同步也能写、能查、能整理，断网照常使用，同步随时可以关掉。
-
-## 下载
-
-三端安装包均已开放下载，版本说明与 SHA-256 校验值见 [GitHub Releases v1.1.0](https://github.com/superxu001/cloudcat-notes/releases/tag/v1.1.0)。
-
-| 平台 | 系统要求 | 安装包 |
-| --- | --- | --- |
-| Windows | Windows 10 / 11 · 64 位 | [安装版 3.8 MB](https://github.com/superxu001/cloudcat-notes/releases/download/v1.1.0/cloudcat-notes-v1.1.0-windows-x64-setup.exe) · [免安装版 8.4 MB](https://github.com/superxu001/cloudcat-notes/releases/download/v1.1.0/cloudcat-notes-v1.1.0-windows-x64-portable.exe) |
-| macOS | macOS 12+ · Apple 芯片（arm64） | [dmg 4.9 MB](https://github.com/superxu001/cloudcat-notes/releases/download/v1.1.0/cloudcat-notes-v1.1.0-macOS-arm64.dmg) · [app.zip 4.5 MB](https://github.com/superxu001/cloudcat-notes/releases/download/v1.1.0/cloudcat-notes-v1.1.0-macOS-arm64.app.zip) |
-| Android | Android 8.0+ | [APK 2.0 MB](mobile/云猫笔记-Android-v1.1.0.apk) |
-
-Android 安装包同时放在仓库的 [`mobile/`](mobile/) 目录中。
-
-## 项目结构
+## 目录结构
 
 ```
-cloudcat-notes/
+云猫笔记APP/
 ├── VERSION                 # 版本号：v1.1.0
 ├── README.md
-├── desktop/                # 桌面端（Windows / macOS，Tauri 2）
-└── mobile/                 # 移动端（Android）
+├── desktop/                # PC 端（macOS / Tauri）源码
+└── mobile/                 # 移动端（Android）源码
 ```
 
-## 开发与构建
+## 功能概览
 
-桌面端基于 HTML + JavaScript 与 Tauri 2 原生壳，移动端基于 Android WebView + SQLite。
+- 笔记：多级目录、富文本文档、折叠块、表格、数据表、代码块、思维笔记、画板
+- 小记：轻量记录流，自动 `#标签` 分类、置顶、连续记录统计
+- 待办：工作区 / 清单 / 标签、日期提醒、优先级、看板与列表视图
+- 日程：月 / 周 / 日视图、外部日历订阅、事项与笔记双向关联
+- 联系人：联系人档案、@ 提及、相关笔记
+- 项目：项目看板、需求管理、里程碑、人员、关联笔记 / 待办 / 日程
+- 同步：局域网扫码增量同步、阿里云 OSS 增量同步（可选），支持仅 Wi-Fi 自动同步、同步日志与 OSS 只读 / 编辑态
+- 提醒：待办与笔记日期到期提醒（桌面系统级本地通知 + 应用内提醒），可设置到期时 / 提前 5 分钟 / 30 分钟 / 1 小时 / 1 天等提醒时间
+- 移动端：毛玻璃悬浮底栏（设置可切换）、默认图片占位与按需加载、编辑前实时拉取、App 内检查更新与下载安装、Android 12+ 冷启动直达过渡页
+- 检查更新（GitHub）：PC 端「设置 → 关于 → 检查更新」拉取 GitHub 最新 Release 并下载对应平台安装包；移动端从 GitHub 检查更新，支持 Web 页面包应用内热更新（免重装 APK）与 APK 应用内下载安装
 
-### 桌面端（desktop/）
+## 示例数据与隐私
+
+- 首次启动默认开启**示例数据**（笔记、小记、待办、日程、联系人、项目），内容全部为虚构的引导示例，不包含任何真实用户的笔记、联系人、账号密钥或数据库内容。
+- 可在「设置 → 示例数据」关闭开关或点击「一键删除示例数据」，仅删除内置示例，不影响你自行创建的内容；重新开启后会恢复示例。
+- 本仓库为开源版本，不包含任何个人数据、本地数据库、附件或真实云服务凭据。
+
+## PC 端开发与构建（desktop/）
 
 ```bash
 cd desktop
@@ -66,7 +43,7 @@ npm run build        # 生成 dist/ 并执行 Tauri 构建
 - 原生壳：`desktop/src-tauri/`
 - 更多说明见 `desktop/README.md`、`desktop/TAURI.md`
 
-### 移动端（mobile/）
+## 移动端开发与构建（mobile/）
 
 ```bash
 cd mobile
@@ -76,14 +53,9 @@ cd mobile
 - Web 资源：`mobile/www/`
 - Android 工程：`mobile/android/`
 - 包名：`com.yunmao.notes.mobile`
-- 应用内更新发布脚本：`mobile/publish-update.mjs`（需自行提供 OSS 配置，配置不会提交到仓库）
-- Web 页面包热更新发布脚本：`mobile/publish-web-update.mjs`（需自行提供 OSS 配置，配置不会提交到仓库）
+- 应用内更新（开源版）：设置 → 关于 → 检查更新读取 GitHub 仓库 `superxu001/cloudcat-notes` 的最新 Release（不依赖 OSS 配置）；Release 资产命名约定：`cloudcat-notes-<tag>-android.apk`（APK 更新）、`cloudcat-notes-<tag>-web.zip`（Web 页面包热更新，免重装 APK）。发布页面包：`node mobile/publish-web-update-github.mjs --tag v1.2.0 --notes "更新说明"`（`GITHUB_TOKEN` 自动上传，`--dry-run` 只生成 zip）
 - 更多说明见 `mobile/README.md`
-
-## 开源与隐私
-
-本仓库为开源版本，不包含任何个人数据、本地数据库、附件或真实云服务凭据。首次启动的引导内容均为虚构示例，可在「设置 → 示例数据」关闭或一键删除；示例不会写入任何真实用户内容。
 
 ## 版本
 
-v1.1.0（开源版版本号独立维护）
+v1.1.0（云电脑开源版版本号独立维护）

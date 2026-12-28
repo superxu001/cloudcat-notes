@@ -859,10 +859,30 @@ public class MainActivity extends Activity {
         return new File(dest, "index.html").isFile();
     }
 
+    private long currentVersionCode() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode;
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
     private String installWebBundleZip(File zipFile, String versionName, int webCode, String sha) {
         File stage = hotWebStageDir();
         try {
             if (!unzipToDir(zipFile, stage)) return "@@ERR@@页面包内容不完整";
+            // 页面包可附带清单 web-bundle.json（开源版打包脚本生成）：声明最低客户端版本与页面包版本号
+            JSONObject manifest = readJsonFile(new File(stage, "web-bundle.json"));
+            if (manifest != null) {
+                long minNative = manifest.optLong("minNativeVersionCode", 0);
+                if (minNative > 0 && minNative > currentVersionCode()) {
+                    return "@@ERR@@该页面更新需要新版客户端，请下载并安装新版 APK";
+                }
+                if (manifest.optInt("webCode", 0) > 0) webCode = manifest.optInt("webCode", webCode);
+                String vn = manifest.optString("webVersion", "");
+                if (vn != null && !vn.isEmpty()) versionName = vn;
+            }
             File current = hotWebCurrentDir();
             File previous = hotWebPreviousDir();
             JSONObject oldMeta = readJsonFile(hotWebMetaFile());
@@ -1625,6 +1645,170 @@ public class MainActivity extends Activity {
                     else deliverWebUpdateResult(false, inst != null && inst.startsWith("@@ERR@@") ? inst.substring(7) : "页面包安装失败");
                 }
             }, "yunmao-web-update").start();
+        }
+
+        /* ---------- 开源版：从 GitHub Release 检查更新，下载页面包 / APK（不依赖 OSS 配置） ---------- */
+
+        /** 发起 GET 并跟随最多 5 次重定向（GitHub Release 资产会 302 到对象存储） */
+        private HttpURLConnection openGetFollowingRedirects(String rawUrl, int timeoutMs) throws Exception {
+            String cur = rawUrl == null ? "" : rawUrl.trim();
+            if (!cur.startsWith("https://") && !cur.startsWith("http://")) {
+                throw new IllegalArgumentException("下载地址无效");
+            }
+            for (int i = 0; i < 6; i++) {
+                URL u = new URL(cur);
+                HttpURLConnection c = (HttpURLConnection) u.openConnection();
+                c.setRequestMethod("GET");
+                c.setConnectTimeout(15000);
+                c.setReadTimeout(Math.max(10000, Math.min(timeoutMs > 0 ? timeoutMs : 60000, 600000)));
+                c.setUseCaches(false);
+                c.setInstanceFollowRedirects(false);
+                c.setRequestProperty("Accept-Encoding", "identity");
+                c.setRequestProperty("User-Agent", "CloudCat-Notes-Android");
+                int code = c.getResponseCode();
+                if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                    String loc = c.getHeaderField("Location");
+                    c.disconnect();
+                    if (loc == null || loc.trim().isEmpty()) throw new IllegalStateException("重定向地址为空");
+                    loc = loc.trim();
+                    if (loc.startsWith("/")) {
+                        URL base = new URL(cur);
+                        loc = base.getProtocol() + "://" + base.getHost() + (base.getPort() > 0 ? (":" + base.getPort()) : "") + loc;
+                    }
+                    cur = loc;
+                    continue;
+                }
+                return c;
+            }
+            throw new IllegalStateException("重定向次数过多");
+        }
+
+        /** 读取文本资源（GitHub API JSON），失败返回 @@ERR@@原因 */
+        @JavascriptInterface
+        public String githubGetText(final String url, final int timeoutMs) {
+            HttpURLConnection conn = null;
+            try {
+                conn = openGetFollowingRedirects(url, timeoutMs);
+                int code = conn.getResponseCode();
+                InputStream in = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
+                String body = "";
+                if (in != null) {
+                    try { body = new String(readAllBytes(in), StandardCharsets.UTF_8); }
+                    finally { try { in.close(); } catch (Exception ignored) {} }
+                }
+                if (code >= 200 && code < 300) return body;
+                if (code == 403 && body.toLowerCase(Locale.US).contains("rate limit")) return "@@ERR@@GitHub 请求过于频繁，请稍后再试";
+                if (code == 404) return "@@ERR@@尚未发布新版本";
+                return "@@ERR@@GitHub HTTP " + code;
+            } catch (Throwable e) {
+                Log.w(TAG, "githubGetText failed", e);
+                String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                if (e instanceof SocketTimeoutException) m = "连接超时";
+                else if (e instanceof UnknownHostException) m = "无法连接 GitHub，请检查网络";
+                return "@@ERR@@" + m.replace("\n", " ");
+            } finally {
+                if (conn != null) try { conn.disconnect(); } catch (Exception ignored) {}
+            }
+        }
+
+        /** 下载 GitHub Release 资产到 dst（先写 .tmp，校验大小与可选 SHA-256 后替换），带进度回调 */
+        private String downloadGithubFileSync(final String url, final String expectedSha, final int timeoutMs, final File dst, final long minBytes, final String incompleteMsg, final String shaErrMsg) {
+            HttpURLConnection conn = null;
+            File tmp = null;
+            try {
+                conn = openGetFollowingRedirects(url, timeoutMs);
+                int code = conn.getResponseCode();
+                if (code < 200 || code >= 300) return "@@ERR@@下载失败（HTTP " + code + "）";
+                long total = conn.getContentLengthLong();
+                File dir = dst.getParentFile();
+                if (dir != null && !dir.exists() && !dir.mkdirs()) return "@@ERR@@无法创建下载目录";
+                tmp = new File(dir, dst.getName() + ".tmp");
+                MessageDigest md = MessageDigest.getInstance("SHA-256");
+                InputStream in = conn.getInputStream();
+                FileOutputStream out = new FileOutputStream(tmp);
+                long done = 0;
+                int lastPct = -1;
+                try {
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n);
+                        md.update(buf, 0, n);
+                        done += n;
+                        if (done > 300L * 1024 * 1024) throw new IllegalStateException("下载文件过大");
+                        if (total > 0) {
+                            int pct = (int) Math.min(99, done * 100 / total);
+                            if (pct >= lastPct + 8) { lastPct = pct; deliverUpdateProgress(pct); }
+                        }
+                    }
+                    out.flush();
+                } finally {
+                    try { out.close(); } catch (Exception ignored) {}
+                    try { in.close(); } catch (Exception ignored) {}
+                }
+                if (done < minBytes) {
+                    try { tmp.delete(); } catch (Exception ignored) {}
+                    return "@@ERR@@" + incompleteMsg;
+                }
+                String shaExp = expectedSha == null ? "" : expectedSha.trim().toLowerCase(Locale.US);
+                if (!shaExp.isEmpty()) {
+                    StringBuilder sb = new StringBuilder();
+                    for (byte x : md.digest()) sb.append(String.format(Locale.US, "%02x", x & 0xff));
+                    if (!shaExp.equals(sb.toString())) {
+                        try { tmp.delete(); } catch (Exception ignored) {}
+                        return "@@ERR@@" + shaErrMsg;
+                    }
+                }
+                if (dst.exists()) dst.delete();
+                if (!tmp.renameTo(dst)) {
+                    try { tmp.delete(); } catch (Exception ignored) {}
+                    return "@@ERR@@保存下载文件失败";
+                }
+                tmp = null;
+                deliverUpdateProgress(100);
+                return "@@OK@@" + dst.getAbsolutePath();
+            } catch (Throwable e) {
+                if (tmp != null) { try { tmp.delete(); } catch (Exception ignored) {} }
+                Log.w(TAG, "downloadGithubFile failed: " + url, e);
+                String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                if (e instanceof SocketTimeoutException) msg = "下载超时";
+                else if (e instanceof UnknownHostException) msg = "无法连接 GitHub，请检查网络";
+                return "@@ERR@@" + msg.replace("\n", " ");
+            } finally {
+                if (conn != null) try { conn.disconnect(); } catch (Exception ignored) {}
+            }
+        }
+
+        @JavascriptInterface
+        public void downloadWebUpdateFromUrl(final String url, final String sha256, final int timeoutMs, final String versionName, final int webCode) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    File dir = hotWebRoot();
+                    if (!dir.exists() && !dir.mkdirs()) { deliverWebUpdateResult(false, "无法创建页面包目录"); return; }
+                    String dl = downloadGithubFileSync(url, sha256, timeoutMs, new File(dir, "download.zip"), 20L * 1024, "页面包下载不完整", "页面包校验失败，请重试");
+                    if (dl == null || !dl.startsWith("@@OK@@")) {
+                        deliverWebUpdateResult(false, dl != null && dl.startsWith("@@ERR@@") ? dl.substring(7) : "下载失败");
+                        return;
+                    }
+                    String inst = installWebBundleZip(new File(dl.substring(6)), versionName, webCode, sha256);
+                    if (inst != null && inst.startsWith("@@OK@@")) deliverWebUpdateResult(true, inst.substring(6));
+                    else deliverWebUpdateResult(false, inst != null && inst.startsWith("@@ERR@@") ? inst.substring(7) : "页面包安装失败");
+                }
+            }, "yunmao-web-update").start();
+        }
+
+        @JavascriptInterface
+        public void downloadApkUpdateFromUrl(final String url, final String sha256, final int timeoutMs) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    File dst = UpdateFileProvider.updateApkFile(MainActivity.this);
+                    String res = downloadGithubFileSync(url, sha256, timeoutMs, dst, 100L * 1024, "下载的安装包不完整", "安装包校验失败，请重试");
+                    if (res != null && res.startsWith("@@OK@@")) deliverUpdateDownloadResult(true, res.substring(6));
+                    else deliverUpdateDownloadResult(false, res != null && res.startsWith("@@ERR@@") ? res.substring(7) : "下载失败");
+                }
+            }, "yunmao-update-download").start();
         }
 
         /* ---------- App 内更新：版本信息、从 OSS 下载 APK、交给系统安装器覆盖安装 ---------- */

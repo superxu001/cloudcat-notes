@@ -4,6 +4,7 @@ mod notify;
 mod oss;
 mod sync_server;
 mod sync_v2;
+mod update;
 
 /// 端到端自测脚本，编译期嵌入，方便随时在打包后的应用里复跑
 const E2E_SCRIPT: &str = include_str!("../../tests/e2e.js");
@@ -1273,7 +1274,9 @@ pub fn run() {
             sync_v2_upload_oss,
             sync_v2_oss_status,
             sync_v2_check_oss,
-            sync_v2_local_network_info
+            sync_v2_local_network_info,
+            update::github_latest_release,
+            update::github_download_update
         ])
         .build(tauri::generate_context!())
         .expect("启动云猫笔记失败")
