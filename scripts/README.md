@@ -19,14 +19,14 @@
 ## 打包
 
 ```bash
-# macOS → release/v1.1.0/云猫笔记-v1.1.0-macOS-arm64.dmg 和 .app.zip
+# macOS → release/v1.2.0/云猫笔记-v1.2.0-macOS-arm64.dmg 和 .app.zip
 bash scripts/build-mac.sh
 
-# Android → release/v1.1.0/云猫笔记-Android-v1.1.0.apk
+# Android → release/v1.2.0/云猫笔记-Android-v1.2.0.apk
 bash scripts/build-android.sh          # 直接用现成 mobile/www
 bash scripts/build-android.sh --sync   # 先由 desktop/dist 同步 mobile/www 再打包
 
-# Windows（交叉编译）→ release/v1.1.0/云猫笔记-v1.1.0-windows-x64-setup.exe 和 -portable.exe
+# Windows（交叉编译）→ release/v1.2.0/云猫笔记-v1.2.0-windows-x64-setup.exe 和 -portable.exe
 bash scripts/build-windows.sh
 ```
 
@@ -36,7 +36,7 @@ bash scripts/build-windows.sh
 `~/.cargo` 里也没有 `cargo-xwin` 和 `x86_64-pc-windows-msvc` 目标。`build-windows.sh` 会先检查依赖、缺什么直接列出（不会自动下载）。
 两条路：
 
-1. 继续用云主机上已配好的 cargo-xwin + NSIS 流程打包（v1.1.0 的 exe 就是这么来的）；
+1. 用 GitHub Actions 的 `windows-latest` runner 构建（`npx tauri build --bundles nsis`），v1.2.0 起的 Windows 安装包由该方式产出；
 2. 在本机一次性补装 `rustup target add x86_64-pc-windows-msvc`、`cargo install cargo-xwin --locked` 等，之后用 `build-windows.sh`。
 
 ## 版本管理（参考 Native）
