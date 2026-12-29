@@ -122,6 +122,19 @@
     function listBaseKeys(prefix) {
       return rawListKeys(prefix).filter(function (k) { return k.indexOf(CHUNK_SEP) < 0; });
     }
+    function docHtmlLooksBlank(html) {
+      if (typeof html !== 'string' || !html) return true;
+      if (/<\s*(img|table|video|audio|canvas|svg)\b/i.test(html)) return false;
+      return html.replace(/<[^>]*>/g, '').replace(/&nbsp;|&#160;|&#xA0;/gi, ' ').replace(/[\s\u200b-\u200d\ufeff]+/g, '').length === 0;
+    }
+    // 快速首屏模式下，数据库里已有、但本次会话尚未补水到内存的笔记：绝不能把内存里的空正文写回覆盖原文。
+    function isUnhydratedExistingDoc(id) {
+      id = String(id);
+      try {
+        if (!Store._docKeys || typeof Store._docKeys.has !== 'function' || !Store._docKeys.has(id)) return false;
+        return !(Store._docLoaded && typeof Store._docLoaded.has === 'function' && Store._docLoaded.has(id));
+      } catch (e) { return false; }
+    }
 
     function metaOf(s) {
       if (typeof stateMetaOf === 'function') return stateMetaOf(s);
@@ -374,9 +387,16 @@
       var curIds = new Set();
       var changed = [];
       (payload.docs || []).forEach(function (d) {
+        if (!d || d.id == null) return;
         curIds.add(d.id);
         var html = d.content || '';
-        if (sentC.get(d.id) !== html) changed.push([d.id, html]);
+        if (sentC.has(d.id)) {
+          if (sentC.get(d.id) !== html) changed.push([d.id, html]);
+        } else if (isUnhydratedExistingDoc(d.id) && docHtmlLooksBlank(html)) {
+          // 尚未补水完成：跳过空正文写入，保留数据库里已有原文
+        } else {
+          changed.push([d.id, html]);
+        }
       });
       var groups = groupByDoc(payload.revisions || []);
       var revUpdates = [];
@@ -384,7 +404,7 @@
         var sig = sigOf(arr);
         if (sentR.get(docId) !== sig) revUpdates.push([docId, arr, sig]);
       });
-      var removeDocs = Array.from(sentC.keys()).filter(function (id) { return !curIds.has(id); });
+      var removeDocs = Array.from(new Set(Array.from(sentC.keys()).concat(Store._docKeys ? Array.from(Store._docKeys) : []))).filter(function (id) { return !curIds.has(id); });
       var removeRevs = Array.from(sentR.keys()).filter(function (id) { return !groups.has(id); });
 
       // 只有事务提交成功后才更新 _sentContent / _sentRevs，失败重试时不会误跳过
@@ -397,7 +417,7 @@
       });
       changed.forEach(function (it) { sentC.set(it[0], it[1]); });
       revUpdates.forEach(function (it) { sentR.set(it[0], it[2]); });
-      removeDocs.forEach(function (id) { sentC.delete(id); });
+      removeDocs.forEach(function (id) { sentC.delete(id); if (Store._docKeys) Store._docKeys.delete(String(id)); });
       removeRevs.forEach(function (id) { sentR.delete(id); });
     }
 
@@ -422,6 +442,18 @@
     window.__mStoreEnsureDocLoaded = function (id) {
       try { return typeof Store.ensureDocLoaded === 'function' ? Store.ensureDocLoaded(id) : false; } catch (e) { return false; }
     };
+    // 同步修复/打开笔记时按需读取 SQLite 中真实的正文，绕过内存 state 可能残留的空正文
+    Store.readStoredDocContent = function (id) {
+      try { return readKey('doc:' + String(id)) || ''; } catch (e) { return ''; }
+    };
+    Store.rememberDocContent = function (id, html) {
+      id = String(id);
+      try {
+        if (Store._docById) { var d0 = Store._docById.get(id); if (d0) d0.content = html; }
+        if (Store._sentContent) Store._sentContent.set(id, html);
+        if (Store._docLoaded) Store._docLoaded.add(id);
+      } catch (e) { }
+    };
     Store.readInternal = internalRead;
     Store.writeInternal = internalWrite;
     Store.deleteInternal = internalDelete;
@@ -444,12 +476,30 @@
       if (!Store._sentRevs) Store._sentRevs = new Map();
       var sentC = Store._sentContent, sentR = Store._sentRevs;
       var payload = newState || {};
+      // 同步合并结果保护：云端没有明确把正文清空时，不允许把手机端原本非空的正文覆盖成空（防止任何 hydration/合并竞态再次清空本地库）
+      if (opts.protectNonEmpty) {
+        var allowEmpty = opts.allowEmptyDocs || {};
+        (payload.docs || []).forEach(function (d) {
+          if (!d || d.id == null) return;
+          if (allowEmpty[String(d.id)]) return;
+          if (!docHtmlLooksBlank(d.content)) return;
+          var prev = sentC.get(d.id);
+          if (prev && !docHtmlLooksBlank(prev)) d.content = prev;
+        });
+      }
       var curIds = new Set();
       var changed = [];
       (payload.docs || []).forEach(function (d) {
+        if (!d || d.id == null) return;
         curIds.add(d.id);
         var html = d.content || '';
-        if (sentC.get(d.id) !== html) changed.push([d.id, html]);
+        if (sentC.has(d.id)) {
+          if (sentC.get(d.id) !== html) changed.push([d.id, html]);
+        } else if (isUnhydratedExistingDoc(d.id) && docHtmlLooksBlank(html)) {
+          // 尚未补水完成：跳过空正文写入，保留数据库里已有原文
+        } else {
+          changed.push([d.id, html]);
+        }
       });
       var groups = groupByDoc(payload.revisions || []);
       var revUpdates = [];
@@ -457,7 +507,7 @@
         var sig = sigOf(arr);
         if (sentR.get(docId) !== sig) revUpdates.push([docId, arr, sig]);
       });
-      var removeDocs = Array.from(sentC.keys()).filter(function (id) { return !curIds.has(id); });
+      var removeDocs = Array.from(new Set(Array.from(sentC.keys()).concat(Store._docKeys ? Array.from(Store._docKeys) : []))).filter(function (id) { return !curIds.has(id); });
       var removeRevs = Array.from(sentR.keys()).filter(function (id) { return !groups.has(id); });
 
       var backupPath = '';
@@ -496,7 +546,7 @@
       }
       changed.forEach(function (it) { sentC.set(it[0], it[1]); });
       revUpdates.forEach(function (it) { sentR.set(it[0], it[2]); });
-      removeDocs.forEach(function (id) { sentC.delete(id); });
+      removeDocs.forEach(function (id) { sentC.delete(id); if (Store._docKeys) Store._docKeys.delete(String(id)); });
       removeRevs.forEach(function (id) { sentR.delete(id); });
       mNotesDbError = '';
       return { ok: true, backupPath: backupPath };

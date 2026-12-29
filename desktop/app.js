@@ -3,7 +3,7 @@
    ========================================================= */
 
 /* ---------------- 基础工具 ---------------- */
-const APP_VERSION = 'v1.2.0';
+const APP_VERSION = 'v1.3.0';
 const $  = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const uid = (p = 'd') => p + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
@@ -53,7 +53,7 @@ function openModal(html, mount, opts = {}) {
   setTimeout(() => {
     const ed = document.activeElement;
     if (ed && ed.closest && ed.closest('#editor')) ed.blur();
-    const first = box.querySelector('input:not([type=checkbox]):not([type=radio]):not([readonly]),textarea');
+    const first = box.querySelector('input:not([type=checkbox]):not([type=radio]):not([readonly]):not([data-no-autofocus]),textarea');
     if (first && !box.contains(document.activeElement)) { try { first.focus(); } catch (e) { } }
   }, 50);
   return box;
@@ -101,32 +101,144 @@ function confirmBox({ title, desc = '', ok = '确定', danger = true }) {
     $('#modalMask').onclick = e => { if (e.target.id === 'modalMask') { closeModal(); resolve(false); } };
   });
 }
-function pickFolder(currentId) {
+function folderDescendantIds(fid) {
+  const out = new Set([String(fid)]);
+  let grew = true, guard = 0;
+  while (grew && guard++ < 24) {
+    grew = false;
+    state.folders.forEach(f => {
+      const p = f.parentId || null;
+      if (p && out.has(String(p)) && !out.has(String(f.id))) { out.add(String(f.id)); grew = true; }
+    });
+  }
+  return out;
+}
+function pickFolder(currentId, opts) {
+  opts = opts || {};
+  const cur = currentId || null;
+  const curKb = opts.kbId || (state.activeKbId || 'kb_personal');
+  const exclude = opts.excludeId ? folderDescendantIds(opts.excludeId) : null;
+  const rootLabel = opts.rootLabel || '未分组';
   return new Promise(resolve => {
-    // 多级目录：按层级缩进列出全部文件夹
-    const buildOpts = (parentId, depth, guard) => {
-      if (guard > 8) return '';
-      let s = '';
-      childFolders(parentId).forEach(f => {
-        s += `<div data-fid="${f.id}" class="${f.id === currentId ? 'on' : ''}" style="padding-left:${8 + depth * 16}px">${depth ? '└ ' : ''}📁 ${esc(f.name)}</div>`;
-        s += buildOpts(f.id, depth + 1, guard + 1);
+    // 目标从「文件夹」扩展为「知识库 + 文件夹」：按知识库分组，组内根目录 + 该库文件夹树
+    const buildOpts = (kbId, parentId, depth, guard) => {
+      if (guard > 12) return '';
+      let out = '';
+      childFolders(parentId, kbId).forEach(f => {
+        const blocked = !!(exclude && exclude.has(String(f.id)));
+        const isCur = !blocked && curKb === kbId && cur === f.id;
+        out += `<div data-fid="${f.id}" data-kbid="${esc(kbId)}" class="${isCur ? 'on' : ''}${blocked ? ' disabled' : ''}"${blocked ? ' aria-disabled="true"' : ''} style="padding-left:${26 + depth * 16}px">` +
+          `<span class="fp-ic">${ICON.folder}</span><span class="fp-name">${esc(f.name)}</span>` +
+          (blocked ? '<span class="fp-tip">不可移入</span>' : (isCur ? '<span class="fp-tip">当前</span>' : '')) + '</div>';
+        out += buildOpts(kbId, f.id, depth + 1, guard + 1);
       });
-      return s;
+      return out;
     };
-    const opts = buildOpts(null, 0, 0)
-      + `<div data-fid="" class="${!currentId ? 'on' : ''}">📄 未分组</div>`;
+    const kbs = (state.kbs || []).length ? state.kbs : [{ id: 'kb_personal', name: '个人', desc: '', preset: true }];
+    let optsHTML = '';
+    kbs.forEach(kb => {
+      const rootCur = !exclude && curKb === kb.id && !cur;
+      const n = docsLive().filter(d => (d.kbId || 'kb_personal') === kb.id).length;
+      optsHTML += `<section class="fp-kb-hd"><span class="kb-ico s22">${ICON.book}</span><span class="fp-kb-name">${esc(kb.name)}</span><span class="fp-kb-cnt">${n} 篇</span></section>`;
+      optsHTML += `<div data-fid="" data-kbid="${esc(kb.id)}" class="${rootCur ? 'on' : ''}${exclude ? ' fp-root' : ''}" style="padding-left:26px"><span class="fp-ic">${opts.rootFolder ? ICON.folder : ICON.doc}</span><span class="fp-name">${esc(rootLabel)}</span>${rootCur ? '<span class="fp-tip">当前</span>' : ''}</div>`;
+      optsHTML += buildOpts(kb.id, null, 0, 0);
+    });
     openModal(`
-      <h3>移动到</h3>
-      <p>选择目标文件夹</p>
-      <div class="folder-pick">${opts}</div>
+      <h3>${esc(opts.title || '移动到')}</h3>
+      <p>${esc(opts.desc || (exclude ? '选择目标知识库与文件夹（不能移入自身或其子文件夹）' : '选择目标知识库与文件夹'))}</p>
+      <div class="folder-pick" role="listbox" aria-label="目标知识库与文件夹">${optsHTML}</div>
       <div class="modal-acts"><button class="mbtn" data-cancel>取消</button></div>`, b => {
-      $$('.folder-pick div', b).forEach(d => d.onclick = () => { closeModal(); resolve(d.dataset.fid || null); });
+      $$('.folder-pick div[data-fid]', b).forEach(d => d.onclick = () => {
+        if (d.classList.contains('disabled')) { toast(exclude && d.dataset.fid === String(opts.excludeId) ? '不能把文件夹移入自身' : '不能把文件夹移入自己的子文件夹'); return; }
+        const res = { kbId: d.dataset.kbid || 'kb_personal', folderId: d.dataset.fid || null };
+        closeModal(); resolve(res);
+      });
       $('[data-cancel]', b).onclick = () => { closeModal(); resolve(undefined); };
     });
     $('#modalMask').onclick = e => { if (e.target.id === 'modalMask') { closeModal(); resolve(undefined); } };
   });
 }
-
+function moveFolderTo(fid, parentId, kbId) {
+  const f = folderById(fid);
+  if (!f) return false;
+  const oldKb = f.kbId || 'kb_personal';
+  let targetKb = kbId || oldKb;
+  if (!kbById(targetKb)) targetKb = 'kb_personal';
+  let target = parentId || null;
+  if (target) {
+    const tf = folderById(target);
+    if (!tf || (tf.kbId || 'kb_personal') !== targetKb) { toast('目标文件夹不存在'); return false; }
+  }
+  if (target && targetKb === oldKb && folderDescendantIds(fid).has(String(target))) {
+    toast(String(target) === String(fid) ? '不能把文件夹移入自身' : '不能把文件夹移入自己的子文件夹');
+    return false;
+  }
+  if (targetKb === oldKb && (f.parentId || null) === target) {
+    toast('文件夹已在目标目录');
+    return false;
+  }
+  const movedIds = folderDescendantIds(fid);
+  const crossKb = targetKb !== oldKb;
+  f.kbId = targetKb;
+  f.parentId = target;
+  if (crossKb) {
+    // 文件夹移动到其他知识库：所有子文件夹与其中文档同步归属，层级不变
+    state.folders.forEach(x => { if (movedIds.has(String(x.id))) x.kbId = targetKb; });
+    state.docs.forEach(d => { if (d.folderId && movedIds.has(String(d.folderId))) d.kbId = targetKb; });
+    const act = getDoc(activeDocId);
+    if (act && !act.deleted && movedIds.has(String(act.folderId)) && !state.kbScopeAll) {
+      state.activeKbId = targetKb; state.view = 'all'; state.tagFilter = '';
+    }
+  }
+  if (target) state.openFolders[target] = true;
+  // 移入新父级后默认排在目标同级文件夹的最后，保证侧栏与同步布局顺序直观可控
+  const fromIdx = state.folders.findIndex(x => String(x.id) === String(fid));
+  if (fromIdx >= 0) {
+    const moved = state.folders.splice(fromIdx, 1)[0];
+    let lastSib = -1;
+    state.folders.forEach((x, i) => {
+      if ((x.parentId || null) === (target || null) && (x.kbId || 'kb_personal') === targetKb) lastSib = i;
+    });
+    state.folders.splice(lastSib + 1, 0, moved);
+  }
+  persist();
+  renderSidebar();
+  renderCrumbs();
+  const tk = kbById(targetKb);
+  toast(crossKb
+    ? '已移动到「' + (tk ? tk.name : '知识库') + ' / ' + (target ? folderName(target) : '根目录') + '」'
+    : '已移动到「' + (target ? folderName(target) : '知识库根目录') + '」');
+  return true;
+}
+/* 同级文件夹拖拽排序：把 fid 插到同级目标 targetFid 的前/后，层级与知识库保持不变 */
+function reorderFolderRelative(fid, targetFid, before) {
+  if (!fid || !targetFid || String(fid) === String(targetFid)) return false;
+  const f = folderById(fid), target = folderById(targetFid);
+  if (!f || !target) return false;
+  if ((f.kbId || 'kb_personal') !== (target.kbId || 'kb_personal')) return false;
+  if ((f.parentId || null) !== (target.parentId || null)) return false;
+  if (folderDescendantIds(fid).has(String(targetFid))) return false;
+  const from = state.folders.findIndex(x => String(x.id) === String(fid));
+  if (from < 0) return false;
+  const moved = state.folders.splice(from, 1)[0];
+  let ti = state.folders.findIndex(x => String(x.id) === String(targetFid));
+  if (ti < 0) { state.folders.splice(from, 0, moved); return false; }
+  if (!before) ti += 1;
+  state.folders.splice(ti, 0, moved);
+  return true;
+}
+function moveFolderSibling(fid, dir) {
+  const f = folderById(fid);
+  if (!f) return false;
+  const sibs = childFolders(f.parentId || null, f.kbId || 'kb_personal');
+  const idx = sibs.findIndex(x => String(x.id) === String(fid));
+  const other = sibs[idx + dir];
+  if (!other) return false;
+  if (!reorderFolderRelative(fid, other.id, dir < 0)) return false;
+  persist(); renderSidebar(); renderCrumbs();
+  toast(dir < 0 ? '已上移文件夹' : '已下移文件夹');
+  return true;
+}
 /* ---------------- 数据存储 ---------------- */
 const KEY = 'cloudcat_notes_v1';
 let state = null;
@@ -222,7 +334,7 @@ const title = '我的第一篇笔记';</code></pre></div>
 <p><strong>主题：</strong>示例项目 · 启动会</p>
 <p><strong>参与人：</strong><span class="cc-chip cc-person" contenteditable="false" data-person="林知夏"><span class="cc-avatar" style="--c:hsl(210,56%,46%)">林</span>林知夏</span>、<span class="cc-chip cc-person" contenteditable="false" data-person="周予安"><span class="cc-avatar" style="--c:hsl(150,45%,42%)">周</span>周予安</span>、<span class="cc-chip cc-person" contenteditable="false" data-person="陈一诺"><span class="cc-avatar" style="--c:hsl(28,70%,52%)">陈</span>陈一诺</span></p>
 <h2>讨论结论</h2>
-<ul><li>先跑通「需求 → 待办 → 日程」的最小闭环。</li><li>每个需求保留一位产品主R、研发主R和测试主R。</li><li>阶段验收前统一整理项目笔记与里程碑。</li></ul>
+<ul><li>先跑通「需求 → 待办 → 日程」的最小闭环。</li><li>每个需求保留产品、研发、测试负责人。</li><li>阶段验收前统一整理项目笔记与里程碑。</li></ul>
 <h2>行动项</h2>
 <div class="todo-item"><span class="todo-box" contenteditable="false"></span><div class="todo-text" contenteditable="true">林知夏：整理需求清单</div></div>
 <div class="todo-item"><span class="todo-box" contenteditable="false"></span><div class="todo-text" contenteditable="true">周予安：补充技术评估</div></div>
@@ -356,8 +468,8 @@ function installSampleData(st) {
   st.docs = Array.isArray(st.docs) ? st.docs : [];
   st.folders = Array.isArray(st.folders) ? st.folders : [];
   const docsBundle = sampleDocsBundle(now);
-  docsBundle.folders.forEach(f => { if (!st.folders.some(x => x.id === f.id)) st.folders.push(f); });
-  docsBundle.docs.forEach(d => { if (!st.docs.some(x => x.id === d.id)) st.docs.push(d); });
+  docsBundle.folders.forEach(f => { f.kbId = f.kbId || 'kb_personal'; if (!st.folders.some(x => x.id === f.id)) st.folders.push(f); });
+  docsBundle.docs.forEach(d => { d.kbId = d.kbId || 'kb_personal'; if (!st.docs.some(x => x.id === d.id)) st.docs.push(d); });
   if (!st.active || !st.docs.some(d => d.id === st.active && !d.deleted)) st.active = 'd_welcome';
   st.recent = Array.isArray(st.recent) ? st.recent : [];
   if (!st.recent.includes('d_welcome')) st.recent.unshift('d_welcome');
@@ -381,6 +493,7 @@ function installSampleData(st) {
   st.projectsData.ui = Object.assign({ filter: 'all', search: '', selectedId: '', tab: 'overview' }, st.projectsData.ui || {});
   if (!st.projectsData.ui.selectedId) st.projectsData.ui.selectedId = 'sample_project_1';
   st.settings = st.settings || {};
+  if (!st.activeKbId) st.activeKbId = 'kb_personal';
   st.settings.sampleDataOn = true;
   return st;
 }
@@ -487,7 +600,9 @@ async function toggleSampleData(on) {
 }
 
 function defaultState(withSamples = true) {
+  const KB0 = { id: 'kb_personal', name: '个人', desc: '预置知识库，全部历史文件夹与笔记都在这里', preset: true };
   const st = {
+    kbs: [KB0], activeKbId: KB0.id, kbScopeAll: false, kbPage: 'doc',
     folders: [], docs: [], active: null, view: 'all',
     theme: 'light', recent: [],
     recentBlocks: ['fold', 'table', 'mindmap'],
@@ -514,13 +629,13 @@ function defaultState(withSamples = true) {
       globalHotkeyOn: true,
       globalHotkey: 'Alt+Meta+KeyN',
       todoNotifyOn: true,
+      calendarRemindOn: true,
       sampleDataOn: false
     }
   };
   if (withSamples) installSampleData(st);
   return st;
 }
-
 /* ---------------- 存储适配层：浏览器存储 / 本地 SQLite 服务 ----------------
    保持 persist() 同步签名不变，内部按 Store.mode 分发，编辑器代码无需改动。
    SQLite 模式下同时写一份 localStorage 影子副本：
@@ -619,7 +734,7 @@ const Store = {
     }
     if (merged.sampleDataOn === undefined) merged.sampleDataOn = false;
     if (merged.sampleContactsSeeded === undefined) merged.sampleContactsSeeded = false;
-    return merged;
+    return migrateKbs(merged);
   },
   readLocal() {
     try {
@@ -802,7 +917,7 @@ const Store = {
     }
     clearTimeout(this._timer); this._timer = null;
     if (!saveTimer) setSaved();
-    if (this.mode === 'tauri') { try { scheduleOssAutoUpload(); } catch (e) { } }
+    if (this.mode === 'tauri' && !(typeof ossSkipNextSchedule !== 'undefined' && ossSkipNextSchedule)) { try { scheduleOssAutoUpload(); } catch (e) { } }
     return true;
   },
   flushUnload() {
@@ -885,25 +1000,43 @@ function docsLive() { return state.docs.filter(d => !d.deleted); }
 function docsTrash() { return state.docs.filter(d => d.deleted); }
 /* 清空回收站：永久删除所有已删文档（含历史版本与最近记录），并切回文档列表 */
 function emptyTrash() {
-  const t = docsTrash();
+  const t = scopeDocsTrash();
   if (!t.length) { toast('回收站已经是空的'); return; }
-  confirmBox({ title: '清空回收站？', desc: `将永久删除回收站中的 ${t.length} 篇文档，无法恢复。`, ok: '清空回收站' }).then(ok => {
+  const curName = state.kbScopeAll ? '全部知识库' : (currentKb()?.name || '当前知识库');
+  confirmBox({ title: '清空回收站？', desc: state.kbScopeAll ? `将永久删除回收站中的 ${t.length} 篇文档，无法恢复。` : `将永久删除「${curName}」回收站中的 ${t.length} 篇文档，无法恢复。`, ok: '清空回收站' }).then(ok => {
     if (!ok) return;
     const ids = new Set(t.map(d => d.id));
     state.docs = state.docs.filter(d => !ids.has(d.id));
     state.revisions = (state.revisions || []).filter(r => !ids.has(r.docId));
     state.recent = (state.recent || []).filter(id => !ids.has(id));
-    state.view = 'all';
+    if (state.view === 'trash') state.view = 'all';
+    if (!state.kbScopeAll && state.tagFilter) state.tagFilter = '';
     persist();
     if (!activeDocId || ids.has(activeDocId)) {
-      activeDocId = null;
-      const first = docsLive()[0];
+      activeDocId = null; state.active = null;
+      const first = scopeDocsLive()[0];
       if (first) openDoc(first.id, { force: true });
+      else if (!state.kbScopeAll) { state.kbPage = 'kbhome'; clearDocViewDom(); renderSidebar(); renderCrumbs(); }
       else { try { newDoc(null); } catch (e) { } }
     }
     renderSidebar();
     toast(`已清空回收站（${t.length} 篇）`);
   });
+}
+function clearDocViewDom() {
+  try {
+    const di = document.querySelector('#docWrap .doc-inner');
+    if (di) { di.classList.remove('has-welcome', 'mn-mode', 'board-mode'); }
+    const dw = $('#docWrap');
+    if (dw) dw.classList.remove('mn-mode', 'board-mode');
+    clearTimeout(saveTimer); saveTimer = null;
+    const ti = $('#docTitle'); if (ti) ti.value = '';
+    const ed = $('#editor'); if (ed) ed.innerHTML = '';
+    const mn = $('#mindnote'); if (mn) mn.innerHTML = '';
+    const bd = $('#boardDoc'); if (bd) bd.innerHTML = '';
+    const dm = $('#docMeta'); if (dm) dm.innerHTML = '';
+    renderCrumbs(); updateStarBtn(); buildOutline(); renderDocCat();
+  } catch (e) { }
 }
 /* 目录树固定按创建时间排序：编辑文档不会让它在树里乱跳 */
 function byCreated(a, b) {
@@ -960,9 +1093,30 @@ function folderPath(id, guard = 0) {
 }
 function folderName(id) { const p = folderPath(id); return p.length ? p.join(' / ') : '未分组'; }
 /* 该文件夹下的子文件夹（按创建顺序） */
-function childFolders(parentId) {
-  return state.folders.filter(f => (f.parentId || null) === (parentId || null));
+function childFolders(parentId, kbId) {
+  return state.folders.filter(f => (f.parentId || null) === (parentId || null)
+    && (kbId == null || (f.kbId || 'kb_personal') === kbId));
 }
+/* 知识库迁移（幂等）：只补字段不删数据；历史文件夹与笔记全部归入预置「个人」 */
+function migrateKbs(s) {
+  if (!s || typeof s !== 'object') return s;
+  const personal = { id: 'kb_personal', name: '个人', desc: '预置知识库，全部历史文件夹与笔记都在这里', preset: true };
+  if (!Array.isArray(s.kbs) || !s.kbs.length) s.kbs = [personal];
+  s.kbs = s.kbs.filter(k => k && typeof k.id === 'string' && k.id);
+  if (!s.kbs.some(k => k.id === 'kb_personal')) s.kbs.unshift(personal);
+  // 确保预置库字段完整，但不覆盖用户改过的名称/简介
+  const pk = s.kbs.find(k => k.id === 'kb_personal');
+  if (pk) { if (!pk.name) pk.name = '个人'; if (pk.desc === undefined) pk.desc = personal.desc; pk.preset = true; }
+  s.kbs.forEach(k => { k.name = String(k.name || '未命名知识库'); k.desc = String(k.desc || ''); if (k.id !== 'kb_personal' && k.preset) k.preset = false; });
+  if (!kbInList(s.kbs, s.activeKbId)) s.activeKbId = 'kb_personal';
+  s.kbScopeAll = !!s.kbScopeAll;
+  if (!['doc', 'kbhome', 'hub'].includes(s.kbPage)) s.kbPage = 'doc';
+  // 只补缺失归属，不覆盖已有 kbId：避免手机端在知识库定义同步完成前把未知知识库的文档/文件夹强制归回个人
+  (s.folders || []).forEach(f => { if (!f.kbId) f.kbId = 'kb_personal'; });
+  (s.docs || []).forEach(d => { if (!d.kbId) d.kbId = 'kb_personal'; });
+  return s;
+}
+function kbInList(kbs, id) { return !!(id && Array.isArray(kbs) && kbs.some(k => k.id === id)); }
 
 /* ---------------- 侧边栏渲染 ---------------- */
 const ICON = {
@@ -982,13 +1136,25 @@ const ICON = {
   board: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.4" y="4.4" width="17.2" height="15.2" rx="2"/><rect x="6.8" y="7.8" width="4.8" height="3.6" rx="1"/><circle cx="16.5" cy="15.3" r="1.8"/><path d="M9.2 11.6v1.8a2.2 2.2 0 0 0 2.2 2.2h2.3"/></svg>',
   // 标题折叠三角：实心、约 80° 顶角；默认朝下（可收起），收起后旋转 −90° 朝右（可展开）
   caret: '<svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.35h7L6 8.75z" fill="currentColor" stroke="currentColor" stroke-width=".7" stroke-linejoin="round"/></svg>',
-  folder: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>'
+  folder: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>',
+  // 知识库：统一的中性线框图标（合上的笔记本 / 书架 / 房子 / 箭头 / 齿轮）
+  book: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4.5A1.5 1.5 0 0 1 7 3h11a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H7a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M5.5 17.5H19M8.8 7.2h6"/></svg>',
+  bookLibrary: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H8v16H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M8 4h4v16H8zM12 4h4v16h-4zM17.2 4.5l2.5 14.9"/></svg>',
+  chevR: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
+  chevD: '<svg class="kb-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
+  home: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5L12 4l8 6.5V19a1 1 0 0 1-1 1h-4.2v-5.5H9.2V20H5a1 1 0 0 1-1-1z"/></svg>',
+  gear: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9.1A1.7 1.7 0 0 0 10.13 3V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.05a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.03z"/></svg>'
 };
 
 function docRow(doc, opts = {}) {
-  // 独立模块视图（待办 / 小记 / 日程）不保留笔记的选中态
-  const noDocSel = ['todo', 'notes', 'schedule'].includes(state.view);
+  // 独立模块视图（待办 / 小记 / 日程 / 联系人 / 项目）或知识库页面不保留笔记的选中态
+  const noDocSel = ['todo', 'notes', 'schedule', 'contacts', 'projects'].includes(state.view) || state.kbPage === 'kbhome' || state.kbPage === 'hub';
   const active = (!noDocSel && doc.id === activeDocId) ? ' active' : '';
+  // 所属知识库小字（全部范围搜索/收藏/最近/回收站用）；已删知识库的文档标注「已删知识库」
+  const kbOfDoc = kbById(doc.kbId);
+  const kbTagHTML = kbOfDoc
+    ? (opts.kbTag ? `<span class="row-kb">${esc(kbOfDoc.name)}</span>` : '')
+    : ((opts.kbTag || opts.trash) ? `<span class="row-kb">已删知识库</span>` : '');
   // 多级目录：按层级缩进
   const depth = opts.depth || 0;
   const pad = 22 + depth * 14;
@@ -997,9 +1163,10 @@ function docRow(doc, opts = {}) {
   const mk = doc.mode === 'mindnote' ? ['mind', ICON.mind] : doc.mode === 'board' ? ['board', ICON.board] : ['', ICON.doc];
   const pinned = !opts.trash && !!doc.pinned;
   const starred = !opts.trash && !!doc.star;
-  return `<div class="doc-item${active}${pinned ? ' pinned' : ''}" data-id="${doc.id}" draggable="true" style="padding-left:${pad}px">
+  return `<div class="doc-item${active}${pinned ? ' pinned' : ''}" data-id="${doc.id}" style="padding-left:${pad}px">
     <span class="dicon${mk[0] ? ' ' + mk[0] : ''}">${mk[1]}</span>
     <span class="dtitle" title="${esc(doc.title || '无标题文档')}">${esc(doc.title || '无标题文档')}</span>
+    ${kbTagHTML}
     ${pinned ? `<button class="pin-mark" data-act="pin" title="已置顶，点击取消置顶">${ICON.pinFill}</button>` : ''}
     ${starred ? `<button class="star" data-act="star" title="已收藏，点击取消收藏">${ICON.star}</button>` : ''}
     ${opts.trash
@@ -1310,7 +1477,10 @@ function showToolPanes() {
   const onSch = state.view === 'schedule' && scheduleEnabled();
   const onContacts = state.view === 'contacts' && contactsEnabled();
   const onProjects = state.view === 'projects' && projectsEnabled();
+  const kbHomeEl = $('#kbHomeView'), kbHubEl = $('#kbHubView');
+  const onKbPage = !onNotes && !onTodo && !onSch && !onContacts && !onProjects && (state.kbPage === 'kbhome' || state.kbPage === 'hub');
   const hideMain = onNotes || onTodo || onSch || onContacts || onProjects;
+  const hideDoc = hideMain || onKbPage;
   const cp = $('#contactsPage');
   if (cp) cp.hidden = !onContacts;
   if (onContacts) { try { renderContactsPage(); } catch (e) { } }
@@ -1319,9 +1489,13 @@ function showToolPanes() {
   if (onProjects) { try { renderProjectsPage(); } catch (e) { } }
   if (notes) notes.hidden = !onNotes;
   if (todo) todo.hidden = !onTodo;
-  if (inner) inner.style.display = hideMain ? 'none' : '';
-  // 待办是独立模块：笔记的格式栏、顶栏都让出去，界面完全交给模块自己（含侧栏 / 详情抽屉）
-  if (fmt) fmt.style.display = (onNotes || onTodo || onSch || onContacts || onProjects) ? 'none' : '';
+  const showKbHome = onKbPage && state.kbPage === 'kbhome';
+  const showKbHub = onKbPage && state.kbPage === 'hub';
+  if (kbHomeEl) { kbHomeEl.hidden = !showKbHome; if (showKbHome) { try { renderKbHome(currentKb()); } catch (e) { } } }
+  if (kbHubEl) { kbHubEl.hidden = !showKbHub; if (showKbHub) { try { renderKbHub(); } catch (e) { } } }
+  if (inner) inner.style.display = hideDoc ? 'none' : '';
+  // 待办是独立模块：笔记的格式栏、顶栏都让出去，界面完全交给模块自己（含侧栏 / 详情抽屉）；知识库首页/书架同样隐藏文档工具
+  if (fmt) fmt.style.display = hideDoc ? 'none' : '';
   const wrapEl = $('#docWrap');
   if (wrapEl) wrapEl.classList.toggle('todo-mode', onTodo);
   if (wrapEl) wrapEl.classList.toggle('notes-mode', onNotes);
@@ -1333,7 +1507,9 @@ function showToolPanes() {
   if (wrapEl) wrapEl.classList.toggle('contacts-mode', onContacts);
   if (mainEl2) mainEl2.classList.toggle('projects-mode', onProjects);
   if (wrapEl) wrapEl.classList.toggle('projects-mode', onProjects);
-  if (hideMain) {
+  if (mainEl2) mainEl2.classList.toggle('kb-page-mode', onKbPage);
+  if (wrapEl) wrapEl.classList.toggle('kb-page-mode', onKbPage);
+  if (hideDoc) {
     if (!$('#docFind').hidden) closeNoteFind();
     // 独立模块视图：收起笔记的大纲 / 历史抽屉，避免鼠标右移又唤出笔记侧栏
     const o = $('#outline');
@@ -3627,44 +3803,62 @@ function renderAccount() {
   const prev = document.getElementById('setAvatarPreview');
   if (prev) prev.innerHTML = av ? '<img src="' + esc(av) + '" alt="">' : esc(name.slice(0, 1));
 }
-/* 侧栏常驻标签列表（对齐 UI 图：色点 + 名称 + 计数）。
-   点击走既有 tagFilter 逻辑，不改变标签数据的持久化方式。 */
+/* 右侧标签面板：展示全部标签及对应文档数量，点击标签筛选笔记。 */
 const SIDE_TAG_COLORS = ['#4c8dff', '#22b573', '#f5a623', '#e0526e', '#9b6dff', '#00a6a6', '#8a9099'];
-let sideTagsExpanded = false;   // 侧栏标签列表：默认只显示前 3 个
+let tagPanelOpen = false;
+function closeTagPanel(skipRender) {
+  tagPanelOpen = false;
+  const panel = $('#tagPanel'); if (panel) panel.classList.remove('show');
+  const main = $('.main'); if (main) main.classList.remove('tag-panel-open');
+  if (state && state.view === 'tags' && !state.tagFilter) state.view = 'all';
+  if (!skipRender) { try { renderSidebar(); } catch (e) { } }
+}
+function openTagPanel() {
+  const panel = $('#tagPanel');
+  if (!panel) return;
+  // 与右侧文档大纲互斥，避免两个右侧面板重叠
+  const o = $('#outline');
+  if (o && o.classList.contains('show')) {
+    o.classList.remove('show', 'peek');
+    const main0 = $('.main'); if (main0) main0.classList.remove('outline-open');
+    const ob = $('#btnOutline'); if (ob) ob.classList.remove('on');
+    const op = $('#outlinePin'); if (op) op.classList.remove('on');
+    if (state && state.settings) { state.settings.outlinePinned = false; state.settings.outlineOpen = false; }
+  }
+  tagPanelOpen = true;
+  panel.classList.add('show');
+  const main = $('.main'); if (main) main.classList.add('tag-panel-open');
+  renderSideTags();
+}
+function toggleTagPanel() { if (tagPanelOpen) closeTagPanel(); else openTagPanel(); }
 function renderSideTags() {
-  const box = $('#sideTagList');
+  const box = $('#tagPanelList');
   if (!box) return;
   const map = new Map();
-  docsLive().forEach(d => (d.tags || []).forEach(t => {
+  scopeDocsLive().forEach(d => (d.tags || []).forEach(t => {
     const k = (t || '').trim(); if (!k) return;
     map.set(k, (map.get(k) || 0) + 1);
   }));
   const tags = Array.from(map.keys()).sort((a, b) => a.localeCompare(b, 'zh'));
   const cur = state.tagFilter || '';
-  if (!tags.length) { box.innerHTML = '<div class="side-tags-empty">暂无标签</div>'; return; }
-  let shown = sideTagsExpanded ? tags : tags.slice(0, 3);
-  // 当前选中的标签即使排在前 3 之外也保留显示，避免「筛选生效但看不到选中项」
-  if (cur && tags.includes(cur) && !shown.includes(cur)) {
-    shown = [cur, ...tags.filter(t => t !== cur).slice(0, 2)];
+  const cntEl = $('#tagPanelCount');
+  if (cntEl) cntEl.textContent = tags.length ? `${tags.length} 个` : '';
+  if (!tags.length) {
+    box.innerHTML = `<div class="tp-empty">${state.kbScopeAll ? '' : '当前知识库'}还没有标签<br>打开笔记在标题下方点「＋ 标签」添加</div>`;
+    return;
   }
-  const row = (t, i) =>
-    `<div class="side-tag ${cur === t ? 'on' : ''}" data-side-tag="${esc(t)}" title="筛选标签：${esc(t)}">
+  box.innerHTML = tags.map((t, i) =>
+    `<button type="button" class="tag-item ${cur === t ? 'on' : ''}" data-tag-panel="${esc(t)}" title="筛选标签：${esc(t)}">
        <span class="tdot" style="background:${SIDE_TAG_COLORS[i % SIDE_TAG_COLORS.length]}"></span>
        <span class="tname">${esc(t)}</span>
-       <span class="tcount">${map.get(t)}</span>
-     </div>`;
-  let html = shown.map(t => row(t, tags.indexOf(t))).join('');
-  if (tags.length > 3) {
-    html += `<div class="side-tag-more" id="sideTagMore">${sideTagsExpanded ? '收起' : `展开其余 ${tags.length - shown.length} 个`} <span class="stm-caret">${sideTagsExpanded ? '▴' : '▾'}</span></div>`;
-  }
-  box.innerHTML = html;
-  $$('.side-tag', box).forEach(el => el.onclick = () => {
-    state.tagFilter = state.tagFilter === el.dataset.sideTag ? '' : el.dataset.sideTag;
-    state.view = 'tags';
+       <span class="tcount">${map.get(t)} 篇</span>
+     </button>`).join('');
+  $$('.tag-item', box).forEach(el => el.onclick = () => {
+    const t = el.dataset.tagPanel;
+    state.tagFilter = state.tagFilter === t ? '' : t;
+    state.view = state.tagFilter ? 'tags' : 'all';
     renderSidebar();
   });
-  const more = $('#sideTagMore');
-  if (more) more.onclick = () => { sideTagsExpanded = !sideTagsExpanded; renderSideTags(); };
 }
 /* ================= 快捷入口：侧栏底部行 + 底部悬浮快捷栏（V4.11.0） ================= */
 const QUICK_ENTRIES = [
@@ -4225,7 +4419,95 @@ function scheduleNativeTodoNotifications() {
         try { localStorage.setItem(TODO_NATIVE_SCHEDULED_KEY, JSON.stringify(map)); } catch (e) { }
       })
       .catch(err => console.warn('[todo] 系统通知调度失败', err));
+    try { syncReminderCalendar(); } catch (e) { console.warn('[todo] 系统日历提醒同步失败', e); }
   }, 300);
+}
+/* ---------------- 系统日历提醒（macOS EventKit） ----------------
+   把未来 60 天内的待办/笔记提醒写入专属日历「云猫笔记提醒」并设置到期警报：
+   即使云猫笔记窗口关闭或应用退出，macOS 日历也会按时弹出原生提醒。
+   按提醒内容生成签名做增量同步，签名不变时不重复调用系统日历。 */
+let calendarRemindSeq = 0;
+let calendarRemindSig = '';
+let calendarRemindState = null;
+let calendarRemindWarned = false;
+let calendarRemindRetryTimer = null;
+function buildCalendarReminderItems(now) {
+  const notifyOn = state.settings.todoNotifyOn !== false;
+  const calOn = state.settings.calendarRemindOn !== false;
+  if (!notifyOn || !calOn) return [];
+  const list = [...buildTodoReminders(now), ...buildChipReminders(now)]
+    .sort((a, b) => a.at - b.at)
+    .filter(r => r.at > now + 1000)
+    .slice(0, 96);
+  return list.map(r => r.kind === 'chip' ? ({
+    key: r.key,
+    title: String(r.docTitle || '笔记提醒').slice(0, 100),
+    subtitle: '笔记提醒 · ' + String(r.label || '到点提醒'),
+    body: String(r.body || ''),
+    at: r.at
+  }) : ({
+    key: r.key,
+    title: String(r.title || '未命名任务').slice(0, 100),
+    subtitle: '待办提醒 · ' + String(r.label || '到点提醒'),
+    body: String(r.body || ''),
+    at: r.at
+  }));
+}
+function calendarRemindStatusText(res) {
+  if (!res) return '';
+  if (res.unsupported) return '当前系统不支持写入系统日历';
+  if (res.authorized) {
+    const name = res.calendar || '云猫笔记提醒';
+    if (!res.count) return (state.settings.calendarRemindOn === false || state.settings.todoNotifyOn === false)
+      ? '系统日历提醒已关闭'
+      : '已同步：当前没有需要写入的系统日历提醒';
+    return '已同步 ' + res.count + ' 条提醒到系统日历「' + name + '」（应用退出后仍会提醒）';
+  }
+  if (res.status === 'denied' || res.status === 'restricted' || res.status === 'writeOnly') {
+    return '未获得日历权限：请到「系统设置 → 隐私与安全性 → 日历」允许云猫笔记访问';
+  }
+  if (res.pending) return '正在等待你确认日历权限…';
+  return res.error ? String(res.error) : '系统日历提醒未启用';
+}
+function refreshCalendarRemindStatusUI() {
+  const el = document.getElementById('calendarRemindStatus');
+  if (!el) return;
+  el.textContent = calendarRemindState ? calendarRemindStatusText(calendarRemindState) : '把待办和笔记提醒写入系统日历，应用退出后也会由 macOS 提醒';
+}
+function syncReminderCalendar(force) {
+  if (!inTauriShell() || !state || !state.settings) return;
+  clearTimeout(calendarRemindRetryTimer);
+  const now = Date.now();
+  const items = buildCalendarReminderItems(now);
+  const sig = JSON.stringify(items);
+  if (!force && sig === calendarRemindSig) return;
+  const seq = ++calendarRemindSeq;
+  Promise.resolve()
+    .then(() => tauriInvoke('calendar_sync_reminders', { items }))
+    .then(res => {
+      if (seq !== calendarRemindSeq) return;
+      if (res && res.pending) {
+        calendarRemindState = res;
+        refreshCalendarRemindStatusUI();
+        calendarRemindRetryTimer = setTimeout(() => {
+          if (state.settings.calendarRemindOn !== false && state.settings.todoNotifyOn !== false) syncReminderCalendar();
+        }, 2500);
+        return;
+      }
+      calendarRemindSig = sig;
+      calendarRemindState = res || null;
+      refreshCalendarRemindStatusUI();
+      if (res && res.authorized === false && (res.status === 'denied' || res.status === 'restricted') && items.length && !calendarRemindWarned) {
+        calendarRemindWarned = true;
+        toast('未获得系统日历权限，无法写入应用外提醒；请在 系统设置 → 隐私与安全性 → 日历 中允许云猫笔记');
+      }
+    })
+    .catch(err => {
+      if (seq !== calendarRemindSeq) return;
+      calendarRemindState = { ok: false, authorized: false, status: 'error', error: String(err && err.message ? err.message : err) };
+      refreshCalendarRemindStatusUI();
+      console.warn('[todo] 系统日历提醒同步失败', err);
+    });
 }
 function checkTodoReminders(nowInput) {
   if (!state || !state.settings) return [];
@@ -4299,16 +4581,22 @@ function renderSidebar() {
   const list = $('#sbList');
   const prevView = lastMainView;
   if (state.view === 'projects' && !projectsEnabled()) state.view = 'all';
+  // 非工具类侧栏视图（最近/收藏/标签/回收站/日历等）主区回到文档页；工具模块保持独立页面
+  if (!['all', 'notes', 'todo', 'schedule', 'contacts', 'projects'].includes(state.view) && state.kbPage && state.kbPage !== 'doc') state.kbPage = 'doc';
   lastMainView = state.view;
   // 日程视图：主区域切到日程看板（侧栏列表留空），其余视图恢复编辑区
   if (typeof showSchedulePane === 'function') {
     try { showSchedulePane(state.view === 'schedule' && scheduleEnabled(), prevView); } catch (e) { }
     try { showToolPanes(); } catch (e) { }
   }
+  renderKbBar();
   renderSideTags();
   const q = ($('#searchInput').value || '').trim().toLowerCase();
-  $('#cntAll').textContent = docsLive().length;
-  $('#cntTrash').textContent = docsTrash().length || '';
+  if (!q && searchAllKbs) searchAllKbs = false;
+  const scopedLive = scopeDocsLive();
+  const scopedTrash = scopeDocsTrash();
+  $('#cntAll').textContent = scopedLive.length;
+  $('#cntTrash').textContent = scopedTrash.length || '';
   // 日程入口：设置里启用后才显示
   const navCt = $('#navContacts');
   if (navCt) {
@@ -4333,7 +4621,8 @@ function renderSidebar() {
     if (!on && state.view === 'projects') state.view = 'all';
   }
 
-  $$('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.view === state.view && !q));
+  const activeNavView = tagPanelOpen ? 'tags' : state.view;
+  $$('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.view === activeNavView && !q));
   // 日历入口：设置里启用后才显示
   const navCal = $('[data-view="calendar"]');
   if (navCal) {
@@ -4352,14 +4641,28 @@ function renderSidebar() {
   // 快捷入口同步（侧栏底部行 / 底部悬浮快捷栏）
   try { renderQuickEntries(); } catch (e) { }
 
-  // 搜索优先
+  // 搜索优先：默认只搜当前知识库，可一键扩展到全部知识库
   if (q) {
-    const hits = docsLive().filter(d =>
-      (d.title || '').toLowerCase().includes(q) ||
+    const match = d => (d.title || '').toLowerCase().includes(q) ||
       (d.content || '').toLowerCase().includes(q) ||
-      (d.tags || []).some(t => t.toLowerCase().includes(q)));
-    list.innerHTML = `<div class="sec-head">搜索结果 · ${hits.length}</div>` +
-      (hits.length ? hits.map(d => docRow(d)).join('') : `<div class="empty-tip">没有匹配「${esc(q)}」的文档</div>`);
+      (d.tags || []).some(t => String(t).toLowerCase().includes(q));
+    const allHits = docsLive().filter(match);
+    const showAll = !!state.kbScopeAll || searchAllKbs;
+    if (showAll) {
+      list.innerHTML = `<div class="sec-head">搜索结果 · 全部知识库 ${allHits.length}${!state.kbScopeAll ? '<span class="spacer"></span><button class="sec-link" id="btnSearchLocal" title="只看当前知识库">只看当前</button>' : ''}</div>` +
+        (allHits.length ? allHits.map(d => docRow(d, { kbTag: true })).join('') : `<div class="empty-tip">没有匹配「${esc(q)}」的文档</div>`);
+      const localBtn = $('#btnSearchLocal', list);
+      if (localBtn) localBtn.onclick = () => { searchAllKbs = false; renderSidebar(); };
+    } else {
+      const kid = currentKbId();
+      const localHits = allHits.filter(d => docKbId(d) === kid);
+      const more = allHits.length - localHits.length;
+      list.innerHTML = `<div class="sec-head">搜索结果 · 当前知识库 ${localHits.length}</div>` +
+        (localHits.length ? localHits.map(d => docRow(d)).join('') : `<div class="empty-tip">当前知识库没有匹配「${esc(q)}」的文档</div>`) +
+        (more > 0 ? `<div class="search-more" id="btnSearchAll" role="button" tabindex="0"><span>在全部知识库中搜索</span><span class="sm-count">另有 ${more} 篇</span></div>` : '');
+      const moreBtn = $('#btnSearchAll', list);
+      if (moreBtn) moreBtn.onclick = () => { searchAllKbs = true; renderSidebar(); };
+    }
     return;
   }
 
@@ -4374,61 +4677,70 @@ function renderSidebar() {
     return;
   }
   if (state.view === 'trash') {
-    const t = docsTrash();
-    list.innerHTML = `<div class="sec-head">回收站 · ${t.length}</div>` +
-      (t.length ? t.map(d => docRow(d, { trash: true })).join('')
-        : `<div class="empty-tip">回收站是空的</div>`);
+    const t = scopedTrash;
+    if (state.kbScopeAll) {
+      list.innerHTML = `<div class="sec-head">回收站 · ${t.length}<span class="spacer"></span><span style="font-size:11px;font-weight:400;color:var(--text-4)">全部知识库</span></div>` +
+        (t.length ? t.map(d => docRow(d, { trash: true, kbTag: true })).join('') : `<div class="empty-tip">回收站是空的</div>`) +
+        (t.length ? `<div class="empty-tip" style="padding:10px 10px 4px;text-align:left;line-height:1.65">恢复时回到原知识库；已删除知识库的文档恢复后放进预置知识库「个人」。</div>` : '');
+    } else {
+      const isOrphanDoc = d => !kbById(d.kbId);
+      const own = t.filter(d => !isOrphanDoc(d) && docKbId(d) === currentKbId());
+      const orphans = t.filter(isOrphanDoc);
+      const kb = currentKb();
+      list.innerHTML = `<div class="sec-head">回收站 · ${t.length}<span class="spacer"></span><span style="font-size:11px;font-weight:400;color:var(--text-4)">${esc(kb ? kb.name : '')}</span></div>` +
+        own.map(d => docRow(d, { trash: true })).join('') +
+        orphans.map(d => docRow(d, { trash: true, kbTag: true })).join('') +
+        (!t.length ? `<div class="empty-tip">回收站是空的</div>` : (orphans.length ? `<div class="empty-tip" style="padding:10px 10px 4px;text-align:left;line-height:1.65">标注「已删知识库」的文档恢复后会放进当前知识库根目录。</div>` : ''));
+    }
     return;
   }
   if (state.view === 'recent') {
+    const kid = currentKbId();
+    const inScope = d => d && !d.deleted && (state.kbScopeAll || docKbId(d) === kid);
     const ids = state.recent || [];
-    const recent = ids.map(getDoc).filter(d => d && !d.deleted).slice(0, 20);
-    const rest = docsLive().filter(d => !ids.includes(d.id))
-      .sort(byCreated).slice(0, 10);
-    list.innerHTML = `<div class="sec-head">最近打开</div>` +
-      (recent.length ? recent.map(d => docRow(d)).join('') : `<div class="empty-tip">还没有打开过文档</div>`) +
-      (rest.length ? `<div class="sec-head">更早</div>` + rest.map(d => docRow(d)).join('') : '');
+    const recent = ids.map(getDoc).filter(inScope).slice(0, 20);
+    const rest = scopedLive.filter(d => !ids.includes(d.id)).sort(byCreated).slice(0, 10);
+    const kw = state.kbScopeAll ? ' · 全部知识库' : '';
+    list.innerHTML = `<div class="sec-head">最近打开${kw}</div>` +
+      (recent.length ? recent.map(d => docRow(d, { kbTag: state.kbScopeAll })).join('') : `<div class="empty-tip">还没有打开过文档</div>`) +
+      (rest.length ? `<div class="sec-head">更早</div>` + rest.map(d => docRow(d, { kbTag: state.kbScopeAll })).join('') : '');
     return;
   }
   if (state.view === 'star') {
-    const s = docsLive().filter(d => d.star);
-    list.innerHTML = `<div class="sec-head">收藏 · ${s.length}</div>` +
-      (s.length ? s.map(d => docRow(d)).join('') : `<div class="empty-tip">还没有收藏的文档</div>`);
+    const s = scopedLive.filter(d => d.star);
+    list.innerHTML = `<div class="sec-head">收藏${state.kbScopeAll ? ' · 全部知识库' : ''} · ${s.length}</div>` +
+      (s.length ? s.map(d => docRow(d, { kbTag: state.kbScopeAll })).join('') : `<div class="empty-tip">${state.kbScopeAll ? '' : '当前知识库'}还没有收藏的文档</div>`);
     return;
   }
 
-  // 标签视图：标签列表统一由侧栏顶部「标签」栏目（带色点的 #sideTagList）承担，
-  // 这里只显示筛选结果，不再重复渲染一份标签云（V4.5.7）
+  // 标签视图：全部标签在右侧标签面板（#tagPanel）中展示，这里展示对应筛选结果
   if (state.view === 'tags') {
     const cur = state.tagFilter || '';
     if (!cur) {
-      const names = new Set();
-      docsLive().forEach(d => (d.tags || []).forEach(t => { const k = (t || '').trim(); if (k) names.add(k); }));
-      list.innerHTML = names.size
-        ? `<div class="sec-head">标签筛选<span class="spacer"></span><span style="font-size:11px;color:var(--text-4)">点上方标签查看文档</span></div>` +
-          `<div class="empty-tip" style="padding-top:12px">在上方「标签」栏里点一个标签，这里列出对应文档</div>`
-        : `<div class="empty-tip">还没有标签，打开文档在标题下方点「＋ 标签」添加</div>`;
+      const ds = scopedLive.slice().sort((a, b) => (b.updated || b.created || 0) - (a.updated || a.created || 0));
+      list.innerHTML = `<div class="sec-head">全部文档 · ${ds.length}<span class="spacer"></span><span style="font-size:11px;font-weight:400;color:var(--text-4)">点右侧标签筛选</span></div>` +
+        (ds.length ? ds.map(d => docRow(d, { kbTag: state.kbScopeAll })).join('') : `<div class="empty-tip">${state.kbScopeAll ? '' : '当前知识库'}还没有文档</div>`);
       return;
     }
-    const ds = docsLive().filter(d => (d.tags || []).some(t => (t || '').trim() === cur)).sort(byCreated);
-    list.innerHTML = `<div class="sec-head">${esc(cur)} · ${ds.length} 篇<span class="spacer"></span><button class="tag-clear" data-tag="">清除筛选</button></div>` +
-      (ds.length ? ds.map(d => docRow(d)).join('') : `<div class="empty-tip">该标签下暂无文档</div>`);
+    const ds = scopedLive.filter(d => (d.tags || []).some(t => (t || '').trim() === cur)).sort(byCreated);
+    list.innerHTML = `<div class="sec-head">标签筛选 · ${esc(cur)} · ${ds.length} 篇<span class="spacer"></span><button class="tag-clear" data-tag="">清除筛选</button></div>` +
+      (ds.length ? ds.map(d => docRow(d, { kbTag: state.kbScopeAll })).join('') : `<div class="empty-tip">该标签下${state.kbScopeAll ? '' : '当前知识库'}暂无文档</div>`);
     const clr = $('.tag-clear', list);
-    if (clr) clr.onclick = () => { state.tagFilter = ''; renderSidebar(); };
+    if (clr) clr.onclick = () => { state.tagFilter = ''; state.view = 'tags'; renderSidebar(); };
     return;
   }
 
-  // 全部文档：文件夹树（支持任意层级嵌套）
-  let html = `<div class="sec-head">知识库<span class="spacer"></span><button id="btnNewFolder" title="新建文件夹">＋</button></div>`;
-  const renderLevel = (parentId, depth, guard) => {
-    if (guard > 8) return '';             // 防异常数据造成死循环
+  // 全部文档：文件夹树（支持任意层级嵌套）；「全部」范围按知识库分组汇总
+  let html = `<div class="sec-head">${state.kbScopeAll ? '目录 · 全部知识库' : '目录'}<span class="spacer"></span><button id="btnNewFolder" title="${state.kbScopeAll ? '新建文件夹（默认放入「个人」）' : '新建文件夹'}">＋</button></div>`;
+  const renderLevel = (kbId, parentId, depth, guard) => {
+    if (guard > 12) return '';             // 防异常数据造成死循环
     let out = '';
-    childFolders(parentId).forEach(f => {
+    childFolders(parentId, kbId).forEach(f => {
       // 置顶优先，其余按设置里的排序规则（手动 / 创建时间 / 修改时间 / 名称）
-      const docs = docSortList(docsLive().filter(d => d.folderId === f.id));
+      const docs = docSortList(docsLive().filter(d => d.folderId === f.id && docKbId(d) === kbId));
       const open = state.openFolders[f.id] !== false;
-      const kids = childFolders(f.id).length;
-      out += `<div class="folder-row ${open ? 'open' : ''}" data-fid="${f.id}" style="padding-left:${8 + depth * 14}px">
+      const kids = childFolders(f.id, kbId).length;
+      out += `<div class="folder-row ${open ? 'open' : ''}" data-fid="${f.id}" data-kbid="${esc(kbId)}" style="padding-left:${8 + depth * 14}px">
         ${ICON.caret}${ICON.folder}<span class="fname" title="${esc(folderName(f.id))}">${esc(f.name)}</span>
         <span class="fcount">${docs.length || ''}</span>
         <span class="row-acts">
@@ -4436,22 +4748,543 @@ function renderSidebar() {
         </span>
       </div>`;
       if (open) {
-        out += renderLevel(f.id, depth + 1, guard + 1);
+        out += renderLevel(kbId, f.id, depth + 1, guard + 1);
         out += docs.map(d => docRow(d, { depth: depth + 1 })).join('')
           || (kids ? '' : `<div class="empty-tip" style="padding:8px 10px 12px ${22 + (depth + 1) * 14}px;text-align:left">空文件夹</div>`);
       }
     });
     return out;
   };
-  html += renderLevel(null, 0, 0);
-  const loose = docSortList(docsLive().filter(d => !d.folderId));
-  if (loose.length) {
-    html += `<div class="sec-head" style="margin-top:6px">未分组</div>` + loose.map(d => docRow(d)).join('');
+  if (state.kbScopeAll) {
+    (state.kbs || []).forEach(kb => {
+      const kbDocs = docsOfKb(kb.id);
+      const folders = foldersOfKb(kb.id);
+      const roots = docSortList(rootDocsOfKb(kb.id));
+      html += `<div class="kb-group-hd" data-gkb="${esc(kb.id)}" title="进入「${esc(kb.name)}」">${ICON.book}<span class="gname">${esc(kb.name)}</span><span class="gcount">${kbDocs.length || ''}</span></div>`;
+      if (!folders.length && !roots.length) {
+        html += `<div class="empty-tip" style="padding:2px 10px 8px 26px;text-align:left">暂无文档</div>`;
+        return;
+      }
+      html += renderLevel(kb.id, null, 0, 0);
+      html += roots.map(d => docRow(d)).join('');
+    });
+  } else {
+    const kbId = currentKbId();
+    html += renderLevel(kbId, null, 0, 0);
+    const loose = docSortList(rootDocsOfKb(kbId));
+    if (loose.length) {
+      html += `<div class="sec-head" style="margin-top:6px">未分组</div>` + loose.map(d => docRow(d)).join('');
+    }
+    if (!foldersOfKb(kbId).length && !loose.length) {
+      html += `<div class="empty-tip" style="padding:12px 10px;text-align:left;line-height:1.7">这个知识库还是空的，点右上角 ＋ 新建文档。</div>`;
+    }
   }
   list.innerHTML = html;
 
   const nf = $('#btnNewFolder');
-  if (nf) nf.onclick = () => createFolder(null);
+  if (nf) nf.onclick = () => createFolder(null, defaultKbId());
+}
+
+/* =========================================================
+   知识库（V4.33.0）
+   知识库 = 独立的书：各自拥有文件夹、文档、标签、收藏与回收站
+   ========================================================= */
+const KB_PERSONAL = 'kb_personal';
+let lastDocByKb = {};
+let searchAllKbs = false;
+let kbSwitcherOpen = false;
+
+function kbById(id) { return ((state && state.kbs) || []).find(k => k.id === id) || null; }
+function currentKb() { const list = (state && state.kbs) || []; return kbById(state.activeKbId) || list[0] || null; }
+function currentKbId() { const k = currentKb(); return k ? k.id : KB_PERSONAL; }
+function defaultKbId() { return state.kbScopeAll ? KB_PERSONAL : currentKbId(); }
+function docKbId(d) { return (d && kbById(d.kbId)) ? d.kbId : KB_PERSONAL; }
+function docsOfKb(kbId) { return docsLive().filter(d => docKbId(d) === kbId); }
+function foldersOfKb(kbId) { return state.folders.filter(f => (f.kbId || KB_PERSONAL) === kbId); }
+function scopeDocsLive() {
+  const live = docsLive();
+  if (state.kbScopeAll) return live;
+  const kid = currentKbId();
+  return live.filter(d => docKbId(d) === kid);
+}
+function scopeDocsTrash() {
+  const t = docsTrash();
+  if (state.kbScopeAll) return t;
+  const kid = currentKbId();
+  // 当前库的回收站 + 已删知识库遗留的孤儿文档（便于恢复）
+  return t.filter(d => d.kbId === kid || !kbById(d.kbId));
+}
+function rootDocsOfKb(kbId) {
+  return docsOfKb(kbId).filter(d => {
+    if (!d.folderId) return true;
+    const f = folderById(d.folderId);
+    return !f || (f.kbId || KB_PERSONAL) !== kbId;
+  });
+}
+function expandToDoc(d) {
+  if (!d || !d.folderId) return;
+  let fid = d.folderId, guard = 0;
+  while (fid && guard++ < 24) {
+    const f = folderById(fid); if (!f) break;
+    state.openFolders[fid] = true;
+    fid = f.parentId;
+  }
+}
+function folderDocCountDeep(fid) {
+  const ids = folderDescendantIds(fid);
+  return docsLive().filter(d => d.folderId && ids.has(String(d.folderId))).length;
+}
+function latestOfKb(kbId) {
+  let m = 0;
+  docsLive().forEach(d => { if (docKbId(d) === kbId && (d.updated || 0) > m) m = d.updated || 0; });
+  return m;
+}
+function resolveNewDocDest(folderId, kbIdOpt) {
+  let fid = folderId === undefined ? (getDoc(activeDocId)?.folderId || null) : (folderId || null);
+  const f = fid ? folderById(fid) : null;
+  if (!f) fid = null;
+  let kid = f && kbById(f.kbId) ? f.kbId : (kbIdOpt && kbById(kbIdOpt) ? kbIdOpt : defaultKbId());
+  if (!kbById(kid)) kid = KB_PERSONAL;
+  return { folderId: fid, kbId: kid };
+}
+function kbIcoHtml(size = 22) { return `<span class="kb-ico s${size}">${ICON.book}</span>`; }
+
+/* ---------------- 侧栏知识库入口 & 切换浮层 ---------------- */
+function renderKbBar() {
+  const list = $('#kbNavList'); if (!list) return;
+  const hubActive = !!(state.kbScopeAll || state.kbPage === 'hub');
+  const kbNow = String(state.activeKbId || currentKbId() || KB_PERSONAL);
+  const kbs = (state.kbs && state.kbs.length) ? state.kbs : [{ id: KB_PERSONAL, name: '个人' }];
+  const rows = kbs.map(k => {
+    const active = !hubActive && kbNow === String(k.id);
+    return `<div class="kb-nav-item${active ? ' active' : ''}" data-kb-nav="${esc(k.id)}" title="${esc(k.desc || k.name)}">
+      <span class="kb-nav-ic">${ICON.book}</span>
+      <span class="kb-nav-name">${esc(k.name || '未命名知识库')}</span>
+      <span class="kb-nav-count">${docsOfKb(k.id).length}</span>
+    </div>`;
+  }).join('');
+  if (list.__kbSig !== rows) { list.__kbSig = rows; list.innerHTML = rows; }
+  const allBtn = $('#kbNavAll');
+  if (allBtn) allBtn.classList.toggle('active', hubActive);
+}
+function renderSwitcherList() {
+  const box = $('#kbSwList'); if (!box) return;
+  const allRow = `<div class="kb-sw-item${state.kbScopeAll ? ' active' : ''}" data-kb="__all__">
+    <span class="kb-sw-ico">${ICON.bookLibrary}</span><span class="kb-sw-name">全部</span><span class="kb-sw-cnt">${docsLive().length} 篇</span>
+  </div>`;
+  box.innerHTML = allRow + `<div class="kb-sw-sep"></div>` + ((state.kbs || []).map(k => `<div class="kb-sw-item${!state.kbScopeAll && k.id === state.activeKbId ? ' active' : ''}" data-kb="${esc(k.id)}" title="${esc(k.desc || k.name)}">
+    <span class="kb-sw-ico">${ICON.book}</span><span class="kb-sw-name">${esc(k.name)}</span><span class="kb-sw-cnt">${docsOfKb(k.id).length} 篇</span>
+  </div>`).join(''));
+}
+function closeKbSwitcher() {
+  const pop = $('#kbSwitchPop');
+  if (pop) {
+    if (pop._onDown) document.removeEventListener('mousedown', pop._onDown, true);
+    pop.remove();
+  }
+  kbSwitcherOpen = false;
+  const bar = $('#kbBar'); if (bar) bar.classList.remove('open');
+}
+function toggleKbSwitcher() {
+  if (kbSwitcherOpen) { closeKbSwitcher(); return; }
+  closeKbSwitcher();
+  const bar = $('#kbBar'), sb = $('.sidebar');
+  if (!bar || !sb) return;
+  const pop = document.createElement('div');
+  pop.className = 'kb-switch-pop'; pop.id = 'kbSwitchPop';
+  pop.innerHTML = `<div class="kb-sw-list" id="kbSwList"></div>
+    <div class="kb-sw-sep"></div>
+    <div class="kb-sw-foot" data-sw-act="new">${ICON.plus}<span>新建知识库</span></div>
+    <div class="kb-sw-foot" data-sw-act="all">${ICON.bookLibrary}<span>全部知识库</span><span class="kb-sw-arrow">${ICON.chevR}</span></div>`;
+  sb.appendChild(pop);
+  const br = bar.getBoundingClientRect(), sr = sb.getBoundingClientRect();
+  pop.style.left = '8px';
+  pop.style.top = Math.max(4, Math.round(br.bottom - sr.top + 4)) + 'px';
+  kbSwitcherOpen = true;
+  bar.classList.add('open');
+  renderSwitcherList();
+  pop.addEventListener('mousedown', e => e.stopPropagation());
+  pop.addEventListener('click', e => {
+    const item = e.target.closest('.kb-sw-item');
+    if (item) {
+      const id = item.dataset.kb;
+      if (id === '__all__') {
+        if (state.kbScopeAll) closeKbSwitcher(); else enterAll();
+        return;
+      }
+      if (!state.kbScopeAll && id === state.activeKbId && state.kbPage === 'kbhome') { closeKbSwitcher(); return; }
+      enterKb(id, { home: true });
+      return;
+    }
+    const foot = e.target.closest('[data-sw-act]');
+    if (foot) {
+      const act = foot.dataset.swAct;
+      closeKbSwitcher();
+      if (act === 'new') newKbModal();
+      else if (act === 'all') openHub();
+    }
+  });
+  pop.addEventListener('contextmenu', e => {
+    const item = e.target.closest('.kb-sw-item');
+    if (!item || item.dataset.kb === '__all__') return;
+    e.preventDefault(); closeKbSwitcher();
+    showKbMenu(e.clientX, e.clientY, item.dataset.kb);
+  });
+  const onDown = ev => {
+    if (pop.contains(ev.target) || ev.target.closest('#kbBar')) return;
+    closeKbSwitcher();
+  };
+  pop._onDown = onDown;
+  setTimeout(() => { if (kbSwitcherOpen) document.addEventListener('mousedown', onDown, true); }, 0);
+}
+function showKbMenu(x, y, kbId) {
+  const kb = kbById(kbId); if (!kb) return;
+  const items = [
+    { label: '打开知识库', icon: MI.open, onClick: () => enterKb(kbId) },
+    { label: '知识库首页', icon: ICON.home, onClick: () => enterKb(kbId, { home: true }) },
+    { sep: true },
+    { label: '新建文档', icon: MI.doc, onClick: () => newDoc(null, kbId) },
+    { label: '新建文件夹', icon: MI.folderPlus, onClick: () => createFolder(null, kbId) },
+    { sep: true },
+    { label: '知识库设置', icon: ICON.gear, onClick: () => openKbSettings(kbId) }
+  ];
+  if (!kb.preset) {
+    items.push({ sep: true });
+    items.push({ label: '删除知识库', icon: MI.trash, danger: true, onClick: () => deleteKb(kbId) });
+  }
+  showCtxMenu(x, y, items);
+}
+
+/* ---------------- 进入 / 切换范围 ---------------- */
+function enterAll() {
+  closeKbSwitcher();
+  if (state.kbPage === 'kbhome') state.kbPage = 'hub';
+  else if (state.kbPage !== 'hub' && state.kbPage !== 'doc') state.kbPage = 'doc';
+  state.kbScopeAll = true;
+  if (state.view !== 'all') { state.view = 'all'; state.tagFilter = ''; }
+  const si = $('#searchInput'); if (si) si.value = '';
+  searchAllKbs = false;
+  persist();
+  renderSidebar(); renderCrumbs();
+  const dw = $('#docWrap'); if (dw && state.kbPage === 'hub') dw.scrollTop = 0;
+}
+function enterKb(kbId, opts = {}) {
+  const kb = kbById(kbId); if (!kb) return;
+  closeKbSwitcher();
+  if (state.kbPage === 'doc') { try { flushEditor(); } catch (e) { } }
+  const changed = state.activeKbId !== kbId;
+  state.kbScopeAll = false;
+  state.activeKbId = kbId;
+  if (changed || state.view !== 'all') { state.view = 'all'; state.tagFilter = ''; }
+  const si = $('#searchInput'); if (si) si.value = '';
+  searchAllKbs = false;
+  if (opts.docId) {
+    const d = getDoc(opts.docId);
+    if (d && !d.deleted && docKbId(d) === kbId) { openDoc(d.id, { force: true }); return; }
+  }
+  if (!opts.home) {
+    let target = lastDocByKb[kbId] ? getDoc(lastDocByKb[kbId]) : null;
+    if (!target || target.deleted || docKbId(target) !== kbId) {
+      target = docsOfKb(kbId).slice().sort((a, b) => (b.updated || 0) - (a.updated || 0))[0] || null;
+    }
+    if (target) { openDoc(target.id, { force: true }); return; }
+  }
+  state.kbPage = 'kbhome';
+  persist();
+  renderSidebar(); renderCrumbs();
+  const dw = $('#docWrap'); if (dw) dw.scrollTop = 0;
+}
+function openHub() {
+  closeKbSwitcher();
+  if (state.kbPage === 'doc') { try { flushEditor(); } catch (e) { } }
+  state.kbPage = 'hub';
+  if (state.view !== 'all') { state.view = 'all'; state.tagFilter = ''; }
+  const si = $('#searchInput'); if (si) si.value = '';
+  searchAllKbs = false;
+  persist();
+  renderSidebar(); renderCrumbs();
+  const dw = $('#docWrap'); if (dw) dw.scrollTop = 0;
+}
+function switchMainView(view) {
+  const si = $('#searchInput'); if (si) si.value = '';
+  searchAllKbs = false;
+  if (view === 'contacts') { if (tagPanelOpen) closeTagPanel(true); state.view = 'contacts'; contactsQuery = ''; renderSidebar(); renderContactsPage(); return; }
+  if (view === 'projects') { if (tagPanelOpen) closeTagPanel(true); state.view = 'projects'; renderSidebar(); renderProjectsPage(); return; }
+  // 再次点击「标签」：已打开右侧标签面板时收起
+  if (view === 'tags' && tagPanelOpen && state.view === 'tags') { closeTagPanel(); return; }
+  if (tagPanelOpen && view !== 'tags') closeTagPanel(true);
+  const wasHub = state.kbPage === 'hub';
+  state.view = view;
+  if (wasHub && ['all', 'star', 'recent', 'trash', 'tags', 'calendar'].includes(view)) {
+    // 从「全部知识库」页切到文档区侧栏视图时回到文档页，避免主区与侧栏内容错位
+    const pool = state.kbScopeAll ? docsLive() : docsOfKb(currentKbId());
+    const target = pool.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0))[0];
+    if (target) { openDoc(target.id, { force: true }); if (view === 'tags') openTagPanel(); return; }
+    state.kbPage = 'doc';
+  }
+  renderSidebar();
+  if (view === 'tags') openTagPanel();
+}
+
+/* ---------------- 知识库首页 / 全部知识库 ---------------- */
+function ovDocRow(d, pad) {
+  const mk = d.mode === 'mindnote' ? ' mind' : d.mode === 'board' ? ' board' : '';
+  const icon = d.mode === 'mindnote' ? ICON.mind : d.mode === 'board' ? ICON.board : ICON.doc;
+  const title = d.title || '无标题文档';
+  return `<div class="ov-row" data-ov-doc="${d.id}" style="padding-left:${pad}px" title="${esc(title)}">
+    <span class="ov-ico${mk}">${icon}</span><span class="ov-name">${esc(title)}</span><span class="ov-time">${d.star ? '★ ' : ''}${esc(fmtTime(d.updated || d.created))}</span>
+  </div>`;
+}
+function ovFoldersHtml(kbId, parentId, depth) {
+  let out = '';
+  childFolders(parentId, kbId).forEach(f => {
+    const open = state.openFolders[f.id] !== false;
+    const docs = docSortList(docsLive().filter(d => d.folderId === f.id && docKbId(d) === kbId));
+    const cnt = folderDocCountDeep(f.id);
+    out += `<div class="ov-row folder${open ? ' open' : ''}" data-ov-fid="${f.id}" style="padding-left:${8 + depth * 16}px">
+      ${ICON.caret}<span class="ov-ico">${ICON.folder}</span><span class="ov-name">${esc(f.name)}</span><span class="ov-count">${cnt} 篇</span>
+    </div>`;
+    if (open) {
+      out += ovFoldersHtml(kbId, f.id, depth + 1);
+      out += docs.map(d => ovDocRow(d, 38 + depth * 16)).join('');
+    }
+  });
+  return out;
+}
+function renderKbHome(kb) {
+  const el = $('#kbHomeView'); if (!el) return;
+  if (!kb) { el.innerHTML = ''; return; }
+  const kbDocs = docsOfKb(kb.id);
+  const kbFolders = foldersOfKb(kb.id);
+  const latest = kbDocs.reduce((m, d) => Math.max(m, d.updated || 0), 0);
+  const roots = docSortList(rootDocsOfKb(kb.id));
+  const toc = ovFoldersHtml(kb.id, null, 0) + roots.map(d => ovDocRow(d, 8)).join('');
+  const recent = kbDocs.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 5).map(d => ovDocRow(d, 8)).join('');
+  el.innerHTML = `
+    <div class="kb-ov-head">
+      ${kbIcoHtml(44)}
+      <div class="kb-ov-info">
+        <h1 class="kb-ov-name">${esc(kb.name)}</h1>
+        <div class="kb-ov-desc">${esc(kb.desc || '暂无简介')}</div>
+      </div>
+    </div>
+    <div class="kb-ov-meta">
+      <span>${kbDocs.length} 篇文档</span><span class="m-dot"></span><span>${kbFolders.length} 个文件夹</span>
+      ${latest ? `<span class="m-dot"></span><span>最近更新 ${esc(fmtTime(latest))}</span>` : ''}
+    </div>
+    <div class="kb-ov-actions">
+      <button class="mbtn primary" data-ov-act="new-doc">＋ 新建文档</button>
+      <button class="mbtn" data-ov-act="new-folder">新建文件夹</button>
+      <button class="mbtn" data-ov-act="settings">知识库设置</button>
+    </div>
+    <div class="kb-ov-sec">
+      <div class="kb-ov-hd"><span>目录</span><span class="kb-ov-cnt">${kbDocs.length} 篇</span></div>
+      <div class="kb-ov-toc">${(kbDocs.length || kbFolders.length) ? toc : '<div class="ov-empty">这个知识库还是空的，点「新建文档」写第一篇。</div>'}</div>
+    </div>
+    ${kbDocs.length ? `<div class="kb-ov-sec"><div class="kb-ov-hd"><span>最近更新</span></div><div class="kb-ov-toc">${recent}</div></div>` : ''}`;
+}
+function renderKbHub() {
+  const el = $('#kbHubView'); if (!el) return;
+  const kbs = state.kbs || [];
+  const total = docsLive().length;
+  const rows = kbs.map(kb => {
+    const n = docsOfKb(kb.id).length, folders = foldersOfKb(kb.id).length, latest = latestOfKb(kb.id);
+    return `<div class="kh-row" data-hub-kb="${esc(kb.id)}">
+      ${kbIcoHtml(32)}
+      <div class="kh-main">
+        <div class="kh-name"><span>${esc(kb.name)}</span>${!state.kbScopeAll && kb.id === state.activeKbId ? '<span class="kh-cur">当前</span>' : ''}</div>
+        <div class="kh-desc">${esc(kb.desc || '暂无简介')}</div>
+      </div>
+      <div class="kh-meta"><div>${n} 篇文档 · ${folders} 个文件夹</div><div>${latest ? '更新于 ' + esc(fmtTime(latest)) : '还没有文档'}</div></div>
+    </div>`;
+  }).join('');
+  el.innerHTML = `
+    <h1 class="kb-hub-title">全部知识库</h1>
+    <div class="kb-hub-sub">${kbs.length} 个知识库 · 共 ${total} 篇文档</div>
+    <div class="kb-hub-acts"><button class="mbtn primary" data-hub-act="new-kb">＋ 新建知识库</button></div>
+    <div class="kb-hub-list">${rows || '<div class="ov-empty">还没有知识库</div>'}</div>
+    <div class="kb-hub-foot">右键知识库可打开首页、设置或删除；在任意文档上右键「移动到…」可以移到其他知识库。</div>`;
+}
+
+/* ---------------- 移动到…（跨知识库） ---------------- */
+function moveDocDialog(doc) {
+  if (!doc) return;
+  const fromKb = docKbId(doc);
+  pickFolder(doc.folderId || null, { kbId: fromKb, title: '移动笔记', desc: '选择目标知识库与文件夹', rootLabel: '未分组' }).then(res => {
+    if (!res) return;
+    const targetFid = res.folderId || null;
+    if (res.kbId === fromKb && targetFid === (doc.folderId || null)) return;
+    doc.kbId = res.kbId;
+    doc.folderId = targetFid;
+    if (targetFid) state.openFolders[targetFid] = true;
+    const kb = kbById(res.kbId);
+    if (doc.id === activeDocId && !state.kbScopeAll) { state.activeKbId = res.kbId; state.kbPage = 'doc'; }
+    lastDocByKb[res.kbId] = doc.id;
+    persist(); renderSidebar(); renderCrumbs();
+    if (res.kbId !== fromKb) {
+      toast('已移动到「' + (kb ? kb.name : '个人') + ' / ' + (targetFid ? folderName(targetFid) : '根目录') + '」');
+    } else {
+      toast('已移动到「' + (targetFid ? folderName(targetFid) : '未分组') + '」');
+    }
+  });
+}
+function moveFolderDialog(f) {
+  if (!f) return;
+  const fromKb = f.kbId || KB_PERSONAL;
+  pickFolder(f.parentId || null, { kbId: fromKb, title: '移动文件夹', desc: '选择目标知识库与文件夹（不能移入自身或其子文件夹）', rootLabel: '知识库根目录', rootFolder: true, excludeId: f.id }).then(res => {
+    if (!res) return;
+    const target = res.folderId || null;
+    if (res.kbId === fromKb && target === (f.parentId || null)) return;
+    moveFolderTo(f.id, target, res.kbId);
+  });
+}
+/* ---------------- 新建 / 设置 / 删除知识库 ---------------- */
+function kbMgrRowsHTML() {
+  return (state.kbs || []).map(kb => {
+    const n = docsOfKb(kb.id).length, fn = foldersOfKb(kb.id).length;
+    return `<div class="kb-mgr-row" data-set-kb="${esc(kb.id)}" role="button" tabindex="0">
+      ${kbIcoHtml(32)}
+      <div class="kb-mgr-main">
+        <div class="kb-mgr-name"><span>${esc(kb.name)}</span>${kb.preset ? '<span class="kb-preset-tag">预置</span>' : ''}</div>
+        <div class="kb-mgr-desc">${esc(kb.desc || '暂无简介')}</div>
+        <div class="kb-mgr-meta">${n} 篇文档 · ${fn} 个文件夹</div>
+      </div>
+      <span class="kb-mgr-go">编辑 <span aria-hidden="true">›</span></span>
+    </div>`;
+  }).join('');
+}
+function newKbModal() {
+  openModal(`<div class="kb-edit-hd"><h3>新建知识库</h3></div>
+    <p class="kb-edit-sub">知识库是一本独立的书：拥有自己的文件夹、文档、标签、收藏与回收站。</p>
+    <div class="kb-field"><label for="newKbName">名称</label><input type="text" id="newKbName" maxlength="30" placeholder="例如：工作、读书、生活" autocomplete="off" spellcheck="false"></div>
+    <div class="kb-field"><label for="newKbDesc">简介 <span>可选</span></label><textarea id="newKbDesc" rows="2" maxlength="100" placeholder="一句话说明这个知识库存放什么"></textarea></div>
+    <div class="kb-edit-acts"><span class="grow"></span><button class="mbtn" data-cancel>取消</button><button class="mbtn primary" id="newKbOk">创建</button></div>`, box => {
+    const nameIn = $('#newKbName', box), descIn = $('#newKbDesc', box);
+    setTimeout(() => { try { nameIn.focus(); } catch (e) { } }, 50);
+    const submit = () => {
+      const name = (nameIn.value || '').trim();
+      if (!name) { toast('请填写知识库名称'); nameIn.focus(); return; }
+      if ((state.kbs || []).some(k => k.name === name)) { toast('已有同名知识库'); nameIn.focus(); return; }
+      const now = Date.now();
+      const kb = { id: uid('kb'), name, desc: (descIn.value || '').trim(), preset: false };
+      state.kbs.push(kb);
+      const doc = {
+        id: uid('d'), title: '使用说明', kbId: kb.id, folderId: null,
+        content: `<h2>欢迎使用「${esc(name)}」</h2><p>这里是「${esc(name)}」知识库的根目录。你可以：</p><ul><li>新建文件夹整理文档，或新建文档开始记录；</li><li>右键文档或文件夹选择「移动到…」，把内容移到其他知识库；</li><li>右键侧栏中的文档，添加标签与收藏；</li><li>点击侧栏「知识库」右侧的名称，可以随时切换其他知识库。</li></ul><p>这篇使用说明可以直接编辑或删除。</p>`,
+        star: false, tags: [], created: now, updated: now
+      };
+      state.docs.unshift(doc);
+      lastDocByKb[kb.id] = doc.id;
+      persist();
+      closeModal();
+      enterKb(kb.id, { docId: doc.id });
+      toast('已创建知识库「' + name + '」');
+    };
+    nameIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+    $('#newKbOk', box).onclick = submit;
+    $('[data-cancel]', box).onclick = closeModal;
+  });
+}
+function openKbSettings(kbId, opts = {}) {
+  const kb = kbById(kbId); if (!kb) return;
+  const fromSettings = !!opts.fromSettings;
+  const docsN = docsOfKb(kbId).length, fN = foldersOfKb(kbId).length;
+  openModal(`<div class="kb-edit-top"><button type="button" class="kb-back" id="kbBack">‹ 知识库</button></div>
+    <div class="kb-edit-hd"><h3>${esc(kb.name)}</h3><span class="kb-edit-count">${docsN} 篇文档 · ${fN} 个文件夹</span></div>
+    <p class="kb-edit-sub">知识库是一本独立的书；修改名称与简介不会影响库内文档。</p>
+    ${kb.preset ? `<div class="kb-edit-note"><b>预置知识库</b>　「个人」随应用内置，收纳全部历史文件夹与笔记；可以改名和修改简介，但不能删除。</div>` : ''}
+    <div class="kb-field"><label for="kbEditName">名称</label><input type="text" id="kbEditName" maxlength="30" value="${esc(kb.name)}" autocomplete="off" spellcheck="false"></div>
+    <div class="kb-field"><label for="kbEditDesc">简介 <span>可选</span></label><textarea id="kbEditDesc" rows="3" maxlength="100" placeholder="一句话说明这个知识库存放什么">${esc(kb.desc || '')}</textarea></div>
+    <div class="kb-edit-acts"><span class="grow"></span><button class="mbtn" data-cancel>取消</button><button class="mbtn primary" id="kbSaveBtn">保存</button></div>
+    ${!kb.preset ? `<div class="kb-danger-zone"><div class="dz-txt"><b>删除知识库</b>库内 ${docsN} 篇文档将移入回收站（可恢复），${fN} 个文件夹会被删除。</div><button class="kb-del-link" id="kbDelBtn">删除知识库</button></div>` : ''}`, box => {
+    const back = () => { if (fromSettings) openSettings(); else closeModal(); };
+    $('#kbBack', box).onclick = back;
+    $('[data-cancel]', box).onclick = back;
+    const nameIn = $('#kbEditName', box), descIn = $('#kbEditDesc', box);
+    setTimeout(() => { try { nameIn.focus(); nameIn.select(); } catch (e) { } }, 50);
+    $('#kbSaveBtn', box).onclick = () => {
+      const cur = kbById(kbId); if (!cur) return;
+      const name = (nameIn.value || '').trim();
+      if (!name) { toast('请填写知识库名称'); nameIn.focus(); return; }
+      if ((state.kbs || []).some(k => k.id !== kbId && k.name === name)) { toast('已有同名知识库'); nameIn.focus(); return; }
+      cur.name = name; cur.desc = (descIn.value || '').trim();
+      persist();
+      renderSidebar(); renderCrumbs();
+      toast('知识库已更新');
+      if (fromSettings) openSettings(); else closeModal();
+    };
+    const doDel = () => { closeModal(); deleteKb(kbId, { afterDelete: fromSettings ? openSettings : null }); };
+    const delBtn = $('#kbDelBtn', box); if (delBtn) delBtn.onclick = doDel;
+  });
+}
+function deleteKb(kbId, opts = {}) {
+  const kb = kbById(kbId); if (!kb) return;
+  // 预置知识库硬性拦截：任何入口都不允许删除「个人」
+  if (kb.preset) { toast('预置知识库「' + kb.name + '」不能删除'); return; }
+  if ((state.kbs || []).length <= 1) { toast('至少保留一个知识库'); return; }
+  const docs = docsOfKb(kbId), folders = foldersOfKb(kbId);
+  confirmBox({
+    title: '删除知识库「' + kb.name + '」？',
+    desc: `库内 ${docs.length} 篇文档会移入回收站（可恢复，标注「已删知识库」），${folders.length} 个文件夹将一并删除。`,
+    ok: '删除知识库'
+  }).then(ok => {
+    if (!ok) return;
+    const cur = kbById(kbId);
+    if (!cur || cur.preset) { toast('预置知识库「个人」不能删除'); return; }
+    const now = Date.now();
+    state.docs.forEach(d => { if (!d.deleted && docKbId(d) === kbId) { d.deleted = true; d.deletedAt = now; } });
+    state.folders = state.folders.filter(f => {
+      if ((f.kbId || KB_PERSONAL) === kbId) { delete state.openFolders[f.id]; return false; }
+      return true;
+    });
+    state.kbs = state.kbs.filter(k => k.id !== kbId);
+    delete lastDocByKb[kbId];
+    state.recent = (state.recent || []).filter(id => { const d = getDoc(id); return d && !d.deleted; });
+    let switched = false;
+    if (state.activeKbId === kbId) {
+      const remain = state.kbs.slice().map(k => ({ k, t: latestOfKb(k.id) })).sort((a, b) => b.t - a.t);
+      const nextKb = remain[0] ? remain[0].k : (state.kbs[0] || null);
+      if (nextKb) { state.activeKbId = nextKb.id; switched = true; }
+    }
+    if (switched) {
+      state.view = 'all'; state.tagFilter = '';
+      const si = $('#searchInput'); if (si) si.value = '';
+    }
+    persist();
+    closeModal();
+    const nextKb = currentKb();
+    const ad = getDoc(activeDocId);
+    const activeGone = !ad || ad.deleted;
+    // 从「知识库首页 / 文档页」删掉当前库：切到最近更新的下一个库的最近文档或首页
+    if (switched && !state.kbScopeAll && (state.kbPage === 'kbhome' || activeGone)) {
+      let target = lastDocByKb[nextKb.id] ? getDoc(lastDocByKb[nextKb.id]) : null;
+      if (!target || target.deleted || docKbId(target) !== nextKb.id) {
+        target = docsOfKb(nextKb.id).slice().sort((a, b) => (b.updated || 0) - (a.updated || 0))[0] || null;
+      }
+      if (target) {
+        openDoc(target.id, { force: true });
+      } else {
+        activeDocId = null; state.active = null;
+        state.kbPage = 'kbhome';
+        clearDocViewDom();
+        renderSidebar(); renderCrumbs();
+      }
+    } else if (state.kbScopeAll) {
+      if (state.kbPage === 'kbhome') state.kbPage = 'hub';
+      if (activeGone && state.kbPage === 'doc') {
+        const pool = docsLive();
+        const target = pool.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0))[0] || null;
+        if (target) openDoc(target.id, { force: true });
+        else { activeDocId = null; state.active = null; state.kbPage = 'hub'; clearDocViewDom(); renderSidebar(); renderCrumbs(); }
+      } else {
+        renderSidebar(); renderCrumbs();
+      }
+    } else {
+      renderSidebar(); renderCrumbs();
+    }
+    toast('已删除知识库，文档已移到回收站');
+    if (typeof opts.afterDelete === 'function') setTimeout(opts.afterDelete, 0);
+  });
 }
 
 /* ---------------- 文档操作 ---------------- */
@@ -4827,11 +5660,12 @@ function bindStudioKeys(w, doc) {
 function newBoardDoc(folderId, boardTemplate) {
   flushEditor();
   const now = Date.now();
+  const dest = resolveNewDocDest(folderId);
   const doc = {
     id: uid('d'), title: '未命名画板', mode: 'board', boardTemplate,
     fbData: emptyBoardData('未命名画板'),
     content: '<p><br></p>',
-    folderId: folderId === undefined ? (getDoc(activeDocId)?.folderId || null) : folderId,
+    folderId: dest.folderId, kbId: dest.kbId,
     star: false, tags: [], created: now, updated: now
   };
   state.docs.unshift(doc);
@@ -5055,10 +5889,11 @@ function newMindNote(folderId, kind) {
   const mindData=mindStart(kind);
   flushEditor();
   const now = Date.now();
+  const dest = resolveNewDocDest(folderId);
   const doc = {
     id: uid('d'), title: mindData.title, mode: 'mindnote',
     mindData, content: '<p><br></p>',
-    folderId: folderId === undefined ? (getDoc(activeDocId)?.folderId || null) : folderId,
+    folderId: dest.folderId, kbId: dest.kbId,
     star: false, tags: [], created: now, updated: now
   };
   state.docs.unshift(doc);
@@ -5150,13 +5985,32 @@ function openDoc(id, opts = {}) {
   const doc = getDoc(id);
   // 回收站里允许查看已删除文档（仅查看/编辑，不会自动恢复）
   if (!doc || (doc.deleted && !opts.allowDeleted)) return;
+  // 正常打开文档：同步当前知识库；从「全部知识库」搜索/分组打开时保持「全部」范围
+  if (!doc.deleted) {
+    const kid = docKbId(doc);
+    const hasKb = !!kbById(doc.kbId);
+    const changedKb = hasKb && state.activeKbId !== kid;
+    if (hasKb) state.activeKbId = kid;
+    if (changedKb && !state.kbScopeAll) {
+      state.view = 'all'; state.tagFilter = '';
+      const si0 = $('#searchInput'); if (si0) si0.value = '';
+    }
+    lastDocByKb[kid] = id;
+    expandToDoc(doc);
+  }
+  state.kbPage = 'doc';
+  searchAllKbs = false;
+  closeKbSwitcher();
   const inTool = ['contacts','notes','todo','schedule','calendar','projects'].includes(state.view);
   if (!opts.silent && inTool) {
     state.view = 'all';
-    $('#searchInput').value = '';
-    renderSidebar();
+    const si1 = $('#searchInput'); if (si1) si1.value = '';
   }
-  if (activeDocId === id && !opts.force) return;
+  if (activeDocId === id && !opts.force) {
+    renderCrumbs(); updateStarBtn(); renderSidebar();
+    if (typeof showToolPanes === 'function') showToolPanes();
+    return;
+  }
   if($('#docWrap').classList.contains('mode-full'))toggleModeFull(false);
   clearTimeout(saveTimer);
   saveTimer = null;
@@ -5202,22 +6056,25 @@ function openDoc(id, opts = {}) {
   if (!opts.silent) setSaved('已保存');
 }
 
-function newDoc(folderId) {
+function newDoc(folderId, kbIdOpt) {
   flushEditor();
   if (state.view !== 'all' || $('#searchInput').value) {
     state.view = 'all';
     $('#searchInput').value = '';
   }
   const now = Date.now();
+  const dest = resolveNewDocDest(folderId, kbIdOpt);
   const doc = {
     id: uid('d'), title: '', content: '<p><br></p>',
-    folderId: folderId === undefined ? (getDoc(activeDocId)?.folderId || null) : folderId,
+    folderId: dest.folderId, kbId: dest.kbId,
     star: false, tags: [], created: now, updated: now
   };
   state.docs.unshift(doc);
+  if (dest.folderId) state.openFolders[dest.folderId] = true;
+  lastDocByKb[dest.kbId] = doc.id;
   persist();
   openDoc(doc.id, { force: true });
-  $('#docTitle').focus();
+  const ti = $('#docTitle'); if (ti) ti.focus();
   toast('已新建文档');
 }
 
@@ -5229,15 +6086,13 @@ function deleteDoc(id) {
   doc.deletedAt = Date.now();
   persist();
   if (activeDocId === id) {
-    const next = docsLive()[0];
+    const pool = state.kbScopeAll ? docsLive() : docsOfKb(docKbId(doc));
+    const next = pool.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0))[0];
     if (next) openDoc(next.id, { force: true });
     else {
       activeDocId = state.active = null;
-      $('.doc-inner').classList.remove('has-welcome');
-      clearTimeout(saveTimer); saveTimer = null;
-      $('#docTitle').value = '';
-      $('#editor').innerHTML = '';
-      renderCrumbs(); renderMeta(); updateStarBtn(); buildOutline(); renderDocCat();
+      state.kbPage = state.kbScopeAll ? 'hub' : 'kbhome';
+      clearDocViewDom();
       persist();
     }
   }
@@ -5247,11 +6102,21 @@ function deleteDoc(id) {
 function restoreDoc(id) {
   const doc = getDoc(id);
   if (!doc) return;
+  // 原知识库已删除：恢复到当前知识库根目录；否则保留原目录（目录失效时回根目录）
+  if (!kbById(doc.kbId)) {
+    doc.kbId = currentKbId();
+    doc.folderId = null;
+  } else if (doc.folderId) {
+    const f = folderById(doc.folderId);
+    if (!f || (f.kbId || 'kb_personal') !== doc.kbId) doc.folderId = null;
+  }
   doc.deleted = false;
   delete doc.deletedAt;
-  persist(); renderSidebar();
-  toast('已恢复');
+  state.view = 'all'; state.tagFilter = '';
+  expandToDoc(doc);
+  persist();
   openDoc(id, { force: true });
+  toast('已恢复到「' + (kbById(doc.kbId)?.name || '知识库') + '」');
 }
 function purgeDoc(id) {
   state.docs = state.docs.filter(d => d.id !== id);
@@ -5260,14 +6125,16 @@ function purgeDoc(id) {
   toast('已彻底删除');
 }
 
-function createFolder(parentId = null) {
+function createFolder(parentId = null, kbIdOpt = null) {
   const parent = parentId ? folderById(parentId) : null;
+  let kbId = parent && kbById(parent.kbId) ? parent.kbId : (kbIdOpt && kbById(kbIdOpt) ? kbIdOpt : defaultKbId());
+  if (!kbById(kbId)) kbId = 'kb_personal';
   askText({
-    title: parent ? `在「${parent.name}」下新建子文件夹` : '新建文件夹',
+    title: parent ? `在「${parent.name}」下新建子文件夹` : (state.kbScopeAll || kbIdOpt ? `新建文件夹 · ${kbById(kbId)?.name || ''}` : '新建文件夹'),
     placeholder: '例如：工作台 / 读书笔记', ok: '创建'
   }).then(name => {
     if (!name) return;
-    const f = { id: uid('f'), name, parentId: parentId || null };
+    const f = { id: uid('f'), name, parentId: parentId || null, kbId };
     state.folders.push(f);
     state.openFolders[f.id] = true;
     if (parentId) state.openFolders[parentId] = true;   // 建子目录时自动展开父级
@@ -5304,6 +6171,48 @@ function outdentListItem(li) {
   parentLi.after(li);
   if (!sub.children.length) sub.remove();
   return !!topList;
+}
+/* 嵌套列表辅助（V4.33.1）：
+   li 自身的文字/行内内容与它直属的子列表分开处理。光标不能放到整个 li 的末尾
+   （那样会落到子列表最后一项后面），回车也不能把子列表当尾部内容搬到新 li。 */
+function directChildListOf(li) {
+  if (!li || !li.children) return null;
+  for (const ch of li.children) {
+    if (ch.tagName === 'OL' || ch.tagName === 'UL') return ch;
+  }
+  return null;
+}
+function listItemOwnText(li) {
+  let t = '';
+  if (!li) return t;
+  for (const n of li.childNodes) {
+    if (n.nodeType === 1 && (n.tagName === 'OL' || n.tagName === 'UL')) continue;
+    t += n.textContent || '';
+  }
+  return t.replace(/[\u200B\u00A0]/g, '').trim();
+}
+function placeCaretAtEndOfListItem(li) {
+  if (!li) return;
+  const sub = directChildListOf(li);
+  let last = null;
+  for (const n of li.childNodes) {
+    if (n === sub) break;
+    if (n.nodeType === 3) last = n;
+    else if (n.nodeType === 1 && n.getAttribute('contenteditable') !== 'false' && !n.classList.contains('cc-icon-chip')) last = n;
+  }
+  if (last && last.nodeType === 1) { placeCaretAtEnd(last); return; }
+  if (last && last.nodeType === 3) {
+    const r = document.createRange();
+    r.setStart(last, last.length); r.collapse(true);
+    restoreRange(r);
+    return;
+  }
+  // li 直属内容为空（只剩子列表或本来就空）：在子列表前补一个可编辑文本节点
+  const tn = document.createTextNode('\u200B');
+  if (sub) li.insertBefore(tn, sub); else li.appendChild(tn);
+  const r = document.createRange();
+  r.setStart(tn, 1); r.collapse(true);
+  restoreRange(r);
 }
 /* 带序号标题（ol > li > h1..h6）：序号归一化为 .hnum span，按标题层级自动编号（3. / 3.1 / 3.2 / 3.2.1…），
    跨独立列表连续；手工修改过的编号（data-manual）保留并让后续顺延。
@@ -5553,14 +6462,34 @@ function openSimpleMenu(anchor, items) {
 
 /* ---------------- 顶栏 ---------------- */
 function renderCrumbs() {
+  const box = $('#crumbs'); if (!box) return;
+  const page = state.kbPage || 'doc';
+  const kbCur = currentKb();
+  if (page === 'hub') {
+    box.innerHTML = `<span class="crumb cur">全部知识库</span>`;
+    return;
+  }
+  if (page === 'kbhome' && kbCur) {
+    box.innerHTML = `<span class="crumb crumb-link" data-crumb-act="hub" title="全部知识库">全部知识库</span><span class="sep">/</span><span class="crumb cur">${esc(kbCur.name)}</span>`;
+    return;
+  }
   const doc = getDoc(activeDocId);
-  if (!doc) { $('#crumbs').innerHTML = ''; return; }
+  if (!doc) {
+    box.innerHTML = kbCur ? `<span class="crumb crumb-link" data-crumb-act="kb-home" data-kb="${esc(kbCur.id)}">${esc(kbCur.name)}</span>` : '';
+    return;
+  }
+  const docKb = kbById(doc.kbId);
   const path = folderPath(doc.folderId);
-  // 面包屑：按 UI 图不展示任何图标，仅文字层级；字号统一由 CSS 控制（末级仅加粗）
-  const head = path.length
+  let head = '';
+  if (docKb) {
+    head += `<span class="crumb crumb-link" data-crumb-act="kb-home" data-kb="${esc(docKb.id)}" title="进入「${esc(docKb.name)}」首页">${esc(docKb.name)}</span><span class="sep">/</span>`;
+  } else if (!doc.deleted) {
+    head += `<span class="crumb">已删知识库</span><span class="sep">/</span>`;
+  }
+  head += path.length
     ? path.map(n => `<span class="crumb">${esc(n)}</span>`).join('<span class="sep">/</span>')
     : `<span class="crumb">未分组</span>`;
-  $('#crumbs').innerHTML = head + `<span class="sep">/</span>
+  box.innerHTML = head + `<span class="sep">/</span>
     <span class="crumb cur">${esc(doc.title || '无标题文档')}</span>`;
 }
 function renderMeta() {
@@ -7971,13 +8900,19 @@ function bindEditor() {
       const liCur = nL && nL.closest ? nL.closest('li') : null;
       if (liCur && editor().contains(liCur) && !liCur.closest('.code-blk, [contenteditable="false"]')) {
         e.preventDefault();
-        if (!liCur.textContent.replace(/[\u200B\u00a0]/g, '').trim()) {
+        const liSub = directChildListOf(liCur);
+        if (!listItemOwnText(liCur)) {
           // 本轮 空项回车：向前缩进一级；已是一级则去掉序号转普通文本行
           const list = liCur.parentElement;
           const isSub = list.parentElement && list.parentElement.tagName === 'LI';
           if (isSub) {
             outdentListItem(liCur);
-            placeCaretAtEnd(liCur);
+            placeCaretAtEndOfListItem(liCur);
+          } else if (liSub) {
+            // 自身没文字但还有子列表：保留子列表不动，在后面补一个同级新项
+            const liKeep = newEmptyLi();
+            liCur.after(liKeep);
+            placeCaretAtStart(liKeep);
           } else {
             // 一级空项：从列表里拆出来变成 p，后续项另起一个同级列表
             const rest = [];
@@ -7999,14 +8934,22 @@ function bindEditor() {
           markDirty();
           return;
         }
-        // 同级新项：光标后的内容移到新 li，保证两个 li 都有独立编号
+        // 同级新项：只把光标后、子列表之前的行内内容移到新 li；子列表始终留在原父项里
         const liNew = newEmptyLi();
         const r0 = selL.getRangeAt(0);
-        const tail = r0.cloneRange();
-        try { tail.setEnd(liCur, liCur.childNodes.length); } catch (err) { }
-        const frag = tail.extractContents();
-        if (frag.textContent.trim() || frag.querySelector('img,br')) {
-          liNew.innerHTML = ''; liNew.appendChild(frag);
+        let frag = null;
+        try {
+          const tail = r0.cloneRange();
+          if (liSub) tail.setEndBefore(liSub);
+          else tail.setEnd(liCur, liCur.childNodes.length);
+          frag = tail.extractContents();
+        } catch (err) { frag = null; }
+        if (frag) {
+          frag.querySelectorAll('ul,ol').forEach(x => x.remove());
+          if (frag.textContent.trim() || frag.querySelector('img,br,.cc-icon-chip')) {
+            liNew.innerHTML = '';
+            liNew.appendChild(frag);
+          }
         }
         liCur.after(liNew);
         placeCaretAtStart(liNew);
@@ -8150,9 +9093,9 @@ function bindEditor() {
         e.preventDefault();
         // 不用 execCommand('indent')：它会把 <ol> 生成到 <li> 的兄弟位置（结构非法，
         // 导致编号错乱、回车失效）。这里直接构造合法的嵌套结构。
-        if (e.shiftKey) outdentListItem(liT); else indentListItem(liT);
-        // DOM 移动会让选区失效，必须把光标放回该 li，否则紧接着回车/输入都会失效
-        placeCaretAtEnd(liT);
+        const moved = e.shiftKey ? outdentListItem(liT) : indentListItem(liT);
+        // DOM 移动会让选区失效，需把光标放回该 li 的自身文字末尾（不能落到子列表后面）
+        if (moved) placeCaretAtEndOfListItem(liT);
         markDirty();
         return;
       }
@@ -8877,7 +9820,7 @@ function normalizePastedMentions(root) {
     const attrName = isReal ? String(el.getAttribute('data-name') || el.getAttribute('data-user-name') || el.getAttribute('data-username') || '').trim() : '';
     let name = (m && m[1]) || attrName;
     if (!name && isReal) name = txt.replace(/^@+\s*/, '');
-    // 名字必须像人名：不含括号/空白/冒号等标点（防止把「【示例】业务流程优化」这类链接标题当人）
+    // 名字必须像人名：不含括号/空白/冒号等标点（防止把「【V1.255】物流指数二期优化」这类链接标题当人）
     if (!name || !NAME_RE.test(name)) return;
     el.replaceWith(toChip(name));
   });
@@ -13277,18 +14220,65 @@ function syncPeopleFromContactsModule() {
   contactsModuleContacts = data.contacts;
   const names = data.contacts.map(c => c.name).filter(Boolean);
   if (!names.length) return;
-  const sig = JSON.stringify(['v1', names, data.contacts.map(c => [c.name, c.dept || '', c.phone || '', c.email || '', c.role || '', c.company || ''])]);
+  const sig = JSON.stringify(['v2', names, data.contacts.map(c => [c.name, c.dept || '', c.phone || '', c.email || '', c.role || '', c.company || '', c.note || ''])]);
   if (sig === contactsPeopleSig) return;   // 没变化就不重建 state、不写库
   contactsPeopleSig = sig;
   state.people = names;
-  state.peopleInfo = state.peopleInfo || {};
+  // 以联系人模块的真实名单为准重建档案，避免旧版本残留的 peopleInfo 幽灵键被当成联系人同步
+  const nextInfo = {};
   data.contacts.forEach(c => {
-    state.peopleInfo[c.name] = {
+    if (!c || !c.name) return;
+    nextInfo[c.name] = {
       dept: c.dept || '', phone: c.phone || '', email: c.email || '',
       role: c.role || '', company: c.company || '', note: c.note || '', avatar: ''
     };
   });
+  state.peopleInfo = nextInfo;
   persistSoon();
+}
+
+/* 清理不在联系人名单里的 peopleInfo 幽灵档案（旧版同步/外部工具曾写入） */
+function pruneOrphanPeopleInfo() {
+  if (!state || !Array.isArray(state.people) || !state.people.length || !state.peopleInfo || typeof state.peopleInfo !== 'object') return 0;
+  const keep = new Set(state.people.map(String));
+  let n = 0;
+  Object.keys(state.peopleInfo).forEach(k => { if (!keep.has(k)) { delete state.peopleInfo[k]; n++; } });
+  return n;
+}
+
+/* 一次性启动恢复：MCP 客户端通过 update_note(append) 批量改写导致丢图的文档，
+   按升级前生成的校验清单恢复正文（仅当 updated 与正文长度均未变化时覆盖），随后清理幽灵联系人档案。
+   恢复前 Rust 侧会自动生成一份在线数据库快照，恢复结果与原数据均可回退。 */
+async function applyPendingDocRecovery() {
+  if (!inTauriShell()) return;
+  let raw = null;
+  try { raw = await tauriInvoke('read_pending_doc_recovery'); } catch (e) { console.warn('读取待恢复清单失败', e); return; }
+  let hadPending = !!raw, applied = 0;
+  if (raw) {
+    let plan = null;
+    try { plan = JSON.parse(raw); } catch (e) { plan = null; }
+    const items = plan && Array.isArray(plan.items) ? plan.items : [];
+    for (const it of items) {
+      if (!it || !it.id || typeof it.content !== 'string' || !it.content) continue;
+      const d = (state.docs || []).find(x => x && String(x.id) === String(it.id) && !x.deleted);
+      if (!d) continue;
+      if (it.expectedUpdated != null && Number(d.updated) !== Number(it.expectedUpdated)) continue;
+      if (it.expectedLength != null && String(d.content || '').length !== Number(it.expectedLength)) continue;
+      d.content = it.content;
+      d.updated = Math.max(Date.now(), Number(d.updated || 0) + 1);
+      applied++;
+    }
+  }
+  const pruned = pruneOrphanPeopleInfo();
+  let saved = true;
+  if (applied || pruned) {
+    persist();
+    try { saved = await Store.flush(); } catch (e) { saved = false; }
+  }
+  if (saved && applied) console.info('已恢复文档正文', applied, '篇，清理幽灵联系人档案', pruned, '条');
+  if (hadPending && saved) {
+    try { await tauriInvoke('finish_pending_doc_recovery'); } catch (e) { console.warn('完成待恢复清单失败', e); }
+  }
 }
 
 /* 把主应用文档注入模块，点击引用卡片可跳回对应笔记 */
@@ -14853,7 +15843,9 @@ function restoreAll() {
           ok: '确认恢复'
         });
         if (!ok) return;
-        state = Object.assign(defaultState(false), data);
+        state = migrateKbs(Object.assign(defaultState(), data));
+        state.kbScopeAll = false;
+        state.kbPage = 'doc';
         activeDocId = null;
         applyAppTheme();
         document.documentElement.dataset.accent = state.settings?.accent || 'green';
@@ -14911,11 +15903,7 @@ function docMenu(doc, anchor) {
         if (doc.id === activeDocId) $('#docTitle').value = v;
         renderSidebar(); renderCrumbs(); renderMeta();
       }) },
-    { label: '移动到…', onClick: () => pickFolder(doc.folderId).then(fid => {
-        if (fid === undefined) return;
-        doc.folderId = fid; persist(); renderSidebar(); renderCrumbs();
-        toast('已移动');
-      }) },
+    { label: '移动到…', onClick: () => moveDocDialog(doc) },
     { label: '复制一份', onClick: () => {
         const copy = Object.assign({}, copySource(doc), { id: uid('d'), title: (doc.title || '无标题') + ' 副本', created: Date.now(), updated: Date.now() });
         state.docs.unshift(copy); persist(); renderSidebar(); openDoc(copy.id, { force: true });
@@ -14965,7 +15953,7 @@ function openHelp() {
     ['点击图片 / 拖右下角圆点', '缩放、对齐、删除图片'],
     ['顶栏「历史」', '查看自动存档的版本，可预览与回滚'],
     ['左下角「设置」', '主题、正文宽度、数据占用与备份'],
-    ['侧栏「标签」', '按标签快速索引文档；标题下点「＋ 标签」添加'],
+    ['笔记「标签」', '右侧面板查看全部标签与文档数量，点击标签筛选；标题下点「＋ 标签」添加'],
     ['数据表列头 ▾', '改字段类型、筛选、排序、插入 / 删除字段']
   ];
   const groups = [rows.slice(0, 8), rows.slice(8), rows2];
@@ -15073,10 +16061,12 @@ function toggleTheme() {
 function bindChrome() {
   // 日期 / 人员浮层优先响应 Esc，避免被斜杠面板抢走
   document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && tagPanelOpen) { closeTagPanel(); e.preventDefault(); e.stopPropagation(); return; }
+    if (e.key === 'Escape' && kbSwitcherOpen) { closeKbSwitcher(); e.preventDefault(); e.stopPropagation(); return; }
     if (e.key === 'Escape' && chipPopEl) { closeChipPop(); e.preventDefault(); e.stopPropagation(); }
   }, true);
   // 顶栏/底栏按钮不抢焦点：点完「历史」「设置」等，光标仍留在正文里，回车才能换行
-  $$('.top-actions button, .sb-foot button, .nav-item, .drawer-head button').forEach(b =>
+  $$('.top-actions button, .sb-foot button, .nav-item, .drawer-head button, .kb-bar button').forEach(b =>
     b.addEventListener('mousedown', e => e.preventDefault()));
   // 侧边栏收起 / 展开：点窄图标条里的功能是「临时展开」，鼠标离开侧栏即收起；
   // 只有点展开按钮（窄条第一个 / 顶栏按钮）才是固定展开状态。
@@ -15084,7 +16074,7 @@ function bindChrome() {
   let tempExpand = false;
   const expandFixed = () => { appEl.classList.remove('collapsed'); tempExpand = false; };
   const expandTemp  = () => { appEl.classList.remove('collapsed'); tempExpand = true; };
-  const collapseSide = () => { appEl.classList.add('collapsed'); tempExpand = false; };
+  const collapseSide = () => { closeKbSwitcher(); appEl.classList.add('collapsed'); tempExpand = false; };
   const expandBtn = document.createElement('button');
   expandBtn.className = 'tbtn';
   expandBtn.id = 'btnExpand';
@@ -15109,9 +16099,7 @@ function bindChrome() {
         if (act === 'settings') { openSettings(); return; }
         // 点功能图标：临时展开侧栏并切到对应视图，鼠标移走自动收起
         expandTemp();
-        state.view = act;
-        $('#searchInput').value = '';
-        renderSidebar();
+        switchMainView(act);
       };
     });
   }
@@ -15137,14 +16125,74 @@ function bindChrome() {
     }
   });
 
-  // 视图切换
-  $$('.nav-item').forEach(n => n.onclick = () => {
-    if (n.dataset.view === 'contacts') { si.value = ''; state.view = 'contacts'; contactsQuery = ''; renderSidebar(); renderContactsPage(); return; }
-    if (n.dataset.view === 'projects') { si.value = ''; state.view = 'projects'; renderSidebar(); renderProjectsPage(); return; }
-    state.view = n.dataset.view;
-    si.value = '';
-    renderSidebar();
+  // 视图切换（经过统一入口：重置搜索范围、从知识库页回到文档页）
+  $$('.nav-item').forEach(n => n.onclick = () => switchMainView(n.dataset.view));
+
+  // 侧栏知识库分组：点击切换知识库 / 新建 / 全部知识库；右键弹出知识库菜单
+  const kbNavGroupEl = $('#kbNavGroup');
+  if (kbNavGroupEl) {
+    kbNavGroupEl.addEventListener('click', e => {
+      const item = e.target.closest('.kb-nav-item');
+      if (item) { if (item.dataset.kbNav) enterKb(item.dataset.kbNav, { home: true }); return; }
+      if (e.target.closest('#kbNavNew')) { newKbModal(); return; }
+      if (e.target.closest('#kbNavAll')) { openHub(); return; }
+    });
+    kbNavGroupEl.addEventListener('contextmenu', e => {
+      const item = e.target.closest('.kb-nav-item');
+      if (!item || !item.dataset.kbNav) return;
+      e.preventDefault(); e.stopPropagation();
+      showKbMenu(e.clientX, e.clientY, item.dataset.kbNav);
+    });
+  }
+  // 面包屑里的「全部知识库 / 知识库首页」快捷跳转
+  const crumbsEl2 = $('#crumbs');
+  if (crumbsEl2) crumbsEl2.addEventListener('click', e => {
+    const link = e.target.closest('[data-crumb-act]'); if (!link) return;
+    if (link.dataset.crumbAct === 'hub') openHub();
+    else if (link.dataset.crumbAct === 'kb-home') enterKb(link.dataset.kb || currentKbId(), { home: true });
   });
+  // 知识库首页：新建文档/文件夹、设置、展开收起目录、打开文档
+  const kbHomeEl2 = $('#kbHomeView');
+  if (kbHomeEl2) kbHomeEl2.addEventListener('click', e => {
+    const act = e.target.closest('[data-ov-act]');
+    if (act) {
+      const a = act.dataset.ovAct;
+      const kb = currentKb(); if (!kb) return;
+      if (a === 'new-doc') newDoc(null, kb.id);
+      else if (a === 'new-folder') createFolder(null, kb.id);
+      else if (a === 'settings') openKbSettings(kb.id);
+      return;
+    }
+    const fRow = e.target.closest('[data-ov-fid]');
+    if (fRow) {
+      const fid = fRow.dataset.ovFid;
+      state.openFolders[fid] = state.openFolders[fid] === false;
+      persist();
+      const st = $('#docWrap') ? $('#docWrap').scrollTop : 0;
+      renderKbHome(currentKb());
+      const dw = $('#docWrap'); if (dw) dw.scrollTop = st;
+      return;
+    }
+    const dRow = e.target.closest('[data-ov-doc]');
+    if (dRow) openDoc(dRow.dataset.ovDoc);
+  });
+  // 全部知识库页：新建、打开、右键菜单
+  const kbHubEl2 = $('#kbHubView');
+  if (kbHubEl2) {
+    kbHubEl2.addEventListener('click', e => {
+      if (e.target.closest('[data-hub-act="new-kb"]')) { newKbModal(); return; }
+      const row = e.target.closest('[data-hub-kb]');
+      if (!row) return;
+      const id = row.dataset.hubKb;
+      enterKb(id, { home: true });
+    });
+    kbHubEl2.addEventListener('contextmenu', e => {
+      const row = e.target.closest('[data-hub-kb]');
+      if (!row) return;
+      e.preventDefault();
+      showKbMenu(e.clientX, e.clientY, row.dataset.hubKb);
+    });
+  }
 
   // 三栏目标题：点击收起 / 再次点击展开；chevron 只在本行 hover 时出现
   const applyNavGroups = () => {
@@ -15192,7 +16240,7 @@ function bindChrome() {
       }
       if (act === 'newsub' && folderEl) { createFolder(folderEl.dataset.fid); return; }
       if (act === 'newdoc' && folderEl) { newDoc(folderEl.dataset.fid); return; }
-      if (act === 'newunder' && doc) { newDoc(doc.folderId === undefined ? null : doc.folderId); return; }
+      if (act === 'newunder' && doc) { newDoc(doc.folderId === undefined ? null : doc.folderId, docKbId(doc)); return; }
       if (act === 'pin' && doc) {
         doc.pinned = !doc.pinned;
         if (doc.pinned) doc.pinnedAt = Date.now(); else delete doc.pinnedAt;
@@ -15210,6 +16258,8 @@ function bindChrome() {
       if (act === 'purge' && doc) confirmBox({ title: '彻底删除？', desc: '该文档将被永久删除，无法恢复。', ok: '永久删除' }).then(ok => { if (ok) purgeDoc(doc.id); });
       return;
     }
+    const groupHdEl = e.target.closest('.kb-group-hd');
+    if (groupHdEl) { enterKb(groupHdEl.dataset.gkb); return; }
     if (folderEl) {
       const fid = folderEl.dataset.fid;
       state.openFolders[fid] = state.openFolders[fid] === false;
@@ -15239,6 +16289,8 @@ function bindChrome() {
     const folderEl = e.target.closest('.folder-row');
     e.preventDefault();
     e.stopPropagation();
+    const groupHdCtx = e.target.closest('.kb-group-hd');
+    if (groupHdCtx) { showKbMenu(e.clientX, e.clientY, groupHdCtx.dataset.gkb); return; }
 
     if (docEl) {
       const doc = getDoc(docEl.dataset.id);
@@ -15259,10 +16311,7 @@ function bindChrome() {
         { label: '复制一份', icon: MI.copy, onClick: () => { const c = Object.assign({}, copySource(doc), { id: uid('d'), title: (doc.title || '无标题') + ' 副本', created: Date.now(), updated: Date.now() }); state.docs.unshift(c); persist(); renderSidebar(); openDoc(c.id, { force: true }); } },
         { sep: true },
         {
-          label: '移动到…', icon: MI.moveTo, sub: [
-            { label: '未分组', icon: MI.folder, onClick: () => { doc.folderId = null; persist(); renderSidebar(); renderCrumbs(); toast('已移到未分组'); } },
-            ...state.folders.map(f => ({ label: folderPath(f.id).join(' / '), icon: MI.folder, onClick: () => { doc.folderId = f.id; persist(); renderSidebar(); renderCrumbs(); toast('已移到「' + f.name + '」'); } }))
-          ]
+          label: '移动到…', icon: MI.moveTo, onClick: () => moveDocDialog(doc)
         },
         { label: '导出 Markdown', icon: MI.md, onClick: () => exportDocMarkdown(doc) },
         { label: '导出为图片', icon: MI.exportPng, onClick: () => exportDocImage(doc) },
@@ -15277,12 +16326,17 @@ function bindChrome() {
       const fid = folderEl.dataset.fid;
       const f = state.folders.find(x => x.id === fid);
       if (!f) return;
+      const sibs = childFolders(f.parentId || null, f.kbId || 'kb_personal');
+      const sibIdx = sibs.findIndex(x => String(x.id) === String(fid));
       showCtxMenu(e.clientX, e.clientY, [
         { label: '在此新建文档', icon: MI.doc, onClick: () => newDoc(fid) },
         ...(mindnoteEnabled() ? [{ label: '新建思维笔记', icon: '<span style="color:#895ede">'+ICON.mind+'</span>', onClick: () => { prepareDestination(fid);newMindNote(fid); } }] : []),
         ...(boardEnabled() ? [{ label: '新建画板', icon: '<span style="color:#139986">'+(ICON.whiteboard || ICON.board)+'</span>', onClick: () => { prepareDestination(fid);newBoardDoc(fid); } }] : []),
         { label: '在此新建子文件夹', icon: MI.folderPlus, onClick: () => createFolder(fid) },
         { label: '重命名文件夹', icon: MI.rename, onClick: () => askText({ title: '重命名文件夹', value: f.name, ok: '保存' }).then(v => { if (v) { f.name = v; persist(); renderSidebar(); renderCrumbs(); } }) },
+        { label: '上移', icon: MI.up, disabled: sibIdx <= 0, onClick: () => moveFolderSibling(fid, -1) },
+        { label: '下移', icon: MI.down, disabled: sibIdx < 0 || sibIdx >= sibs.length - 1, onClick: () => moveFolderSibling(fid, 1) },
+        { label: '移动到…', icon: MI.moveTo, onClick: () => moveFolderDialog(f) },
         { sep: true },
         { label: '删除文件夹', icon: MI.trash, danger: true, onClick: () => confirmBox({ title: '删除文件夹？', desc: `「${esc(f.name)}」内的文档和子文件夹会移到上一级，不会被删除。`, ok: '删除文件夹' }).then(ok => {
           if (!ok) return;
@@ -15322,14 +16376,14 @@ function bindChrome() {
   (function initDocDrag() {
     const list = $('#sbList');
     if (!list) return;
-    let startX = 0, startY = 0, dragEl = null, dragId = null, armed = false, dragging = false;
-    let ghost = null, marker = null;
+    let startX = 0, startY = 0, dragEl = null, dragId = null, dragType = 'doc', dragInvalid = null, armed = false, dragging = false;
+    let ghost = null, marker = null, dragPos = 'into';
 
     const clearVisual = () => {
       if (ghost) { ghost.remove(); ghost = null; }
       if (marker) { marker.remove(); marker = null; }
-      $$('#sbList .doc-item.drop-before,.folder-row.drop-into', list).forEach(x => {
-        x.classList.remove('drop-before', 'drop-into');
+      $$('#sbList .doc-item.drop-before,.folder-row.drop-into,.folder-row.drop-deny,.folder-row.drop-before', list).forEach(x => {
+        x.classList.remove('drop-before', 'drop-into', 'drop-deny');
       });
     };
 
@@ -15346,10 +16400,15 @@ function bindChrome() {
     list.addEventListener('mousedown', e => {
       if (e.button !== 0) return;
       if (e.target.closest('button,[data-act],[data-fact]')) return;  // 点按钮不拖
-      const item = e.target.closest('.doc-item');
-      if (!item) return;
-      dragEl = item; dragId = item.dataset.id;
-      startX = e.clientX; startY = e.clientY; armed = true; dragging = false;
+      const docEl = e.target.closest('.doc-item');
+      const folderEl = docEl ? null : e.target.closest('.folder-row');
+      if (!docEl && !folderEl) return;
+      if (docEl) {
+        dragEl = docEl; dragId = docEl.dataset.id; dragType = 'doc'; dragInvalid = null;
+      } else {
+        dragEl = folderEl; dragId = folderEl.dataset.fid; dragType = 'folder'; dragInvalid = folderDescendantIds(dragId);
+      }
+      startX = e.clientX; startY = e.clientY; armed = true; dragging = false; dragPos = 'into';
     });
 
     const onMove = e => {
@@ -15359,7 +16418,7 @@ function bindChrome() {
         dragging = true;
         document.body.classList.add('doc-dragging');
         ghost = dragEl.cloneNode(true);
-        ghost.className = 'doc-item doc-drag-ghost';
+        ghost.className = (dragType === 'folder' ? 'folder-row' : 'doc-item') + ' doc-drag-ghost';
         ghost.style.width = dragEl.getBoundingClientRect().width + 'px';
         document.body.appendChild(ghost);
         marker = document.createElement('div'); marker.className = 'doc-drop-line';
@@ -15371,7 +16430,38 @@ function bindChrome() {
         ghost.style.top = e.clientY - 12 + 'px';
       }
       const row = rowOf(e.clientY);
-      $$('#sbList .doc-item.drop-before,.folder-row.drop-into', list).forEach(x => x.classList.remove('drop-before', 'drop-into'));
+      $$('#sbList .doc-item.drop-before,.folder-row.drop-into,.folder-row.drop-deny,.folder-row.drop-before', list).forEach(x => x.classList.remove('drop-before', 'drop-into', 'drop-deny'));
+      if (marker) marker.style.display = 'none';
+      dragPos = 'into';
+      if (dragType === 'folder') {
+        // 文件夹拖拽：拖到同级文件夹的上/下缘调整同级顺序；拖到其他文件夹行归入该文件夹；自身与后代禁用（避免形成环）
+        if (row && row.classList.contains('folder-row')) {
+          const targetFid = row.dataset.fid;
+          if (targetFid === dragId || (dragInvalid && dragInvalid.has(String(targetFid)))) {
+            row.classList.add('drop-deny');
+          } else {
+            const f = folderById(dragId), tf = folderById(targetFid);
+            const sameLevel = !!(f && tf && (f.kbId || 'kb_personal') === (tf.kbId || 'kb_personal') && (f.parentId || null) === (tf.parentId || null));
+            const b = row.getBoundingClientRect();
+            const ratio = (e.clientY - b.top) / Math.max(1, b.height);
+            if (sameLevel && (ratio < 0.34 || ratio > 0.66)) {
+              const before = ratio < 0.34;
+              row.classList.add('drop-before');
+              dragPos = before ? 'before' : 'after';
+              if (marker) {
+                marker.style.display = 'block';
+                marker.style.left = b.left + 6 + 'px';
+                marker.style.width = Math.max(20, b.width - 12) + 'px';
+                marker.style.top = (before ? b.top - 1 : b.bottom - 1) + 'px';
+              }
+            } else {
+              row.classList.add('drop-into');
+              dragPos = 'into';
+            }
+          }
+        }
+        return;
+      }
       if (row && marker) {
         const b = row.getBoundingClientRect();
         const intoFolder = row.classList.contains('folder-row');
@@ -15397,41 +16487,67 @@ function bindChrome() {
       document.body.classList.remove('doc-dragging');
       if (wasDragging && dragId) {
         const row = rowOf(e.clientY);
-        const doc = getDoc(dragId);
-        if (doc && row) {
-          if (row.classList.contains('folder-row')) {
-            // 拖到文件夹 → 归入该文件夹末尾
-            const fid = row.dataset.fid;
-            const from = state.docs.findIndex(d => d.id === dragId);
-            if (from >= 0) {
-              state.docs.splice(from, 1);
-              let last = -1;
-              state.docs.forEach((d, i) => { if (d.folderId === fid) last = i; });
-              doc.folderId = fid;
-              state.docs.splice(last + 1, 0, doc);
-              persist(); renderSidebar(); renderCrumbs();
-              toast('已移动到「' + folderName(fid) + '」');
-            }
-          } else if (row.dataset.id && row.dataset.id !== dragId) {
-            // 拖到文档 → 插入到该文档之前/之后
-            const b = row.getBoundingClientRect();
-            const before = e.clientY < b.top + b.height / 2;
-            const target = getDoc(row.dataset.id);
-            const from = state.docs.findIndex(d => d.id === dragId);
-            if (target && from >= 0) {
-              doc.folderId = target.folderId;
-              state.docs.splice(from, 1);
-              let at = state.docs.findIndex(d => d.id === target.id);
-              if (!before) at += 1;
-              state.docs.splice(at, 0, doc);
-              persist(); renderSidebar();
-              toast('已调整文档顺序');
+        if (dragType === 'folder') {
+          if (row && row.classList.contains('folder-row')) {
+            const targetFid = row.dataset.fid;
+            if (targetFid === dragId) toast('不能把文件夹移入自身');
+            else if (dragInvalid && dragInvalid.has(String(targetFid))) toast('不能把文件夹移入自己的子文件夹');
+            else if (dragPos === 'before' || dragPos === 'after') {
+              if (reorderFolderRelative(dragId, targetFid, dragPos === 'before')) {
+                persist(); renderSidebar(); renderCrumbs();
+                toast('已调整文件夹顺序');
+              }
+            } else moveFolderTo(dragId, targetFid, row.dataset.kbid || undefined);
+          }
+        } else {
+          const doc = getDoc(dragId);
+          if (doc && row) {
+            if (row.classList.contains('folder-row')) {
+              // 拖到文件夹 → 归入该文件夹末尾（支持跨知识库拖入）
+              const fid = row.dataset.fid;
+              const oldKb = docKbId(doc);
+              const targetKb = row.dataset.kbid || oldKb;
+              const from = state.docs.findIndex(d => d.id === dragId);
+              if (from >= 0) {
+                state.docs.splice(from, 1);
+                let last = -1;
+                state.docs.forEach((d, i) => { if (d.folderId === fid && docKbId(d) === targetKb) last = i; });
+                doc.folderId = fid;
+                doc.kbId = targetKb;
+                state.docs.splice(last + 1, 0, doc);
+                if (doc.id === activeDocId && !state.kbScopeAll) { state.activeKbId = targetKb; state.kbPage = 'doc'; }
+                lastDocByKb[targetKb] = doc.id;
+                persist(); renderSidebar(); renderCrumbs();
+                const tkb = kbById(targetKb);
+                toast(oldKb !== targetKb
+                  ? '已移动到「' + (tkb ? tkb.name : '个人') + ' / ' + folderName(fid) + '」'
+                  : '已移动到「' + folderName(fid) + '」');
+              }
+            } else if (row.dataset.id && row.dataset.id !== dragId) {
+              // 拖到文档 → 插入到该文档之前/之后
+              const b = row.getBoundingClientRect();
+              const before = e.clientY < b.top + b.height / 2;
+              const target = getDoc(row.dataset.id);
+              const from = state.docs.findIndex(d => d.id === dragId);
+              if (target && from >= 0) {
+                const oldKb2 = docKbId(doc);
+                doc.folderId = target.folderId;
+                doc.kbId = docKbId(target);
+                if (doc.id === activeDocId && !state.kbScopeAll) state.activeKbId = doc.kbId;
+                if (oldKb2 !== doc.kbId) lastDocByKb[doc.kbId] = doc.id;
+                state.docs.splice(from, 1);
+                let at = state.docs.findIndex(d => d.id === target.id);
+                if (!before) at += 1;
+                state.docs.splice(at, 0, doc);
+                persist(); renderSidebar();
+                toast('已调整文档顺序');
+              }
             }
           }
         }
       }
       clearVisual();
-      dragEl = null; dragId = null;
+      dragEl = null; dragId = null; dragType = 'doc'; dragInvalid = null;
     };
 
     document.addEventListener('mousemove', onMove);
@@ -15461,6 +16577,7 @@ function bindChrome() {
   };
   // MD 按钮已从顶栏移除（导出走顶栏「更多」或右键菜单）；保留兼容性判断
   const mdBtn = $('#btnMd'); if (mdBtn) mdBtn.onclick = exportMarkdown;
+  const tagCloseBtn = $('#tagPanelClose'); if (tagCloseBtn) tagCloseBtn.onclick = () => closeTagPanel();
   $('#btnHistory').onclick = () => toggleHistory();
   $('#btnHistoryClose').onclick = () => toggleHistory(false);
   $('#btnSettings').onclick = openSettings;   // 已移到侧栏左下角
@@ -15476,6 +16593,7 @@ function bindChrome() {
     const o = $('#outline');
     const pinned = mode === 'pin';
     const peek = mode === 'peek';
+    if ((pinned || peek) && tagPanelOpen) closeTagPanel();
     o.classList.toggle('show', pinned || peek);
     o.classList.toggle('peek', peek);
     $('.main').classList.toggle('outline-open', pinned);
@@ -15493,8 +16611,10 @@ function bindChrome() {
   // 未固定时：鼠标一进入右侧热区立即滑出，离开后快速收起（不做长等待）
   const peekIn = () => {
     clearTimeout(peekTimer);
-    // 日程 / 项目 / 联系人 / 待办等独立模块整页视图不启用笔记大纲热区
+    if (tagPanelOpen) return;
+    // 日程 / 项目 / 联系人 / 待办等独立模块整页视图不启用笔记大纲热区；知识库首页/全部知识库页同样不启用
     if (['schedule', 'calendar', 'contacts', 'projects', 'todo'].includes(state.view)) return;
+    if (state.kbPage && state.kbPage !== 'doc') return;
     if (!state.settings.outlinePinned) outlineShow('peek');
   };
   const peekOut = () => {
@@ -15533,7 +16653,7 @@ function bindChrome() {
     if (!doc) return;
     popupMenu([
       { label: '重命名', onClick: () => askText({ title: '重命名文档', value: doc.title, ok: '保存' }).then(v => { if (v !== null) { doc.title = v; if(doc.mode==='mindnote'||doc.mode==='board')syncStudioTitle(doc); $('#docTitle').value = v; persist(); renderCrumbs(); renderSidebar(); } }) },
-      { label: '移动到…', onClick: () => pickFolder(doc.folderId).then(fid => { if (fid !== undefined) { doc.folderId = fid; persist(); renderSidebar(); renderCrumbs(); } }) },
+      { label: '移动到…', onClick: () => moveDocDialog(doc) },
       { label: '复制一份', onClick: () => { const c = Object.assign({}, copySource(doc), { id: uid('d'), title: (doc.title || '无标题') + ' 副本', created: Date.now(), updated: Date.now() }); state.docs.unshift(c); persist(); openDoc(c.id, { force: true }); } },
       { label: '导出 Markdown', onClick: exportMarkdown },
       { divider: true },
@@ -16263,13 +17383,36 @@ function bindQrSyncSettings(box) {
 /* ---------------- 桌面端 OSS 云同步设置（与手机端同步中心对应） ---------------- */
 function ossResultText(res) {
   if (!res) return '';
-  if (res.unchanged) return '云端已是最新（序号 ' + res.seq + '）';
+  const upFiles = Number(res.uploadedFiles) || 0;
+  const upBytes = Number(res.uploadedBytes) || 0;
+  if (res.unchanged) return '云端已是最新（序号 ' + res.seq + '）' + (upFiles ? '，本次上传 ' + upFiles + ' 个文件，共 ' + fmtSize(upBytes) : '');
   const parts = ['已上传到序号 ' + res.seq];
   if (res.changes) parts.push('变更 ' + res.changes + ' 项');
   if (res.deleted) parts.push('删除 ' + res.deleted + ' 项');
+  if (upFiles) parts.push('上传 ' + upFiles + ' 个文件，共 ' + fmtSize(upBytes));
   if (res.snapshotUploaded) parts.push('已生成全量快照');
   if (res.resetReason) parts.push(res.resetReason);
   return parts.join('，');
+}
+function ossUploadLogExtra(res) {
+  if (!res) return null;
+  const files = Math.max(0, Number(res.uploadedFiles) || 0);
+  const bytes = Math.max(0, Number(res.uploadedBytes) || 0);
+  const lines = [];
+  if (files > 0) lines.push('上传文件：' + files + ' 个，共 ' + fmtSize(bytes));
+  const bd = Array.isArray(res.uploadBreakdown) ? res.uploadBreakdown : [];
+  bd.forEach(item => {
+    const f = Number(item && item.files) || 0;
+    if (!f) return;
+    lines.push('· ' + String(item.label || '文件') + '：' + f + ' 个，' + fmtSize(Number(item.bytes) || 0));
+  });
+  if (res.seq != null) lines.push('云端序号：' + res.seq + ' · 实体 ' + (Number(res.entities) || 0) + ' 项');
+  if (res.changes != null || res.deleted != null) lines.push('内容变更：' + (Number(res.changes) || 0) + ' 项，删除 ' + (Number(res.deleted) || 0) + ' 项');
+  if (res.snapshotUploaded) lines.push('全量快照：已生成（序号 ' + (res.snapshotSeq || res.seq || '') + '）');
+  else if (res.snapshotSeq) lines.push('全量快照：序号 ' + res.snapshotSeq + '（本次未重新生成）');
+  if (res.resetReason) lines.push('同步说明：' + res.resetReason);
+  if (res.lastUploadAt) lines.push('完成时间：' + new Date(res.lastUploadAt).toLocaleString());
+  return { files, bytes, lines };
 }
 function updateOssSyncUi(text, cls) {
   const st = $('#ossSyncStatus');
@@ -16282,6 +17425,7 @@ function updateOssSyncUi(text, cls) {
 let ossAutoTimer = null;
 let ossAutoRunning = false;
 let ossAutoPending = false;
+let ossSkipNextSchedule = false;
 function scheduleOssAutoUpload(delayMs) {
   if (!inTauriShell()) return;
   clearTimeout(ossAutoTimer);
@@ -16294,11 +17438,14 @@ function scheduleOssAutoUpload(delayMs) {
       if (!cfg.endpoint || !cfg.bucket || !cfg.accessKeyId || !cfg.accessKeySecret) return;
       ossAutoRunning = true;
       updateOssSyncUi('正在自动上传增量到 OSS…', 'busy');
-      if (!await saveNow(false)) throw new Error('本地保存尚未完成');
+      ossSkipNextSchedule = true;
+      try {
+        if (!await saveNow(false)) throw new Error('本地保存尚未完成');
+      } finally { ossSkipNextSchedule = false; }
       const res = await tauriInvoke('sync_v2_upload_oss');
       if (res && !res.unchanged) {
         updateOssSyncUi('自动上传完成：' + ossResultText(res), 'ok');
-        appendSyncLog('oss', '自动上传', true, ossResultText(res));
+        appendSyncLog('oss', '自动上传', true, ossResultText(res), ossUploadLogExtra(res));
       } else {
         updateOssSyncUi('云端已是最新（序号 ' + (res && res.seq || 0) + '）', 'ok');
       }
@@ -16494,7 +17641,7 @@ async function bindOssSyncSettings(box) {
   if (uploadBtn) uploadBtn.onclick = async () => {
     if (!inTauriShell()) { toast('请在桌面版中上传到 OSS'); return; }
     uploadBtn.disabled = true;
-    updateOssSyncUi('正在收集本机数据并上传到 OSS…', 'busy');
+    updateOssSyncUi('正在收集本机数据并上传到 OSS…（首次同步会按同名上传图片，可能需几分钟）', 'busy');
     try {
       const next = await saveCfg({ autoUpload: false });
       if (!isReady(next)) throw new Error('请先填写并保存 Endpoint / Bucket / AccessKey');
@@ -16502,7 +17649,7 @@ async function bindOssSyncSettings(box) {
       const res = await tauriInvoke('sync_v2_upload_oss');
       const txt = '上传完成：' + ossResultText(res);
       updateOssSyncUi(txt, 'ok');
-      appendSyncLog('oss', '立即上传', true, ossResultText(res) || ('序号 ' + (res && res.seq || 0)));
+      appendSyncLog('oss', '立即上传', true, ossResultText(res) || ('序号 ' + (res && res.seq || 0)), ossUploadLogExtra(res));
       toast('已上传到 OSS（序号 ' + (res && res.seq || 0) + '）');
       refreshOssSyncMeta();
     } catch (err) {
@@ -16533,10 +17680,16 @@ function readSyncLogs() {
     return Array.isArray(raw) ? raw : [];
   } catch (e) { return []; }
 }
-function appendSyncLog(kind, action, ok, detail) {
+function appendSyncLog(kind, action, ok, detail, extra) {
   try {
     const list = readSyncLogs();
-    list.unshift({ t: Date.now(), kind: kind === 'oss' ? 'oss' : 'lan', action: String(action || ''), ok: ok !== false, detail: String(detail || '').slice(0, 300) });
+    const rec = { t: Date.now(), kind: kind === 'oss' ? 'oss' : 'lan', action: String(action || ''), ok: ok !== false, detail: String(detail || '').slice(0, 400) };
+    if (extra && typeof extra === 'object') {
+      if (extra.files != null && isFinite(Number(extra.files))) rec.files = Math.max(0, Math.round(Number(extra.files)));
+      if (extra.bytes != null && isFinite(Number(extra.bytes))) rec.bytes = Math.max(0, Math.round(Number(extra.bytes)));
+      if (Array.isArray(extra.lines)) rec.lines = extra.lines.map(x => String(x || '').trim()).filter(Boolean).slice(0, 12).map(x => x.slice(0, 240));
+    }
+    list.unshift(rec);
     try { localStorage.setItem(SYNC_LOG_STORE_KEY, JSON.stringify(list.slice(0, 80))); } catch (e) { }
   } catch (e) { }
 }
@@ -16549,16 +17702,50 @@ function openSyncLogModal() {
   const render = () => {
     const list = readSyncLogs();
     if (!list.length) return '<div class="sync-log-empty">暂无同步记录</div>';
-    return list.map(x => '<div class="sync-log-row' + (x.ok === false ? ' err' : '') + '">' +
-      '<span class="sync-log-time">' + esc(syncLogTime(x.t)) + '</span>' +
-      '<span class="sync-log-tag ' + (x.kind === 'oss' ? 'oss' : 'lan') + '">' + (x.kind === 'oss' ? 'OSS' : '局域网') + '</span>' +
-      '<span class="sync-log-act">' + esc(x.action || '同步') + (x.ok === false ? ' · 失败' : '') + '</span>' +
-      '<span class="sync-log-detail" title="' + esc(x.detail || '') + '">' + esc(x.detail || '') + '</span>' +
-    '</div>').join('');
+    return list.map((x, idx) => {
+      const lines = Array.isArray(x.lines) && x.lines.length ? x.lines : null;
+      const moreLines = lines ? lines : [String(x.detail || '无更多信息')];
+      const detailHtml = moreLines.map(l => '<div class="sync-log-line">' + esc(l) + '</div>').join('');
+      const hasFileStat = x.files != null && isFinite(Number(x.files));
+      const fileStat = hasFileStat ? (Number(x.files) + ' 个 · ' + fmtSize(Number(x.bytes) || 0)) : '';
+      return '<div class="sync-log-item' + (x.ok === false ? ' err' : '') + '" data-log-idx="' + idx + '">' +
+        '<div class="sync-log-row" role="button" tabindex="0" aria-expanded="false">' +
+          '<span class="sync-log-time">' + esc(syncLogTime(x.t)) + '</span>' +
+          '<span class="sync-log-tag ' + (x.kind === 'oss' ? 'oss' : 'lan') + '">' + (x.kind === 'oss' ? 'OSS' : '局域网') + '</span>' +
+          '<span class="sync-log-act">' + esc(x.action || '同步') + (x.ok === false ? ' · 失败' : '') + '</span>' +
+          '<span class="sync-log-files" title="' + esc(hasFileStat ? ('上传 ' + x.files + ' 个文件，共 ' + fmtSize(Number(x.bytes) || 0)) : '') + '">' + esc(fileStat) + '</span>' +
+          '<span class="sync-log-detail" title="' + esc(x.detail || '') + '">' + esc(x.detail || '') + '</span>' +
+          '<span class="sync-log-arrow" aria-hidden="true">' + ICON.caret + '</span>' +
+        '</div>' +
+        '<div class="sync-log-more" hidden>' + detailHtml + '</div>' +
+      '</div>';
+    }).join('');
   };
   openModal('<h3>同步日志</h3><div class="sync-log-list" id="syncLogList">' + render() + '</div><div class="modal-acts"><button class="mbtn" id="syncLogClear" style="color:var(--danger)">清空日志</button><button class="mbtn primary" data-close>关闭</button></div>', b => {
     const clr = $('#syncLogClear', b);
     if (clr) clr.onclick = () => { try { localStorage.removeItem(SYNC_LOG_STORE_KEY); } catch (e) { } const box = $('#syncLogList', b); if (box) box.innerHTML = '<div class="sync-log-empty">暂无同步记录</div>'; toast('已清空同步日志'); };
+    $$('[data-close]', b).forEach(x => x.onclick = closeModal);
+    const listEl = $('#syncLogList', b);
+    if (listEl) {
+      const toggle = row => {
+        if (!row) return;
+        const item = row.closest('.sync-log-item'); if (!item) return;
+        const more = $('.sync-log-more', item); if (!more) return;
+        const open = !item.classList.contains('open');
+        item.classList.toggle('open', open);
+        row.setAttribute('aria-expanded', open ? 'true' : 'false');
+        more.hidden = !open;
+      };
+      listEl.addEventListener('click', e => {
+        const row = e.target.closest('.sync-log-row');
+        if (row) toggle(row);
+      });
+      listEl.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const row = e.target.closest('.sync-log-row'); if (!row) return;
+        e.preventDefault(); toggle(row);
+      });
+    }
   }, { wide: true });
 }
 function bindSyncCenterSettings(box) {
@@ -16679,6 +17866,7 @@ async function checkDesktopUpdate(btn) {
   }
 }
 
+let settingsLastCat = 'kb';
 function openSettings() {
   const s = state.settings;
   const avNow = accountAvatarUrl();
@@ -16690,6 +17878,15 @@ function openSettings() {
   const interval = native ? Store.dbInfo?.autoIntervalMin : s.backupInterval;
   openModal(`
     <h3>设置</h3>
+    <div class="set-sec">
+      <h4>知识库</h4>
+      <div class="set-desc">知识库是一本独立的书，各自拥有文件夹、文档、标签、收藏与回收站。</div>
+      <div class="kb-mgr" id="kbMgrList">${kbMgrRowsHTML()}</div>
+      <div class="set-row">
+        <div class="st"><b>新建知识库</b><span>创建一本新书，并自动生成一篇「使用说明」</span></div>
+        <button class="mbtn" id="setNewKb">＋ 新建知识库</button>
+      </div>
+    </div>
     <div class="set-sec">
       <h4>外观</h4>
       <div class="set-row">
@@ -16771,20 +17968,24 @@ function openSettings() {
           <label class="sw"><input type="checkbox" id="todoNotifySw" ${(s.todoNotifyOn !== false ? 'checked' : '')}><i></i></label>
         </div>
       </div>
+      <div class="set-row" id="calendarRemindRow">
+        <div class="st"><b>系统日历提醒</b><span id="calendarRemindStatus">把待办和笔记提醒写入系统日历，应用退出后也会由 macOS 提醒</span></div>
+        <label class="sw"><input type="checkbox" id="calendarRemindSw" ${(s.calendarRemindOn !== false ? 'checked' : '')}><i></i></label>
+      </div>
       <div class="set-row">
         <div class="st"><b>智能助手</b><span>在「/」面板显示智能专区（本地规则）</span></div>
         <label class="sw"><input type="checkbox" id="aiSw" ${(s.aiPanel ? 'checked' : '')}><i></i></label>
       </div>
       <div class="set-row">
-        <div class="st"><b>小记</b><span>在侧栏「工具」显示快速记事</span></div>
+        <div class="st"><b>小记</b><span>在侧栏「功能」显示快速记事</span></div>
         <label class="sw"><input type="checkbox" id="notesSw" ${(s.quickNotesOn ? 'checked' : '')}><i></i></label>
       </div>
       <div class="set-row">
-        <div class="st"><b>待办清单</b><span>在侧栏「工具」显示分组待办</span></div>
+        <div class="st"><b>待办清单</b><span>在侧栏「功能」显示分组待办</span></div>
         <label class="sw"><input type="checkbox" id="todoSw" ${(s.todoBoardOn ? 'checked' : '')}><i></i></label>
       </div>
       <div class="set-row" hidden>
-        <div class="st" hidden><b>日历</b><span>在侧栏「工具」里显示月历视图（默认关闭）</span></div>
+        <div class="st" hidden><b>日历</b><span>在侧栏「功能」里显示月历视图（默认关闭）</span></div>
         <label class="sw" hidden><input type="checkbox" id="calendarSw" ${(s.calendarOn ? 'checked' : '')}><i></i></label>
       </div>
       <div class="set-row">
@@ -16813,7 +18014,7 @@ function openSettings() {
       </div>
     </div>
 
-        <div class="set-sec" id="setSampleSec">
+    <div class="set-sec" id="setSampleSec">
       <h4>示例数据</h4>
       <div class="set-row">
         <div class="st"><b>示例数据</b><span>首次启动展示虚构引导内容，可随时关闭</span></div>
@@ -16825,7 +18026,7 @@ function openSettings() {
       </div>
     </div>
 
-<div class="set-sec">
+    <div class="set-sec">
       <h4>快捷键</h4>
       <div class="set-row hotkey-row">
         <div class="st"><b>全局快捷键</b><span>在其他应用里唤起 / 隐藏云猫笔记（仅桌面版）</span></div>
@@ -16897,6 +18098,46 @@ function openSettings() {
         <button class="mbtn" id="syncLogBtn">查看日志</button>
       </div>
     </div>`}
+
+    ${inTauriShell() ? `
+    <div class="set-sec" id="setMcpSec">
+      <h4>MCP 服务</h4>
+      <div class="set-desc">让支持 MCP 的客户端读取或新建云猫笔记中的笔记、待办、日程。仅监听本机 127.0.0.1，默认关闭、默认只读。</div>
+      <div class="set-row">
+        <div class="st"><b>启用 MCP 服务</b><span id="mcpStatusText">读取状态中…</span></div>
+        <label class="sw"><input type="checkbox" id="mcpEnabledSw"><i></i></label>
+      </div>
+      <div class="mcp-panel mcp-off">
+        <div class="set-row">
+          <div class="st"><b>允许写入</b><span>开启后 MCP 可新建/修改笔记、待办和日程；首次写入前会自动备份数据库</span></div>
+          <label class="sw"><input type="checkbox" id="mcpAllowWriteSw"><i></i></label>
+        </div>
+        <div class="set-row">
+          <div class="st"><b>监听端口</b><span>仅 127.0.0.1；被占用时会自动换一个可用端口</span></div>
+          <span class="mcp-inline"><input id="mcpPort" type="number" min="1024" max="65535" step="1" inputmode="numeric"><button type="button" class="mbtn" id="mcpPortSave">保存端口</button></span>
+        </div>
+        <div class="set-row mcp-col">
+          <div class="st"><b>访问 Token</b><span>客户端请求需携带 Bearer Token；不要发给不可信的人</span></div>
+          <div class="mcp-token-row"><code id="mcpToken" class="mcp-token">—</code><button type="button" class="mbtn" id="mcpCopyToken">复制</button><button type="button" class="mbtn" id="mcpResetToken">重置</button></div>
+        </div>
+        <div class="set-row mcp-col">
+          <div class="st"><b>HTTP 接入配置</b><span>适用于支持 Streamable HTTP 的 MCP 客户端</span></div>
+          <div class="mcp-cfg-row"><code id="mcpHttpCfg" class="mcp-config">—</code><button type="button" class="mbtn" id="mcpCopyHttp">复制 JSON</button></div>
+        </div>
+        <div class="set-row mcp-col">
+          <div class="st"><b>stdio 接入配置</b><span>适用于只支持 stdio 的客户端：命令填云猫笔记可执行文件，参数 --mcp-stdio</span></div>
+          <div class="mcp-cfg-row"><code id="mcpStdioCfg" class="mcp-config">—</code><button type="button" class="mbtn" id="mcpCopyStdio">复制 JSON</button></div>
+        </div>
+        <div class="mcp-hint" id="mcpUrlHint"></div>
+        <div class="set-row">
+          <div class="st"><b>最近调用</b><span>最多保留最近 50 次工具调用记录（不记录正文）</span></div>
+          <button type="button" class="mbtn" id="mcpRefreshLog">刷新</button>
+          <button type="button" class="mbtn" id="mcpClearLog">清空</button>
+        </div>
+        <div class="mcp-log" id="mcpLogList"><div class="mcp-log-empty">暂无调用记录</div></div>
+        <p class="mcp-tip">MCP 客户端通过本机 HTTP 或 stdio 桥调用，不经过局域网或公网。关闭开关、退出云猫笔记或重置 Token 后，旧配置立即失效。</p>
+      </div>
+    </div>` : ''}
 
     <div class="set-sec">
       <h4>备份与版本</h4>
@@ -16972,6 +18213,7 @@ function openSettings() {
       </div>
       <details class="changelog">
         <summary>更新日志</summary>
+        <div class="cl-item"><b>v1.3.0</b><span>同步本地版最新能力并按开源版规范适配：① 知识库：支持多个知识库、知识库首页与全部知识库页、笔记/文件夹跨库移动与目录拖拽排序、标签面板；② 项目：需求看板（按上线月份分列、多条件筛选）、需求详情视图、产品/研发/测试/业务四类负责人、多文档与多链接、里程碑联动、侧边栏收起；③ 桌面壳：内置 MCP 服务（默认关闭，本机 127.0.0.1，含笔记/待办/日程/联系人等工具，写入需手动开启并自动备份）、系统日历提醒（macOS 专属日历）、设置中心改版（7 大分类 + 搜索 + 底部完成栏）；④ 同步与编辑器：OSS 图片按原文件名上传并按压缩地址加载、超过 20MB 的附件默认过滤、知识库结构随同步下发、嵌套列表回车/Tab 与图标弹窗修复；⑤ 保留开源版专属能力：示例数据可开关、可一键删除（全部虚构内容），PC 与移动端检查更新。</span></div>
         <div class="cl-item"><b>v1.2.0</b><span>① 新增检查更新：PC 端「设置 → 关于」可检查 GitHub 最新版本并下载对应平台安装包（带 SHA-256 校验）；移动端支持应用内检查更新，页面包热更新免重装，或下载安装新版 APK；② 代码清理：移除旧版重复画板与历史遗留代码，统一使用新版画板；③ 移除第三方品牌命名，统一为云猫笔记自有文案。</span></div>
         <div class="cl-item"><b>v1.1.0</b><span>开源版同步更新：升级 PC 与移动端最新能力——项目/需求/待办/日程/人员同步修复、笔记编辑前实时拉取、默认不加载图片并显示占位图标、仅 Wi-Fi 自动同步、OSS 只读/编辑态与同步日志、移动端可切换的毛玻璃悬浮底栏、App 内检查更新与下载安装、Android 12+ 冷启动直达过渡页、手机端问题修复与体验优化。</span></div>
         <div class="cl-item"><b>v1.0.0</b><span>基线版：云猫笔记 PC 端与移动端源码基线快照。</span></div>
@@ -16983,6 +18225,14 @@ function openSettings() {
     </div>`, b => {
     // 设置打开时同步一次头像预览（已上传头像回显）
     renderAccount();
+    // 知识库管理：只读列表行点击进入编辑表单，新建按钮打开创建弹窗
+    const setNewKbBtn = $('#setNewKb', b);
+    if (setNewKbBtn) setNewKbBtn.onclick = () => newKbModal();
+    $$('.kb-mgr-row', b).forEach(row => {
+      const openEdit = () => openKbSettings(row.dataset.setKb, { fromSettings: true });
+      row.onclick = openEdit;
+      row.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openEdit(); } };
+    });
     // 日程看板开关
     const swSc = $('#swSchedule', b);
     if (swSc) swSc.onchange = () => {
@@ -16996,45 +18246,354 @@ function openSettings() {
     if (calMgr) calMgr.onclick = () => { closeModal(); openCalSubModal(); };
     // 手机同步：局域网扫码 / 阿里云 OSS 云同步
     bindSyncCenterSettings(b);
-    // 左右两栏模块化布局：左侧各模块导航，右侧当前模块内容
+    // MCP 服务（桌面端专属）
+    bindMcpSettings(b);
+    // 设置中心改版（V4.39）：左侧分类导航 + 右侧卡片化设置页。
+    // 只调整布局与视觉：设置项、控件 ID 和原有事件绑定全部保留。
     (function layoutSettings(box) {
-      let secs = $$('.set-sec', box);
-      if (secs.length < 2) return;
-      // 「备份与版本」并入「数据占用」（V3.8）：避免设置里两个相邻的存储类分区
-      const secTitle = s2 => (($('h4', s2) || {}).textContent || '').trim();
-      const bkSec = secs.find(x => secTitle(x) === '备份与版本');
-      const duSec = secs.find(x => secTitle(x) === '数据占用');
-      if (bkSec && duSec && bkSec !== duSec) {
-        // 备份 / 历史版本放在「清空本机数据」之前，语义上更顺
-        const wipeRow = (() => { const w = $('#wipe', duSec); return w ? w.closest('.set-row') : null; })();
-        Array.from(bkSec.children).forEach(ch => {
-          if (ch.tagName === 'H4') return;
-          if (wipeRow) duSec.insertBefore(ch, wipeRow);
-          else duSec.appendChild(ch);
-        });
-        bkSec.remove();
-        secs = $$('.set-sec', box);
+      const S_ICONS = {
+        search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',
+        book: '<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v12.5H7.5A2.5 2.5 0 0 1 5 17z"/><path d="M5 17a2.5 2.5 0 0 1 2.5-2.5H17"/><path d="M9 8h4"/>',
+        palette: '<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 2-.8 2-1.9 0-.6-.2-1-.5-1.4-.3-.4-.5-.8-.5-1.3 0-1 .8-1.7 1.8-1.7h1.5a3.7 3.7 0 0 0 3.7-3.7c0-3.9-3.6-7-8-7Z"/><circle cx="7.8" cy="11.3" r=".9" fill="currentColor" stroke="none"/><circle cx="9.8" cy="7.8" r=".9" fill="currentColor" stroke="none"/><circle cx="14" cy="7" r=".9" fill="currentColor" stroke="none"/><circle cx="17" cy="10.3" r=".9" fill="currentColor" stroke="none"/>',
+        pen: '<path d="m4.5 19.5 3.7-.8L18.8 8.1a2 2 0 0 0-2.8-2.8L5.3 15.9z"/><path d="m14.7 6.7 2.8 2.8"/><path d="M5 19.5h5"/>',
+        modules: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/>',
+        bolt: '<path d="M13.2 3.5 5.8 13h5.1l-.8 7.5 7.8-10h-5.2z"/>',
+        sync: '<path d="M19.5 8.5A8 8 0 0 0 5.8 6.7L4 9"/><path d="M4 4.5V9h4.5"/><path d="M4.5 15.5a8 8 0 0 0 13.7 1.8L20 15"/><path d="M20 19.5V15h-4.5"/>',
+        user: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',
+        shield: '<path d="M12 3.8 19 6v5.4c0 4.1-2.7 7-7 8.8-4.3-1.8-7-4.7-7-8.8V6z"/><path d="m9 12 2 2 4-4"/>',
+        check: '<path d="m5 12.5 4.5 4.5L19 7"/>',
+        close: '<path d="m6 6 12 12M18 6 6 18"/>',
+        alert: '<path d="M12 4.5 20 18.5H4z"/><path d="M12 9.5v4"/><path d="M12 16.2h.01"/>',
+        bell: '<path d="M6.5 16.5h11c-1.1-1.2-1.5-2.4-1.5-4.5V10a4 4 0 0 0-8 0v2c0 2.1-.4 3.3-1.5 4.5Z"/><path d="M10 19a2.2 2.2 0 0 0 4 0"/>',
+        memo: '<path d="M6 4.5h12v15l-3-2-3 2-3-2-3 2z"/><path d="M9 9h6M9 12.5h4"/>',
+        todo: '<rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="m8 12 2.5 2.5L16 9"/>',
+        calendar: '<rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8 3.5v4M16 3.5v4"/>',
+        project: '<rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="M4 10h16"/><path d="M9 14h6"/>',
+        contacts: '<circle cx="12" cy="8.5" r="3.2"/><path d="M5.5 19a6.5 6.5 0 0 1 13 0"/>',
+        mindmap: '<circle cx="6" cy="12" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="18" cy="18" r="2"/><path d="M8 11.3 16 6.8M8 12.7l8 4.5"/>',
+        link: '<path d="M10 14a4 4 0 0 0 5.7 0l2.8-2.8a4 4 0 0 0-5.7-5.7L11.4 6.9"/><path d="M14 10a4 4 0 0 0-5.7 0l-2.8 2.8a4 4 0 0 0 5.7 5.7l1.4-1.4"/>',
+        board: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M8 15l3-3 3 2 4-4"/>',
+        cloudCat: '<path d="M6.6 17.8a4 4 0 0 1-.4-7.9 5.4 5.4 0 0 1 10.4-1.4 4.2 4.2 0 0 1 .9 8.3z"/><path d="m9.4 9.9-1-1.7M14.6 9.9l1-1.7"/><path d="M9.8 13.1h.01M14.2 13.1h.01M11 15.1c.6.4 1.4.4 2 0"/>'
+      };
+      const sIcon = (name, size = 16) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${S_ICONS[name] || ''}</svg>`;
+      const cats = [
+        { id: 'kb', label: '知识库', icon: 'book' },
+        { id: 'look', label: '外观', icon: 'palette' },
+        { id: 'notes', label: '笔记与编辑', icon: 'pen' },
+        { id: 'features', label: '功能模块', icon: 'modules' },
+        { id: 'connect', label: '快捷与连接', icon: 'bolt' },
+        { id: 'sync', label: '同步与数据', icon: 'sync' },
+        { id: 'account', label: '账户与关于', icon: 'user' }
+      ];
+      const rowOf = sel => { const el = $(sel, box); return el ? el.closest('.set-row') : null; };
+      const add = (parent, ...nodes) => nodes.forEach(n => { if (Array.isArray(n)) n.forEach(x => { if (x) parent.appendChild(x); }); else if (n) parent.appendChild(n); });
+
+      // 先把原有设置节点取出来，再按新分类重新归组（节点本身与事件监听保持不变）
+      const kbMgr = $('#kbMgrList', box);
+      const newKbRow = rowOf('#setNewKb');
+      const themeColorRow = rowOf('.accent-row');
+      const themeModeRow = rowOf('[data-theme-set]');
+      const chromeRow = rowOf('[data-chrome-set]');
+      const docFsRow = rowOf('#docFs');
+      const pageWidthRow = rowOf('#pageWidth');
+      const todoStyleRow = rowOf('#todoStyle');
+      const docSortRow = rowOf('#docSort');
+      const statusRow = rowOf('#statusMgr');
+      const aiRow = rowOf('#aiSw');
+      const pasteSwRow = rowOf('#pasteImgCompress');
+      const pasteQualityRow = $('#pasteImgQualityRow', box);
+      const notifyRow = rowOf('#todoNotifySw');
+      const calRemindRow = $('#calendarRemindRow', box);
+      const calSubRow = rowOf('#calSubMgr');
+      const notesRow = rowOf('#notesSw');
+      const todoRow = rowOf('#todoSw');
+      const hiddenCalRow = rowOf('#calendarSw');
+      const scheduleRow = rowOf('#swSchedule');
+      const contactsRow = rowOf('#contactsSw');
+      const projectsRow = rowOf('#projectsSw');
+      const mnRow = rowOf('#mnSw');
+      const boardRow = rowOf('#boardSw');
+      const hotkeyRow = $('.hotkey-row', box);
+      const hotkeyHintRow = $('#hotkeyHintRow', box);
+      const mcpSec = $('#setMcpSec', box);
+      const mcpPanel = mcpSec ? $('.mcp-panel', mcpSec) : null;
+      const mcpDesc = mcpSec ? $('.set-desc', mcpSec) : null;
+      const mcpEnableRow = rowOf('#mcpEnabledSw');
+      const syncSec = $('#setQrSyncSec', box);
+      const syncModeRow = rowOf('#syncModeSeg');
+      const syncLogRow = rowOf('#syncLogBtn');
+      const syncLanPane = $('#syncLanPane', box);
+      const syncOssPane = $('#syncOssPane', box);
+      const bkRow = rowOf('#bkNow');
+      const revKeepRow = rowOf('#revKeep');
+      const revIntervalRow = rowOf('#revInterval');
+      const revDeleteRow = rowOf('#revDelete');
+      const dataUsageRow = rowOf('#btnOpenDataDir') || rowOf('#btnStoreSwitch');
+      const wipeRow = rowOf('#wipe');
+      const userNameRow = rowOf('#setUserName');
+      const avatarRow = rowOf('#setAvatarUpload');
+      const aboutRow = rowOf('.ver-badge');
+      const helpRow = rowOf('#setHelp');
+      const updateRow = rowOf('#setCheckUpdate');
+      const sampleSwRow = rowOf('#sampleDataSw');
+      const sampleDelRow = rowOf('#sampleDeleteBtn');
+      const changelog = $('details.changelog', box);
+
+      const mkPage = (cat, title, desc) => {
+        const page = document.createElement('section');
+        page.className = 's-page';
+        page.dataset.cat = cat;
+        page.innerHTML = `<div class="page-head"><h2>${esc(title)}</h2><p>${esc(desc)}</p></div>`;
+        return page;
+      };
+      const mkSecHead = (title, note) => {
+        const h = document.createElement('div');
+        h.className = 'sec-head';
+        h.innerHTML = `<h3>${esc(title)}</h3>${note ? `<span class="sec-note">${esc(note)}</span>` : ''}`;
+        return h;
+      };
+      const mkGroup = (page, title, note) => {
+        const group = document.createElement('div');
+        group.className = 's-group';
+        if (title) group.appendChild(mkSecHead(title, note));
+        const card = document.createElement('div');
+        card.className = 'set-card';
+        group.appendChild(card);
+        page.appendChild(group);
+        return { group, card };
+      };
+      const addIco = (row, name) => {
+        if (!row || row.querySelector('.row-ico')) return;
+        const ico = document.createElement('span');
+        ico.className = 'row-ico';
+        ico.innerHTML = sIcon(name, 16);
+        row.insertBefore(ico, row.firstChild);
+      };
+
+      // 1) 知识库
+      const pgKb = mkPage('kb', '知识库', '知识库是一本独立的书，各自拥有文件夹、文档、标签、收藏与回收站。');
+      if (kbMgr) {
+        kbMgr.classList.add('set-card');
+        const g = document.createElement('div');
+        g.className = 's-group';
+        g.appendChild(kbMgr);
+        pgKb.appendChild(g);
       }
+      if (newKbRow) {
+        const g = mkGroup(pgKb, '');
+        g.card.classList.add('kb-new-card');
+        g.card.appendChild(newKbRow);
+        const nk = $('#setNewKb', newKbRow);
+        if (nk) nk.classList.add('primary');
+      }
+
+      // 2) 外观
+      const pgLook = mkPage('look', '外观', '调整主题色、明暗模式与窗口标题栏样式，更改即时生效。');
+      add(mkGroup(pgLook, '主题').card, themeColorRow, themeModeRow, chromeRow);
+
+      // 3) 笔记与编辑
+      const pgNotes = mkPage('notes', '笔记与编辑', '设置正文的阅读节奏、目录排序与编辑辅助；从外部粘贴内容时的图片处理也在这里管理。');
+      add(mkGroup(pgNotes, '正文排版').card, docFsRow, pageWidthRow, todoStyleRow);
+      add(mkGroup(pgNotes, '目录与内容').card, docSortRow, statusRow);
+      add(mkGroup(pgNotes, '编辑辅助').card, aiRow);
+      add(mkGroup(pgNotes, '粘贴与导入').card, pasteSwRow, pasteQualityRow);
+
+      // 4) 功能模块
+      const pgFeat = mkPage('features', '功能模块', '启用需要的侧栏模块；关闭只会隐藏入口，不会删除已有数据，可随时重新开启。');
+      addIco(notesRow, 'memo');
+      addIco(todoRow, 'todo');
+      addIco(scheduleRow, 'calendar');
+      addIco(contactsRow, 'contacts');
+      addIco(projectsRow, 'project');
+      addIco(mnRow, 'mindmap');
+      addIco(boardRow, 'board');
+      add(mkGroup(pgFeat, '侧栏模块').card, notesRow, todoRow, scheduleRow, contactsRow, projectsRow, mnRow, boardRow, hiddenCalRow);
+      addIco(notifyRow, 'bell');
+      addIco(calRemindRow, 'calendar');
+      addIco(calSubRow, 'link');
+      add(mkGroup(pgFeat, '提醒与日历').card, notifyRow, calRemindRow, calSubRow);
+
+      // 5) 快捷与连接
+      const pgConn = mkPage('connect', '快捷与连接', '设置全局唤起方式，以及允许外部工具访问本机笔记的 MCP 服务。');
+      add(mkGroup(pgConn, '全局快捷键').card, hotkeyRow, hotkeyHintRow);
+      if (mcpSec && mcpPanel) {
+        const mcpHead = mkSecHead('MCP 服务');
+        const h4 = mcpSec.querySelector(':scope > h4');
+        if (h4) h4.remove();
+        if (mcpDesc) mcpDesc.classList.add('s-caption');
+        if (mcpEnableRow) mcpPanel.insertBefore(mcpEnableRow, mcpPanel.firstChild);
+        mcpPanel.classList.add('set-card');
+        // 保留原 #setMcpSec 节点作为新分组容器：bindMcpSettings 里持有该节点引用，
+        // renderMcpSettings(sec, st) 仍能在其中找到状态、Token、日志等控件。
+        mcpSec.classList.remove('set-sec');
+        mcpSec.classList.add('s-group', 'mcp-group');
+        mcpSec.insertBefore(mcpHead, mcpSec.firstChild);
+        pgConn.appendChild(mcpSec);
+      }
+
+      // 6) 同步与数据
+      const pgSync = mkPage('sync', '同步与数据', '把笔记同步到手机，并管理本机占用、历史版本与备份。');
+      if (syncModeRow) add(mkGroup(pgSync, '手机同步').card, syncModeRow);
+      if (syncLanPane) { syncLanPane.classList.add('set-card', 's-extra'); pgSync.appendChild(syncLanPane); }
+      if (syncOssPane) { syncOssPane.classList.add('set-card', 's-extra'); pgSync.appendChild(syncOssPane); }
+      if (syncLogRow) {
+        const g = mkGroup(pgSync, '');
+        g.card.classList.add('sync-log-card');
+        g.card.appendChild(syncLogRow);
+      }
+      if (dataUsageRow || bkRow || revKeepRow || revIntervalRow) {
+        add(mkGroup(pgSync, '数据与备份').card, dataUsageRow, bkRow, revKeepRow, revIntervalRow);
+      }
+      if (sampleSwRow || sampleDelRow) {
+        add(mkGroup(pgSync, '示例数据').card, sampleSwRow, sampleDelRow);
+      }
+      if (revDeleteRow || wipeRow) {
+        const g = mkGroup(pgSync, '危险操作');
+        g.card.classList.add('danger-zone');
+        const dh = document.createElement('div');
+        dh.className = 'danger-zone-head';
+        dh.innerHTML = sIcon('alert', 15) + '<b>危险操作</b><span>不可撤销，执行前建议先立即备份</span>';
+        g.card.appendChild(dh);
+        add(g.card, revDeleteRow, wipeRow);
+        const rdb = revDeleteRow ? $('#revDelete', revDeleteRow) : null;
+        if (rdb) { rdb.style.color = ''; rdb.classList.add('danger-ghost'); }
+        const wb = wipeRow ? $('#wipe', wipeRow) : null;
+        if (wb) { wb.style.color = ''; wb.classList.add('danger'); }
+      }
+
+      // 7) 账户与关于
+      const pgAcc = mkPage('account', '账户与关于', '管理显示在侧栏顶部的个人资料，查看版本、帮助与更新记录。');
+      add(mkGroup(pgAcc, '个人资料').card, userNameRow, avatarRow);
+      const aboutGroup = document.createElement('div');
+      aboutGroup.className = 's-group';
+      aboutGroup.appendChild(mkSecHead('关于'));
+      if (aboutRow) {
+        aboutRow.classList.add('about-hero');
+        const logo = document.createElement('span');
+        logo.className = 'about-logo';
+        logo.innerHTML = sIcon('cloudCat', 24);
+        aboutRow.insertBefore(logo, aboutRow.firstChild);
+        aboutGroup.appendChild(aboutRow);
+      }
+      pgAcc.appendChild(aboutGroup);
+      if (updateRow) {
+        const g = mkGroup(pgAcc, '');
+        g.card.appendChild(updateRow);
+      }
+      if (helpRow) {
+        const g = mkGroup(pgAcc, '');
+        g.card.appendChild(helpRow);
+      }
+      if (changelog) pgAcc.appendChild(changelog);
+
+      // 收集并移除旧设置容器
+      const pages = [pgKb, pgLook, pgNotes, pgFeat, pgConn, pgSync, pgAcc];
+      const oldTitle = Array.from(box.children).find(x => x.tagName === 'H3');
+      if (oldTitle) oldTitle.remove();
+      const oldActs = Array.from(box.children).find(x => x.classList && x.classList.contains('modal-acts'));
+      if (oldActs) oldActs.remove();
+      $$('.set-sec', box).forEach(sec => sec.remove());
+
+      // 新建外壳：左侧分类 + 搜索，右侧页面 + 底部完成栏
+      const side = document.createElement('aside');
+      side.className = 's-side';
+      side.innerHTML = `
+        <div class="s-head"><h1>设置</h1><div class="s-sub">云猫笔记 · 桌面端</div></div>
+        <label class="s-search" id="setSearchWrap">
+          ${sIcon('search', 14)}
+          <input id="setSearchInput" type="search" placeholder="搜索设置" aria-label="搜索设置" autocomplete="off" data-no-autofocus>
+          <button type="button" class="clear" id="setSearchClear" aria-label="清空搜索">${sIcon('close', 12)}</button>
+        </label>
+        <nav class="s-nav" aria-label="设置分类">
+          ${cats.map(c => `<button type="button" class="s-nav-item" data-cat="${c.id}">${sIcon(c.icon, 16)}<span>${c.label}</span></button>`).join('')}
+        </nav>
+        <div class="s-side-foot">${sIcon('shield', 13)}<span>数据仅保存在本机</span></div>`;
+      const main = document.createElement('main');
+      main.className = 's-body';
+      main.innerHTML = `
+        <div class="s-scroll" tabindex="-1">
+          <div class="s-search-summary" id="setSearchSummary" hidden></div>
+        </div>
+        <footer class="s-foot">
+          <div class="s-save">${sIcon('check', 14)}<span>更改会自动保存</span></div>
+          <button type="button" class="mbtn primary s-done" data-close>完成</button>
+        </footer>`;
+      const scroller = $('.s-scroll', main);
+      pages.forEach(p => scroller.appendChild(p));
+
+      box.classList.remove('wide');
       box.classList.add('settings-modal');
-      const nav = document.createElement('div'); nav.className = 'set-nav';
-      const body = document.createElement('div'); body.className = 'set-body';
-      box.insertBefore(nav, secs[0]);
-      secs.forEach((sec, i) => {
-        const h4 = $('h4', sec);
-        const item = document.createElement('button');
-        item.className = 'set-nav-item' + (i === 0 ? ' on' : '');
-        item.textContent = h4 ? h4.textContent.trim() : '设置';
-        item.dataset.idx = i;
-        nav.appendChild(item);
-        if (h4) h4.style.display = 'none';
-        body.appendChild(sec);
-        sec.style.display = i === 0 ? '' : 'none';
+      box.insertBefore(side, box.firstChild);
+      box.appendChild(main);
+
+      // 标记可搜索的行（只标记卡片里的设置行，动态同步面板等不参与搜索）
+      pages.forEach(p => {
+        $$('.set-card > .set-row, .kb-mgr-row', p).forEach(r => { r.dataset.searchRow = '1'; });
+      });
+
+      const navItems = $$('.s-nav-item', side);
+      const pageEls = $$('.s-page', box);
+      const searchInput = $('#setSearchInput', box);
+      const searchWrap = $('#setSearchWrap', box);
+      const searchClear = $('#setSearchClear', box);
+      const searchSummary = $('#setSearchSummary', box);
+      const showCat = id => {
+        settingsLastCat = id;
+        navItems.forEach(x => x.classList.toggle('on', x.dataset.cat === id));
+        pageEls.forEach(p => p.classList.toggle('on', p.dataset.cat === id));
+        scroller.scrollTop = 0;
+      };
+      const resetSearchFilter = () => {
+        $$('.s-group.search-hide', box).forEach(x => x.classList.remove('search-hide'));
+        $$('.search-hide', box).forEach(x => { if (x.dataset && x.dataset.searchRow) x.classList.remove('search-hide'); });
+        $$('.s-page.search-empty', box).forEach(x => x.classList.remove('search-empty'));
+        navItems.forEach(x => x.classList.toggle('on', x.dataset.cat === settingsLastCat));
+        searchSummary.hidden = true;
+        searchSummary.innerHTML = '';
+      };
+      const applySearch = () => {
+        const raw = searchInput.value || '';
+        const q = raw.trim().toLowerCase();
+        searchWrap.classList.toggle('has-val', !!raw);
+        box.classList.toggle('searching', !!q);
+        if (!q) { resetSearchFilter(); return; }
+        navItems.forEach(x => x.classList.remove('on'));
+        let total = 0;
+        pageEls.forEach(p => {
+          let pageCount = 0;
+          $$('.s-group', p).forEach(g => {
+            let n = 0;
+            $$('[data-search-row]', g).forEach(r => {
+              const hay = ((r.dataset.searchKw || '') + ' ' + (r.textContent || '')).toLowerCase();
+              const hit = hay.includes(q);
+              r.classList.toggle('search-hide', !hit);
+              if (hit && !r.hidden) n++;
+            });
+            g.classList.toggle('search-hide', n === 0);
+            pageCount += n;
+          });
+          p.classList.toggle('search-empty', pageCount === 0);
+          total += pageCount;
+        });
+        searchSummary.hidden = false;
+        searchSummary.innerHTML = total
+          ? `搜索“${esc(raw.trim())}” · 找到 <b>${total}</b> 项设置`
+          : `没有找到与“${esc(raw.trim())}”匹配的设置`;
+      };
+      navItems.forEach(item => {
         item.onclick = () => {
-          $$('.set-nav-item', nav).forEach(x => x.classList.toggle('on', x === item));
-          secs.forEach((s, j) => s.style.display = j === i ? '' : 'none');
+          if (searchInput.value) { searchInput.value = ''; applySearch(); }
+          showCat(item.dataset.cat);
         };
       });
-      box.appendChild(body);
+      searchInput.addEventListener('input', applySearch);
+      searchClear.onclick = e => {
+        e.preventDefault();
+        searchInput.value = '';
+        applySearch();
+        searchInput.focus();
+      };
+      showCat(cats.some(c => c.id === settingsLastCat) ? settingsLastCat : 'kb');
     })(b);
     // 这两个按钮只在桌面壳内渲染，浏览器里不存在
     const openDirBtn = $('#btnOpenDataDir', b);
@@ -17270,6 +18829,16 @@ function openSettings() {
       showTodoNotifyTest();
       toast('已弹出测试提醒');
     };
+    const calendarRemindSw = $('#calendarRemindSw', b);
+    if (calendarRemindSw) calendarRemindSw.onchange = () => {
+      state.settings.calendarRemindOn = calendarRemindSw.checked;
+      persist();
+      calendarRemindWarned = false;
+      refreshCalendarRemindStatusUI();
+      scheduleNativeTodoNotifications();
+      toast(calendarRemindSw.checked ? '已开启系统日历提醒（应用退出后也会提醒）' : '已关闭系统日历提醒，并清理已写入的日历事件');
+    };
+    try { refreshCalendarRemindStatusUI(); } catch (e) { }
     const picSw = $('#pasteImgCompress', b), picQ = $('#pasteImgQuality', b);
     const syncPasteCompress = () => {
       const on = state.settings.pasteImageCompress !== false;
@@ -17953,6 +19522,1284 @@ function initBlockHandle() {
 /* =========================================================
    启动
    ========================================================= */
+/* =========================================================
+   内置 MCP 服务：前端工具层（桌面壳通过 mcp-tool-call 事件调用）
+   读工具直接读当前内存状态；写工具统一走 saveNow(false) 确认落盘，失败回滚。
+   ========================================================= */
+let mcpToolChain = Promise.resolve();
+
+function mcpFail(code, msg) {
+  const e = new Error(code + ': ' + msg);
+  e.mcpCode = code;
+  return e;
+}
+function mcpArr(v) { return Array.isArray(v) ? v : []; }
+function mcpCleanTags(v) {
+  const out = [];
+  mcpArr(v).forEach(t => {
+    const s = String(t == null ? '' : t).trim();
+    if (s && !out.includes(s)) out.push(s);
+  });
+  return out;
+}
+function mcpCleanStrs(v) {
+  return mcpArr(v).map(x => String(x == null ? '' : x).trim()).filter(Boolean);
+}
+function mcpEscHtml(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function mcpEscAttr(s) { return mcpEscHtml(s).replace(/'/g, '&#39;'); }
+function mcpSafeUrl(u) {
+  const s = String(u || '').trim();
+  if (/^(https?:|mailto:|tel:|#|\/|\.\/|\.\.\/)/i.test(s)) return s;
+  return '';
+}
+function mcpNowTodoIso() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') +
+    'T' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ':00';
+}
+function mcpLocalDateStr(ms) {
+  const d = new Date(Number(ms) || 0);
+  if (isNaN(d.getTime())) return '';
+  return isoOf(d);
+}
+function mcpTodayStr() { return isoOf(new Date()); }
+function mcpAddDays(iso, n) {
+  const p = String(iso || '').split('-').map(Number);
+  if (p.length !== 3 || p.some(x => !Number.isFinite(x))) return iso;
+  const d = new Date(p[0], p[1] - 1, p[2]);
+  d.setDate(d.getDate() + Number(n || 0));
+  return isoOf(d);
+}
+function mcpValidDateStr(s) {
+  const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return false;
+  const d = new Date(+m[1], +m[2] - 1, +m[3]);
+  return d.getFullYear() === +m[1] && d.getMonth() === +m[2] - 1 && d.getDate() === +m[3];
+}
+function mcpNormDue(v) {
+  if (v === null || v === undefined || v === '') return null;
+  const s = String(v).trim().replace(' ', 'T');
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m && mcpValidDateStr(s)) return s + 'T00:00:00';
+  m = s.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/);
+  if (m && mcpValidDateStr(m[1] + '-' + m[2] + '-' + m[3])) {
+    const hh = +m[4], mm = +m[5];
+    if (hh > 23 || mm > 59) throw mcpFail('INVALID_ARGS', 'due 时间不合法：' + v);
+    return `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6] || '00'}`;
+  }
+  throw mcpFail('INVALID_ARGS', 'due 格式需为 YYYY-MM-DD 或 YYYY-MM-DDTHH:mm：' + v);
+}
+function mcpNormEventTime(v, allDay) {
+  const s = String(v || '').trim().replace('T', ' ');
+  if (allDay) {
+    const d = s.slice(0, 10);
+    if (!mcpValidDateStr(d)) throw mcpFail('INVALID_ARGS', '日期格式需为 YYYY-MM-DD：' + v);
+    return d;
+  }
+  let m = s.match(/^(\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2})$/);
+  if (!m || !mcpValidDateStr(m[1]) || +m[2] > 23 || +m[3] > 59) throw mcpFail('INVALID_ARGS', '时间格式需为 YYYY-MM-DD HH:mm：' + v);
+  return `${m[1]} ${m[2]}:${m[3]}`;
+}
+function mcpEventDateOnly(s) { return String(s || '').slice(0, 10); }
+
+/* ---------- HTML ↔ Markdown ---------- */
+function mcpMdInlineToHtml(s) {
+  let t = mcpEscHtml(s);
+  const codes = [];
+  t = t.replace(/`([^`]+)`/g, (m, c) => { codes.push(c); return '\u0001' + (codes.length - 1) + '\u0001'; });
+  t = t.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (m, alt, url) => {
+    const safe = mcpSafeUrl(url);
+    return safe ? `<img src="${mcpEscAttr(safe)}" alt="${alt}">` : m;
+  });
+  t = t.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (m, txt, url) => {
+    const safe = mcpSafeUrl(url);
+    return safe ? `<a href="${mcpEscAttr(safe)}" target="_blank" rel="noopener">${txt}</a>` : txt;
+  });
+  t = t.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/__([^_\n]+)__/g, '<strong>$1</strong>');
+  t = t.replace(/~~([^~\n]+)~~/g, '<s>$1</s>');
+  t = t.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>').replace(/(^|[^_])_([^_\n]+)_/g, '$1<em>$2</em>');
+  t = t.replace(/\u0001(\d+)\u0001/g, (m, i) => `<code class="inline">${codes[+i]}</code>`);
+  return t;
+}
+function mcpIndentOf(line) {
+  let n = 0;
+  for (const ch of String(line)) { if (ch === ' ') n++; else if (ch === '\t') n += 2; else break; }
+  return n;
+}
+function mcpMdList(lines, start, indent) {
+  const first = lines[start].match(/^\s*([-*+]|\d+[.)])\s+(.*)$/);
+  const ordered = /\d/.test(first[1]);
+  let html = ordered ? '<ol>' : '<ul>';
+  let i = start;
+  while (i < lines.length) {
+    const m = lines[i].match(/^\s*([-*+]|\d+[.)])\s+(.*)$/);
+    if (!m) break;
+    const ind = mcpIndentOf(lines[i]);
+    if (ind < indent) break;
+    if (ind > indent) {
+      if (!/<\/li>\s*$/.test(html)) break;
+      const res = mcpMdList(lines, i, ind);
+      html = html.replace(/<\/li>\s*$/, res[0] + '</li>');
+      i = res[1];
+      continue;
+    }
+    const isOrd = /\d/.test(m[1]);
+    if (isOrd !== ordered) break;
+    let text = m[2];
+    let task = null;
+    const tm = text.match(/^\[([ xX])\]\s+(.*)$/);
+    if (tm) { task = tm[1].toLowerCase() === 'x'; text = tm[2]; }
+    const inner = mcpMdInlineToHtml(text);
+    if (task !== null) html += `<li class="md-task-item" data-checked="${task}">${task ? '☑' : '☐'} ${inner}</li>`;
+    else html += `<li>${inner}</li>`;
+    i++;
+  }
+  return [html + (ordered ? '</ol>' : '</ul>'), i];
+}
+function mcpMdIsBlockStart(line, lines, i) {
+  if (!line.trim()) return true;
+  if (/^\s{0,3}(#{1,6})\s+/.test(line)) return true;
+  if (/^\s*```/.test(line)) return true;
+  if (/^\s{0,3}>\s?/.test(line)) return true;
+  if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) return true;
+  if (/^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)) return true;
+  if (line.includes('|') && i + 1 < lines.length && /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(lines[i + 1])) return true;
+  return false;
+}
+function mcpSplitTableRow(line) {
+  let s = String(line).trim();
+  if (s.startsWith('|')) s = s.slice(1);
+  if (s.endsWith('|')) s = s.slice(0, -1);
+  return s.replace(/\\\|/g, '\u0002').split('|').map(c => c.replace(/\u0002/g, '|').trim());
+}
+function mcpMarkdownToHtml(md) {
+  let src = String(md == null ? '' : md).replace(/\r\n?/g, '\n');
+  if (!src.trim()) return '<p><br></p>';
+  const lines = src.split('\n');
+  const out = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) { i++; continue; }
+    let m;
+    if (/^\s*```/.test(line)) {
+      const lang = line.trim().replace(/^```/, '').trim().split(/\s+/)[0].replace(/[^\w+-]/g, '');
+      const buf = [];
+      i++;
+      while (i < lines.length && !/^\s*```/.test(lines[i])) { buf.push(lines[i]); i++; }
+      if (i < lines.length) i++;
+      out.push(`<pre><code${lang ? ` class="language-${mcpEscAttr(lang)}"` : ''}>${mcpEscHtml(buf.join('\n'))}</code></pre>`);
+      continue;
+    }
+    if ((m = line.match(/^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/))) {
+      const lv = m[1].length;
+      out.push(`<h${lv}>${mcpMdInlineToHtml(m[2])}</h${lv}>`);
+      i++; continue;
+    }
+    if (/^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)) { out.push('<hr>'); i++; continue; }
+    if (/^\s{0,3}>\s?/.test(line)) {
+      const q = [];
+      while (i < lines.length && /^\s{0,3}>\s?/.test(lines[i])) { q.push(lines[i].replace(/^\s{0,3}>\s?/, '')); i++; }
+      out.push(`<blockquote>${mcpMarkdownToHtml(q.join('\n'))}</blockquote>`);
+      continue;
+    }
+    if (line.includes('|') && i + 1 < lines.length && /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(lines[i + 1])) {
+      const head = mcpSplitTableRow(line);
+      i += 2;
+      const rows = [];
+      while (i < lines.length && lines[i].trim() && lines[i].includes('|')) { rows.push(mcpSplitTableRow(lines[i])); i++; }
+      const cols = Math.max(head.length, ...rows.map(r => r.length));
+      const cell = (tag, txt) => `<${tag}>${mcpMdInlineToHtml(txt || '')}</${tag}>`;
+      let t = '<table><thead><tr>' + Array.from({ length: cols }, (_, k) => cell('th', head[k])).join('') + '</tr></thead><tbody>';
+      rows.forEach(r => { t += '<tr>' + Array.from({ length: cols }, (_, k) => cell('td', r[k])).join('') + '</tr>'; });
+      out.push(t + '</tbody></table>');
+      continue;
+    }
+    if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
+      const res = mcpMdList(lines, i, mcpIndentOf(line));
+      out.push(res[0]); i = res[1]; continue;
+    }
+    const para = [line];
+    i++;
+    while (i < lines.length && !mcpMdIsBlockStart(lines[i], lines, i)) { para.push(lines[i]); i++; }
+    out.push('<p>' + para.map(l => mcpMdInlineToHtml(l)).join('<br>') + '</p>');
+  }
+  return out.length ? out.join('\n') : '<p><br></p>';
+}
+function mcpDomInlineMd(node) {
+  if (!node) return '';
+  if (node.nodeType === 3) return String(node.nodeValue || '').replace(/\u00a0/g, ' ');
+  if (node.nodeType !== 1) return '';
+  const el = node, tag = el.tagName.toLowerCase();
+  if (tag === 'br') return '\n';
+  if (tag === 'img') {
+    const src = el.getAttribute('src') || '', alt = el.getAttribute('alt') || '';
+    return src ? `![${alt}](${src})` : '';
+  }
+  const inner = Array.from(el.childNodes).map(mcpDomInlineMd).join('');
+  if (tag === 'strong' || tag === 'b') return inner.trim() ? `**${inner}**` : inner;
+  if (tag === 'em' || tag === 'i') return inner.trim() ? `*${inner}*` : inner;
+  if (tag === 's' || tag === 'del' || tag === 'strike') return inner.trim() ? `~~${inner}~~` : inner;
+  if (tag === 'code') return '`' + (el.textContent || '').replace(/`/g, '\\`') + '`';
+  if (tag === 'a') { const href = el.getAttribute('href') || ''; return href ? `[${inner || href}](${href})` : inner; }
+  if (tag === 'pre') return '';
+  return inner;
+}
+function mcpListToMd(list, depth) {
+  let out = '';
+  const ordered = list.tagName.toLowerCase() === 'ol';
+  let idx = 1;
+  Array.from(list.children).forEach(li => {
+    if (!li.tagName || li.tagName.toLowerCase() !== 'li') return;
+    const parts = [], nested = [];
+    Array.from(li.childNodes).forEach(ch => {
+      if (ch.nodeType === 1 && /^(ul|ol)$/i.test(ch.tagName)) nested.push(ch);
+      else parts.push(mcpDomInlineMd(ch));
+    });
+    let txt = parts.join('').replace(/\s+/g, ' ').trim();
+    const isTask = li.classList && li.classList.contains('md-task-item');
+    let prefix = '  '.repeat(depth) + (ordered ? `${idx++}. ` : '- ');
+    if (isTask) {
+      const checked = li.getAttribute('data-checked') === 'true';
+      prefix = '  '.repeat(depth) + '- ';
+      txt = `[${checked ? 'x' : ' '}] ${txt.replace(/^[☐☑]\s*/, '')}`;
+    }
+    out += prefix + txt + '\n';
+    nested.forEach(nl => { out += mcpListToMd(nl, depth + 1); });
+  });
+  return out;
+}
+function mcpTableToMd(table) {
+  const rows = Array.from(table.querySelectorAll('tr'));
+  if (!rows.length) return '';
+  const cells = rows.map(tr => Array.from(tr.children)
+    .filter(td => /^t[hd]$/i.test(td.tagName))
+    .map(td => mcpDomInlineMd(td).replace(/\n/g, ' ').replace(/\|/g, '\\|').trim()));
+  const cols = Math.max(...cells.map(r => r.length));
+  if (!cols) return '';
+  const pad = r => { const a = r.slice(); while (a.length < cols) a.push(''); return '| ' + a.join(' | ') + ' |'; };
+  let out = pad(cells[0]) + '\n| ' + Array(cols).fill('---').join(' | ') + ' |\n';
+  for (let k = 1; k < cells.length; k++) out += pad(cells[k]) + '\n';
+  return out + '\n';
+}
+function mcpBlockMd(node) {
+  if (!node) return '';
+  if (node.nodeType === 3) {
+    const t = String(node.nodeValue || '').trim();
+    return t ? t + '\n\n' : '';
+  }
+  if (node.nodeType !== 1) return '';
+  const el = node, tag = el.tagName.toLowerCase();
+  if (/^(strong|b|em|i|s|del|strike|code|a|img|span|mark|sub|sup|u)$/.test(tag)) {
+    return mcpDomInlineMd(el) + (tag === 'span' && el.classList.contains('cc-chip') ? ' ' : '');
+  }
+  if (tag === 'br') return '\n';
+  if (/^h[1-6]$/.test(tag)) {
+    const lv = Number(tag[1]);
+    return '#'.repeat(lv) + ' ' + mcpDomInlineMd(el).trim() + '\n\n';
+  }
+  if (tag === 'hr') return '---\n\n';
+  if (tag === 'p') {
+    const t = mcpDomInlineMd(el).trim();
+    return t ? t + '\n\n' : '';
+  }
+  if (tag === 'pre') {
+    const codeEl = el.querySelector('code');
+    const lang = (codeEl && (codeEl.className.match(/language-([\w+-]+)/) || [])[1]) || el.getAttribute('data-lang') || '';
+    return '```' + lang + '\n' + (el.textContent || '').replace(/\n$/, '') + '\n```\n\n';
+  }
+  if (tag === 'ul' || tag === 'ol') return mcpListToMd(el, 0) + '\n';
+  if (tag === 'blockquote') {
+    const inner = Array.from(el.children).map(mcpBlockMd).join('').trim();
+    return inner.split('\n').map(l => '> ' + l).join('\n') + '\n\n';
+  }
+  if (tag === 'table') return mcpTableToMd(el);
+  if (tag === 'details') {
+    const sum = el.querySelector('summary');
+    const body = Array.from(el.children).filter(x => x.tagName.toLowerCase() !== 'summary').map(mcpBlockMd).join('').trim();
+    return (sum ? '### ' + mcpDomInlineMd(sum).trim() + '\n\n' : '') + body + '\n\n';
+  }
+  if (el.classList && el.classList.contains('todo-item')) {
+    const txt = (el.querySelector('.todo-text') ? mcpDomInlineMd(el.querySelector('.todo-text')) : mcpDomInlineMd(el)).trim();
+    const done = el.classList.contains('done') || el.classList.contains('is-done');
+    return `- [${done ? 'x' : ' '}] ${txt}\n`;
+  }
+  if (el.classList && (el.classList.contains('code-blk') || el.getAttribute('data-lang'))) {
+    const pre = el.querySelector('pre');
+    const lang = el.getAttribute('data-lang') || '';
+    return '```' + lang + '\n' + (pre ? pre.textContent : el.textContent || '').replace(/\n$/, '') + '\n```\n\n';
+  }
+  if (el.classList && el.classList.contains('db-blk')) {
+    const raw = el.getAttribute('data-db');
+    let title = '';
+    try { title = (JSON.parse(raw || '{}').title) || ''; } catch (e) { }
+    return `> [数据表${title ? '：' + title : ''}]\n\n`;
+  }
+  if (el.classList && el.classList.contains('callout')) {
+    const body = el.querySelector('.c-body') || el;
+    const inner = Array.from(body.children).map(mcpBlockMd).join('').trim() || mcpDomInlineMd(body).trim();
+    return inner.split('\n').map(l => '> ' + l).join('\n') + '\n\n';
+  }
+  if (/^(div|section|article|main|figure|body)$/.test(tag)) {
+    return Array.from(el.childNodes).map(mcpBlockMd).join('');
+  }
+  return mcpDomInlineMd(el);
+}
+function mcpHtmlToMarkdown(html) {
+  if (!html || !String(html).trim()) return '';
+  try {
+    const doc = new DOMParser().parseFromString(String(html), 'text/html');
+    const md = Array.from(doc.body.childNodes).map(mcpBlockMd).join('');
+    return md.replace(/\n{3,}/g, '\n\n').trim();
+  } catch (e) {
+    return String(html).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+}
+function mcpHtmlToText(html) {
+  if (!html) return '';
+  try {
+    const doc = new DOMParser().parseFromString(String(html), 'text/html');
+    return String(doc.body.textContent || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+  } catch (e) {
+    return String(html).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+}
+
+/* ---------- 通用状态/路径辅助 ---------- */
+function mcpKbList() { return Array.isArray(state.kbs) && state.kbs.length ? state.kbs : [{ id: 'kb_personal', name: '个人', desc: '', preset: true }]; }
+function mcpResolveKb(kbId, fallbackDefault) {
+  const list = mcpKbList();
+  if (kbId) {
+    const kb = list.find(k => k.id === kbId);
+    if (!kb) throw mcpFail('KB_NOT_FOUND', `未找到知识库 ${kbId}；请先调用 list_knowledge_bases 获取有效 ID`);
+    return kb;
+  }
+  if (fallbackDefault) {
+    const pk = list.find(k => k.id === 'kb_personal') || list[0];
+    return pk;
+  }
+  return null;
+}
+function mcpDocKbId(d) { return kbById(d && d.kbId) ? d.kbId : (kbById('kb_personal') ? 'kb_personal' : (mcpKbList()[0] || {}).id); }
+function mcpDocFolderPath(d) {
+  const f = d && d.folderId ? folderById(d.folderId) : null;
+  if (!f) return '';
+  if ((f.kbId || 'kb_personal') !== mcpDocKbId(d)) return '';
+  return folderPath(d.folderId).join(' / ');
+}
+function mcpDocFolderId(d) {
+  const f = d && d.folderId ? folderById(d.folderId) : null;
+  if (!f || (f.kbId || 'kb_personal') !== mcpDocKbId(d)) return null;
+  return d.folderId;
+}
+function mcpFindLiveDoc(id) {
+  if (!id || typeof id !== 'string') throw mcpFail('INVALID_ARGS', '缺少必填参数 id');
+  const d = getDoc(id);
+  if (!d || d.deleted) throw mcpFail('NOTE_NOT_FOUND', `未找到未删除的笔记 ${id}；可先调用 search_notes 查找`);
+  return d;
+}
+function mcpDocOut(d, withContent) {
+  const kb = kbById(mcpDocKbId(d));
+  const o = {
+    id: d.id, title: d.title || '无标题文档', kb_id: mcpDocKbId(d), kb_name: kb ? kb.name : '个人',
+    folder_id: mcpDocFolderId(d), folder_path: mcpDocFolderPath(d) || '未分组',
+    tags: Array.isArray(d.tags) ? d.tags.slice() : [], starred: !!d.star, pinned: !!d.pinned,
+    created_at: d.created || 0, updated_at: d.updated || 0, mode: d.mode || 'doc'
+  };
+  if (withContent) o.content_markdown = mcpHtmlToMarkdown(d.content || '');
+  return o;
+}
+function mcpSnapshotDoc(d) { return JSON.parse(JSON.stringify(d)); }
+function mcpRefreshSidebarSafe() { try { renderSidebar(); } catch (e) { } }
+function mcpRefreshActiveDocUi(d) {
+  try { if (activeDocId === d.id) { renderCrumbs(); updateStarBtn(); } } catch (e) { }
+  try { if (activeDocId === d.id && typeof buildOutline === 'function' && d.mode !== 'mindnote' && d.mode !== 'board') buildOutline(); } catch (e) { }
+}
+async function mcpCommitWrite(rollback) {
+  let ok = false;
+  try { ok = await saveNow(false); } catch (e) { ok = false; }
+  if (!ok) {
+    try { rollback(); } catch (e) { }
+    // 用回滚后的内存状态覆盖可能失败的待写队列，避免后台重试把失败的那次修改又写回去
+    try { persist(); } catch (e) { }
+    mcpRefreshSidebarSafe();
+    throw mcpFail('SAVE_FAILED', '写入本地数据库失败，已回滚本次修改。请检查磁盘空间或应用存储状态后重试');
+  }
+}
+
+/* ---------- 笔记工具 ---------- */
+function mcpSearchNotes(args) {
+  const q = String(args.query || '').trim().toLowerCase();
+  const kbId = args.kb_id ? mcpResolveKb(args.kb_id, false).id : '';
+  const folderArg = args.folder_id !== undefined && args.folder_id !== null ? String(args.folder_id) : '';
+  const tag = String(args.tag || '').trim();
+  const limit = Math.max(1, Math.min(50, Number.isFinite(+args.limit) ? Math.floor(+args.limit) : 20));
+  const rows = [];
+  docsLive().forEach(d => {
+    if (kbId && mcpDocKbId(d) !== kbId) return;
+    if (folderArg) {
+      const fid = mcpDocFolderId(d);
+      if (folderArg === 'root' || folderArg === 'null') { if (fid) return; }
+      else if (fid !== folderArg) return;
+    }
+    const tags = Array.isArray(d.tags) ? d.tags : [];
+    if (tag && !tags.includes(tag)) return;
+    if (args.starred === true && !d.star) return;
+    if (args.starred === false && d.star) return;
+    const text = mcpHtmlToText(d.content || '');
+    if (q) {
+      const hay = ((d.title || '') + '\n' + text + '\n' + tags.join(' ')).toLowerCase();
+      if (!hay.includes(q)) return;
+    }
+    let snippet = text.slice(0, 160);
+    if (q && text) {
+      const pos = text.toLowerCase().indexOf(q);
+      if (pos >= 0) snippet = (pos > 50 ? '…' : '') + text.slice(Math.max(0, pos - 50), pos + 110);
+    }
+    const o = mcpDocOut(d, false);
+    o.snippet = snippet;
+    rows.push(o);
+  });
+  rows.sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0));
+  return { query: args.query || '', total: rows.length, notes: rows.slice(0, limit) };
+}
+function mcpGetNote(args) {
+  const d = mcpFindLiveDoc(args.id);
+  const maxChars = Math.max(500, Math.min(100000, Number.isFinite(+args.max_chars) ? Math.floor(+args.max_chars) : 20000));
+  const out = mcpDocOut(d, false);
+  if (d.mode === 'mindnote' || d.mode === 'board') {
+    out.content_markdown = null;
+    out.unsupported_mode = true;
+    out.warning = d.mode === 'mindnote' ? '这是一篇思维笔记，MCP 首版不支持读取/修改其结构，请在云猫笔记中打开编辑。' : '这是一篇画板文档，MCP 首版不支持读取/修改其画板数据，请在云猫笔记中打开编辑。';
+    return out;
+  }
+  let md = mcpHtmlToMarkdown(d.content || '');
+  out.truncated = false;
+  if (md.length > maxChars) { md = md.slice(0, maxChars); out.truncated = true; }
+  out.content_markdown = md;
+  return out;
+}
+async function mcpCreateNote(args) {
+  const titleRaw = args.title;
+  if (titleRaw === undefined || titleRaw === null || !String(titleRaw).trim()) throw mcpFail('INVALID_ARGS', '缺少必填参数 title');
+  const title = String(titleRaw).trim().slice(0, 300) || '无标题文档';
+  const kb = mcpResolveKb(args.kb_id || '', true);
+  let folderId = null;
+  if (args.folder_id !== undefined && args.folder_id !== null && args.folder_id !== '') {
+    const f = folderById(String(args.folder_id));
+    if (!f) throw mcpFail('FOLDER_NOT_FOUND', `未找到文件夹 ${args.folder_id}；可先调用 list_folder_tree`);
+    if ((f.kbId || 'kb_personal') !== kb.id) throw mcpFail('FOLDER_KB_MISMATCH', '目标文件夹不属于指定知识库');
+    folderId = f.id;
+  }
+  const md = args.content_markdown === undefined || args.content_markdown === null ? '' : String(args.content_markdown);
+  const html = md.trim() ? mcpMarkdownToHtml(md) : '<p><br></p>';
+  const now = Date.now();
+  const doc = {
+    id: uid('d'), title, content: html, folderId, kbId: kb.id,
+    star: !!args.starred, tags: mcpCleanTags(args.tags), created: now, updated: now
+  };
+  state.docs.unshift(doc);
+  try {
+    await mcpCommitWrite(() => {
+      state.docs = state.docs.filter(x => x.id !== doc.id);
+      if (activeDocId === doc.id) { activeDocId = null; state.active = null; }
+    });
+  } catch (e) { throw e; }
+  mcpRefreshSidebarSafe();
+  return { id: doc.id, title: doc.title, kb_id: kb.id, folder_id: folderId, folder_path: folderId ? folderPath(folderId).join(' / ') : '未分组', tags: doc.tags, created_at: now, updated_at: doc.updated, saved: true };
+}
+/* 判断正文是否包含 Markdown 无法无损表达的富文本块（图片、表格、文件卡片、数据表、画板等）。
+   MCP replace 会用 Markdown 重新生成整篇 HTML，遇到这些块必须拒绝，避免静默丢图/丢格式。 */
+function mcpDocHasRichBlocks(html) {
+  const s = String(html || '');
+  if (!s) return false;
+  return /<img\b|<table\b|<details\b|<svg\b|<canvas\b|class="[^"]*\b(?:img-blk|file-blk|db-blk|code-blk|callout|todo-item|mindmap)\b|data-db="|[?&]board=/i.test(s);
+}
+async function mcpUpdateNote(args) {
+  const d = mcpFindLiveDoc(args.id);
+  if (d.mode === 'mindnote' || d.mode === 'board') throw mcpFail('UNSUPPORTED_DOC_MODE', '不支持通过 MCP 修改思维笔记或画板文档，请在云猫笔记中编辑');
+  if (args.title === undefined && args.content_markdown === undefined) throw mcpFail('INVALID_ARGS', '至少传 title 或 content_markdown 之一');
+  const hasTitle = args.title !== undefined;
+  const hasContent = args.content_markdown !== undefined;
+  const mode = String(args.mode || 'replace').toLowerCase();
+  if (!['replace', 'append', 'prepend'].includes(mode)) throw mcpFail('INVALID_ARGS', 'mode 只能是 replace / append / prepend');
+  try { flushEditor(); } catch (e) { }
+  if (d.deleted) throw mcpFail('NOTE_NOT_FOUND', `笔记 ${args.id} 已被删除`);
+  if (args.expected_updated_at !== undefined && args.expected_updated_at !== null) {
+    const exp = Number(args.expected_updated_at);
+    if (Number.isFinite(exp) && Number(d.updated || 0) !== exp) {
+      throw mcpFail('NOTE_CONFLICT', `笔记已被修改（当前 updated_at=${d.updated}，期望 ${exp}）。请重新调用 get_note 读取最新内容后再更新，避免覆盖用户修改`);
+    }
+  }
+  const oldDoc = mcpSnapshotDoc(d);
+  const isActive = activeDocId === d.id;
+  let oldTitleDom = null, oldHtmlDom = null;
+  if (isActive) {
+    const tEl = $('#docTitle'), eEl = $('#editor');
+    oldTitleDom = tEl ? tEl.value : null;
+    oldHtmlDom = eEl ? eEl.innerHTML : null;
+  }
+  if (hasTitle) d.title = String(args.title == null ? '' : args.title).trim().slice(0, 300) || '无标题文档';
+  if (hasContent) {
+    const incoming = String(args.content_markdown == null ? '' : args.content_markdown);
+    const baseHtml = String(d.content || '');
+    const incomingHtml = mcpMarkdownToHtml(incoming);
+    if (mode === 'replace') {
+      if (mcpDocHasRichBlocks(baseHtml)) {
+        throw mcpFail('NOTE_HAS_RICH_BLOCKS', '这篇笔记包含图片/表格/附件卡片等富文本内容，整篇替换会丢失这些内容；请改用 mode=append 或 prepend 追加文字，或在云猫笔记中手动编辑');
+      }
+      d.content = mcpMarkdownToHtml(incoming);
+    } else if (!incoming.trim()) {
+      // 追加/插入空内容：保持正文不变，避免凭空多出空段落
+    } else if (mode === 'append') {
+      // 直接拼接 HTML，不再把原正文转成 Markdown 再转回（旧实现会剥掉全部图片与表格结构）
+      d.content = baseHtml.trim() ? baseHtml.replace(/\s+$/, '') + '\n' + incomingHtml : incomingHtml;
+    } else {
+      d.content = baseHtml.trim() ? incomingHtml + '\n' + baseHtml.replace(/^\s+/, '') : incomingHtml;
+    }
+  }
+  d.updated = Math.max(Date.now(), Number(d.updated || 0) + 1);
+  if (isActive) {
+    const tEl = $('#docTitle'), eEl = $('#editor');
+    if (tEl) tEl.value = d.title || '';
+    if (eEl) eEl.innerHTML = d.content || '<p><br></p>';
+  }
+  try {
+    await mcpCommitWrite(() => {
+      const idx = state.docs.findIndex(x => x.id === oldDoc.id);
+      if (idx >= 0) state.docs[idx] = oldDoc; else state.docs.unshift(oldDoc);
+      if (isActive) {
+        const tEl = $('#docTitle'), eEl = $('#editor');
+        if (tEl && oldTitleDom !== null) tEl.value = oldTitleDom;
+        if (eEl && oldHtmlDom !== null) eEl.innerHTML = oldHtmlDom;
+      }
+    });
+  } catch (e) { throw e; }
+  mcpRefreshSidebarSafe();
+  mcpRefreshActiveDocUi(d);
+  return { id: d.id, title: d.title, mode, updated_at: d.updated, saved: true };
+}
+async function mcpUpdateNoteMeta(args) {
+  const d = mcpFindLiveDoc(args.id);
+  const old = { kbId: d.kbId, folderId: d.folderId, tags: Array.isArray(d.tags) ? d.tags.slice() : [], star: d.star, pinned: d.pinned, pinnedAt: d.pinnedAt, updated: d.updated };
+  let newKbId = mcpDocKbId(d);
+  if (args.kb_id !== undefined && args.kb_id !== null && args.kb_id !== '') {
+    newKbId = mcpResolveKb(String(args.kb_id), false).id;
+  }
+  let folderId = mcpDocFolderId(d);
+  if (args.folder_id !== undefined) {
+    if (args.folder_id === null || args.folder_id === '') folderId = null;
+    else {
+      const f = folderById(String(args.folder_id));
+      if (!f) throw mcpFail('FOLDER_NOT_FOUND', `未找到文件夹 ${args.folder_id}；可先调用 list_folder_tree`);
+      const fKb = f.kbId || 'kb_personal';
+      if (args.kb_id === undefined || args.kb_id === null || args.kb_id === '') {
+        newKbId = fKb;
+        if (!kbById(newKbId)) newKbId = 'kb_personal';
+      } else if (fKb !== newKbId) {
+        throw mcpFail('FOLDER_KB_MISMATCH', '目标文件夹不属于指定知识库');
+      }
+      folderId = f.id;
+    }
+  } else if (args.kb_id !== undefined && args.kb_id !== null && args.kb_id !== '' && folderId) {
+    const f = folderById(folderId);
+    if (!f || (f.kbId || 'kb_personal') !== newKbId) folderId = null;
+  }
+  if (args.tags !== undefined) {
+    if (!Array.isArray(args.tags)) throw mcpFail('INVALID_ARGS', 'tags 需为字符串数组');
+    d.tags = mcpCleanTags(args.tags);
+  }
+  if (args.starred !== undefined) d.star = !!args.starred;
+  if (args.pinned !== undefined) {
+    d.pinned = !!args.pinned;
+    if (d.pinned) d.pinnedAt = Date.now(); else delete d.pinnedAt;
+  }
+  d.kbId = newKbId;
+  d.folderId = folderId || null;
+  if (d.folderId) { try { state.openFolders[d.folderId] = true; } catch (e) { } }
+  try {
+    await mcpCommitWrite(() => {
+      d.kbId = old.kbId; d.folderId = old.folderId; d.tags = old.tags; d.star = old.star; d.pinned = old.pinned;
+      if (old.pinnedAt !== undefined) d.pinnedAt = old.pinnedAt; else delete d.pinnedAt;
+      if (old.updated !== undefined) d.updated = old.updated;
+    });
+  } catch (e) { throw e; }
+  mcpRefreshSidebarSafe();
+  mcpRefreshActiveDocUi(d);
+  const out = mcpDocOut(d, false);
+  out.saved = true;
+  return out;
+}
+
+/* ---------- 联系人 ---------- */
+function mcpContactApp() {
+  const w = contactsFrameWin();
+  const app = w && w.contactsApp;
+  if (!app || typeof app.getData !== 'function' || typeof app.replaceContacts !== 'function') return null;
+  return app;
+}
+async function mcpWaitContactsApp() {
+  for (let i = 0; i < 40; i++) {
+    const app = mcpContactApp();
+    if (app) return app;
+    await new Promise(r => setTimeout(r, 100));
+  }
+  throw mcpFail('CONTACTS_UNAVAILABLE', '联系人模块尚未加载完成，请打开一次联系人页面后重试');
+}
+function mcpContactStr(v, max) {
+  return String(v == null ? '' : v).trim().slice(0, max);
+}
+function mcpContactOut(c) {
+  return {
+    id: c.id || '', name: c.name || '', role: c.role || '', dept: c.dept || '', company: c.company || '',
+    phone: c.phone || '', email: c.email || '', tags: Array.isArray(c.tags) ? c.tags.slice() : [],
+    favorite: !!c.favorite, note: c.note || '', created_at: c.createdAt || '', updated_at: c.updatedAt || ''
+  };
+}
+function mcpContactsData(app) {
+  let data;
+  try { data = app.getData(); } catch (e) { data = null; }
+  if (!data || !Array.isArray(data.contacts)) throw mcpFail('CONTACTS_UNAVAILABLE', '联系人数据读取失败，请打开一次联系人页面后重试');
+  return data;
+}
+function mcpFindContact(contacts, args) {
+  if (args.id !== undefined && args.id !== null && String(args.id).trim()) {
+    const id = String(args.id).trim();
+    const c = contacts.find(x => x.id === id);
+    if (!c) throw mcpFail('CONTACT_NOT_FOUND', `未找到联系人 ${id}；可先调用 list_contacts 查找`);
+    return c;
+  }
+  const name = String(args.name == null ? '' : args.name).trim();
+  if (!name) throw mcpFail('INVALID_ARGS', '需要传 id 或 name 指定联系人');
+  const hits = contacts.filter(x => String(x.name || '').trim() === name);
+  if (!hits.length) throw mcpFail('CONTACT_NOT_FOUND', `未找到联系人「${name}」；可先调用 list_contacts 查找`);
+  if (hits.length > 1) throw mcpFail('CONTACT_AMBIGUOUS', `存在多位同名联系人「${name}」，请改用 id 指定：${hits.map(x => x.id).join('、')}`);
+  return hits[0];
+}
+async function mcpListContacts(args) {
+  const app = await mcpWaitContactsApp();
+  const all = mcpContactsData(app).contacts;
+  const q = String(args.query == null ? '' : args.query).trim().toLowerCase();
+  const limit = Math.max(1, Math.min(1000, Number.isFinite(+args.limit) ? Math.floor(+args.limit) : 200));
+  let rows = all;
+  if (q) {
+    rows = rows.filter(c => [c.name, c.role, c.dept, c.company, c.phone, c.email, c.note, (c.tags || []).join(' ')]
+      .join(' ').toLowerCase().includes(q));
+  }
+  rows = rows.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'zh-Hans-CN'));
+  return { total: rows.length, total_contacts: all.length, contacts: rows.slice(0, limit).map(mcpContactOut) };
+}
+async function mcpCreateContact(args) {
+  const name = mcpContactStr(args.name, 100);
+  if (!name) throw mcpFail('INVALID_ARGS', '缺少必填参数 name');
+  const app = await mcpWaitContactsApp();
+  const data = mcpContactsData(app);
+  const oldContacts = JSON.parse(JSON.stringify(data.contacts));
+  const exists = oldContacts.find(c => String(c.name || '').trim() === name);
+  if (exists) throw mcpFail('CONTACT_EXISTS', `联系人「${name}」已存在（id=${exists.id}），请改用 update_contact 更新，不要重复创建`);
+  const nowIso = new Date().toISOString();
+  const contact = {
+    id: 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name,
+    role: mcpContactStr(args.role, 120), dept: mcpContactStr(args.dept, 120), company: mcpContactStr(args.company, 120),
+    phone: mcpContactStr(args.phone, 60), email: mcpContactStr(args.email, 160), tags: mcpCleanTags(args.tags),
+    favorite: !!args.favorite, note: mcpContactStr(args.note, 4000), createdAt: nowIso, updatedAt: nowIso
+  };
+  const oldPeople = Array.isArray(state.people) ? state.people.slice() : [];
+  const oldInfo = JSON.parse(JSON.stringify(state.peopleInfo || {}));
+  if (!app.replaceContacts(oldContacts.concat([contact]))) throw mcpFail('SAVE_FAILED', '联系人本地保存失败（可能存储空间不足），未写入');
+  try {
+    syncPeopleFromContactsModule();
+    await mcpCommitWrite(() => {
+      try { app.replaceContacts(oldContacts); } catch (e) { }
+      state.people = oldPeople; state.peopleInfo = oldInfo;
+    });
+  } catch (e) { throw e; }
+  return Object.assign(mcpContactOut(contact), { saved: true });
+}
+async function mcpUpdateContact(args) {
+  const app = await mcpWaitContactsApp();
+  const data = mcpContactsData(app);
+  const oldContacts = JSON.parse(JSON.stringify(data.contacts));
+  const target = mcpFindContact(oldContacts, args);
+  const fields = ['role', 'dept', 'company', 'phone', 'email', 'note'];
+  const limits = { role: 120, dept: 120, company: 120, phone: 60, email: 160, note: 4000 };
+  const next = Object.assign({}, target);
+  let changed = false;
+  fields.forEach(k => {
+    if (args[k] !== undefined) { next[k] = mcpContactStr(args[k], limits[k]); changed = true; }
+  });
+  if (args.tags !== undefined) {
+    if (!Array.isArray(args.tags)) throw mcpFail('INVALID_ARGS', 'tags 需为字符串数组');
+    next.tags = mcpCleanTags(args.tags); changed = true;
+  }
+  if (args.favorite !== undefined) { next.favorite = !!args.favorite; changed = true; }
+  if (!changed) throw mcpFail('INVALID_ARGS', '至少传一个要修改的字段：role / dept / company / phone / email / tags / favorite / note');
+  next.updatedAt = new Date().toISOString();
+  const newer = oldContacts.map(c => c.id === target.id ? next : c);
+  const oldPeople = Array.isArray(state.people) ? state.people.slice() : [];
+  const oldInfo = JSON.parse(JSON.stringify(state.peopleInfo || {}));
+  if (!app.replaceContacts(newer)) throw mcpFail('SAVE_FAILED', '联系人本地保存失败（可能存储空间不足），未写入');
+  try {
+    syncPeopleFromContactsModule();
+    await mcpCommitWrite(() => {
+      try { app.replaceContacts(oldContacts); } catch (e) { }
+      state.people = oldPeople; state.peopleInfo = oldInfo;
+    });
+  } catch (e) { throw e; }
+  return Object.assign(mcpContactOut(next), { saved: true });
+}
+
+/* ---------- 知识库 / 目录 / 标签 ---------- */
+function mcpListKnowledgeBases() {
+  const kbs = mcpKbList().map(kb => ({
+    id: kb.id, name: kb.name || '未命名知识库', desc: kb.desc || '', preset: !!kb.preset,
+    doc_count: docsLive().filter(d => mcpDocKbId(d) === kb.id).length,
+    folder_count: state.folders.filter(f => (f.kbId || 'kb_personal') === kb.id).length
+  }));
+  return { knowledge_bases: kbs, total: kbs.length };
+}
+function mcpListFolderTree(args) {
+  const includeDocs = args.include_docs !== false;
+  const kbs = args.kb_id ? [mcpResolveKb(String(args.kb_id), false)] : mcpKbList();
+  const docBrief = d => ({ id: d.id, title: d.title || '无标题文档', pinned: !!d.pinned, starred: !!d.star, updated_at: d.updated || 0 });
+  const build = (parentId, kbId) => {
+    const fs = childFolders(parentId, kbId);
+    return fs.map(f => {
+      const node = {
+        id: f.id, name: f.name || '未命名文件夹', kb_id: kbId, parent_id: parentId || null,
+        folder_path: folderPath(f.id).join(' / '), children: build(f.id, kbId)
+      };
+      if (includeDocs) {
+        const docs = docsLive().filter(d => mcpDocKbId(d) === kbId && mcpDocFolderId(d) === f.id);
+        node.docs = docSortList(docs).map(docBrief);
+      }
+      return node;
+    });
+  };
+  const out = kbs.map(kb => {
+    const rootDocs = docsLive().filter(d => mcpDocKbId(d) === kb.id && !mcpDocFolderId(d));
+    const item = {
+      kb_id: kb.id, kb_name: kb.name || '个人',
+      folders: build(null, kb.id),
+      folder_count: state.folders.filter(f => (f.kbId || 'kb_personal') === kb.id).length,
+      doc_count: docsLive().filter(d => mcpDocKbId(d) === kb.id).length
+    };
+    if (includeDocs) item.root_docs = docSortList(rootDocs).map(docBrief);
+    return item;
+  });
+  return { knowledge_bases: out, total: out.length };
+}
+function mcpListTags(args) {
+  const kbId = args.kb_id ? mcpResolveKb(String(args.kb_id), false).id : '';
+  const map = new Map();
+  docsLive().forEach(d => {
+    if (kbId && mcpDocKbId(d) !== kbId) return;
+    (Array.isArray(d.tags) ? d.tags : []).forEach(t => {
+      const k = String(t || '').trim(); if (!k) return;
+      map.set(k, (map.get(k) || 0) + 1);
+    });
+  });
+  const tags = Array.from(map.entries()).map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh'));
+  return { tags, total_tags: tags.length };
+}
+
+/* ---------- 待办工具 ---------- */
+function mcpTodoListName(td, id) {
+  const l = ((td && td.lists) || []).find(x => x.id === id);
+  if (l) return l.name || '';
+  return id === 'inbox' ? '收集箱' : (id || '');
+}
+function mcpTodoResolveList(td, args, forCreate) {
+  const lists = (td && td.lists) || [];
+  const idArg = args.list_id !== undefined && args.list_id !== null ? String(args.list_id).trim() : '';
+  const nameArg = args.list_name !== undefined && args.list_name !== null ? String(args.list_name).trim() : '';
+  if (idArg) {
+    const hit = lists.find(l => l.id === idArg);
+    if (!hit) throw mcpFail('TODO_LIST_NOT_FOUND', `未找到清单 ${idArg}；可先调用 list_todos 查看 lists`);
+    return hit;
+  }
+  if (nameArg) {
+    const hit = lists.find(l => String(l.name || '').trim() === nameArg) || lists.find(l => String(l.name || '').trim().toLowerCase() === nameArg.toLowerCase());
+    if (!hit) throw mcpFail('TODO_LIST_NOT_FOUND', `未找到清单「${nameArg}」；可先调用 list_todos 查看 lists`);
+    return hit;
+  }
+  if (forCreate) {
+    const inbox = lists.find(l => l.id === 'inbox') || lists[0];
+    return inbox || { id: 'inbox', name: '收集箱' };
+  }
+  return null;
+}
+function mcpTodoOut(td, t) {
+  const subs = Array.isArray(t.subtasks) ? t.subtasks : [];
+  return {
+    id: t.id, title: t.title || '未命名任务', notes: t.notes || '',
+    list_id: t.listId || 'inbox', list_name: mcpTodoListName(td, t.listId || 'inbox'),
+    priority: Number(t.priority) || 0, due: t.due || null, done: !!t.done,
+    completed_at: t.completedAt || null, created_at: t.createdAt || null,
+    tags: Array.isArray(t.tags) ? t.tags.slice() : [],
+    subtasks: subs.map(s => ({ id: s.id, title: s.title || '', done: !!s.done })),
+    subtasks_done: subs.filter(s => s.done).length, subtasks_total: subs.length,
+    stage_id: t.stageId || '', order: Number(t.order) || 0, pinned: !!t.pinned
+  };
+}
+function mcpPushTodoFrame(td) {
+  try {
+    const api = todoApi();
+    if (api) { td.__synced = false; api.setData(td, true); }
+  } catch (e) { }
+  // setData 会触发 iframe 的 onChange，宿主 state.todoData 可能被替换为新对象
+  const cur = state.todoData || td;
+  try { cur.__synced = true; } catch (e) { }
+  return cur;
+}
+function mcpListTodos(args) {
+  migrateTodoData();
+  const td = state.todoData || { tasks: [], lists: [] };
+  const tasks = Array.isArray(td.tasks) ? td.tasks : [];
+  const lists = (td.lists || []).map(l => ({ id: l.id, name: l.name || '', icon: l.icon || '', color: l.color || '', workspace_id: l.workspaceId || '' }));
+  const status = String(args.status || 'open').toLowerCase();
+  if (!['open', 'done', 'all'].includes(status)) throw mcpFail('INVALID_ARGS', 'status 只能是 open / done / all');
+  const listArg = args.list_id || args.list_name ? mcpTodoResolveList(td, args, false) : null;
+  const dueFrom = args.due_from ? String(args.due_from).slice(0, 10) : '';
+  const dueTo = args.due_to ? String(args.due_to).slice(0, 10) : '';
+  if (dueFrom && !mcpValidDateStr(dueFrom)) throw mcpFail('INVALID_ARGS', 'due_from 格式需为 YYYY-MM-DD');
+  if (dueTo && !mcpValidDateStr(dueTo)) throw mcpFail('INVALID_ARGS', 'due_to 格式需为 YYYY-MM-DD');
+  const prioFilter = args.priority !== undefined && args.priority !== null ? Number(args.priority) : null;
+  const tag = String(args.tag || '').trim();
+  const q = String(args.query || '').trim().toLowerCase();
+  const limit = Math.max(1, Math.min(200, Number.isFinite(+args.limit) ? Math.floor(+args.limit) : 100));
+  const includeAbandoned = args.include_abandoned === true;
+  const rows = tasks.filter(t => {
+    if (!t || t.deleted) return false;
+    if (!includeAbandoned && (t.abandoned || t.abandonedAt)) return false;
+    if (status === 'open' && t.done) return false;
+    if (status === 'done' && !t.done) return false;
+    if (listArg && (t.listId || 'inbox') !== listArg.id) return false;
+    const dk = t.due ? String(t.due).slice(0, 10) : '';
+    if (dueFrom && (!dk || dk < dueFrom)) return false;
+    if (dueTo && (!dk || dk > dueTo)) return false;
+    if (prioFilter !== null && (Number(t.priority) || 0) !== prioFilter) return false;
+    if (tag && !(Array.isArray(t.tags) && t.tags.includes(tag))) return false;
+    if (q) {
+      const hay = ((t.title || '') + '\n' + (t.notes || '')).toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }).sort((a, b) => {
+    const pa = a.pinned ? 1 : 0, pb = b.pinned ? 1 : 0;
+    if (pa !== pb) return pb - pa;
+    const da = a.due || '9999', db = b.due || '9999';
+    if (da !== db) return da.localeCompare(db);
+    return (Number(a.order) || 0) - (Number(b.order) || 0);
+  });
+  return { lists, total: rows.length, tasks: rows.slice(0, limit).map(t => mcpTodoOut(td, t)) };
+}
+async function mcpCreateTodo(args) {
+  const titleRaw = args.title;
+  if (titleRaw === undefined || titleRaw === null || !String(titleRaw).trim()) throw mcpFail('INVALID_ARGS', '缺少必填参数 title');
+  try { migrateTodoData(); } catch (e) { }
+  const td = state.todoData;
+  if (!td) throw mcpFail('TODO_STATE_ERROR', '待办数据尚未初始化');
+  td.tasks = Array.isArray(td.tasks) ? td.tasks : [];
+  const list = mcpTodoResolveList(td, args, true);
+  const due = args.due !== undefined ? mcpNormDue(args.due) : null;
+  const prioRaw = args.priority !== undefined ? Number(args.priority) : 0;
+  const priority = Math.max(0, Math.min(3, Number.isFinite(prioRaw) ? Math.floor(prioRaw) : 0));
+  const maxOrder = td.tasks.reduce((m, t) => Math.max(m, Number(t && t.order) || 0), 0);
+  const task = {
+    id: uid('t'), title: String(titleRaw).trim().slice(0, 500), notes: args.notes === undefined ? '' : String(args.notes),
+    listId: list.id || 'inbox', priority, due, repeat: null, remindOffset: null,
+    done: false, completedAt: null, createdAt: mcpNowTodoIso(), order: maxOrder + 1,
+    pinned: false, abandoned: false, abandonedAt: null,
+    tags: mcpCleanTags(args.tags),
+    subtasks: mcpCleanStrs(args.subtasks).map(s => ({ id: uid('st'), title: s.slice(0, 500), done: false })),
+    stageId: ''
+  };
+  td.tasks.push(task);
+  let curTd = mcpPushTodoFrame(td);
+  try {
+    await mcpCommitWrite(() => {
+      const cur = state.todoData || curTd;
+      cur.tasks = cur.tasks || [];
+      const i = cur.tasks.findIndex(x => x.id === task.id);
+      if (i >= 0) cur.tasks.splice(i, 1);
+      mcpPushTodoFrame(cur);
+    });
+  } catch (e) { throw e; }
+  mcpRefreshSidebarSafe();
+  curTd = state.todoData || curTd;
+  const savedTask = (curTd.tasks || []).find(x => x.id === task.id) || task;
+  const out = mcpTodoOut(curTd, savedTask);
+  out.saved = true;
+  return out;
+}
+async function mcpUpdateTodo(args) {
+  try { migrateTodoData(); } catch (e) { }
+  const td = state.todoData;
+  if (!td) throw mcpFail('TODO_STATE_ERROR', '待办数据尚未初始化');
+  const id = args.id;
+  if (!id || typeof id !== 'string') throw mcpFail('INVALID_ARGS', '缺少必填参数 id');
+  const tasks = Array.isArray(td.tasks) ? td.tasks : (td.tasks = []);
+  const idx = tasks.findIndex(t => t && t.id === id && !t.deleted);
+  if (idx < 0) throw mcpFail('TODO_NOT_FOUND', `未找到待办任务 ${id}；可先调用 list_todos 查询`);
+  const t = tasks[idx];
+  const oldTask = JSON.parse(JSON.stringify(t));
+  if (args.title !== undefined) {
+    const tt = String(args.title == null ? '' : args.title).trim();
+    if (!tt) throw mcpFail('INVALID_ARGS', 'title 不能为空');
+    t.title = tt.slice(0, 500);
+  }
+  if (args.notes !== undefined) t.notes = args.notes === null ? '' : String(args.notes);
+  if (args.done !== undefined) {
+    const done = !!args.done;
+    if (done !== !!t.done) {
+      t.done = done;
+      t.completedAt = done ? mcpNowTodoIso() : null;
+    }
+  }
+  if (args.due !== undefined) t.due = mcpNormDue(args.due);
+  if (args.priority !== undefined) {
+    const p = Number(args.priority);
+    if (!Number.isFinite(p)) throw mcpFail('INVALID_ARGS', 'priority 需为 0–3');
+    t.priority = Math.max(0, Math.min(3, Math.floor(p)));
+  }
+  if (args.list_id !== undefined) {
+    if (args.list_id === null || !String(args.list_id).trim()) throw mcpFail('INVALID_ARGS', 'list_id 不能为空；要改清单请传有效清单 ID');
+    const list = mcpTodoResolveList(td, { list_id: args.list_id }, false);
+    t.listId = list.id;
+  }
+  if (args.tags !== undefined) {
+    if (!Array.isArray(args.tags)) throw mcpFail('INVALID_ARGS', 'tags 需为字符串数组');
+    t.tags = mcpCleanTags(args.tags);
+  }
+  let curTd = mcpPushTodoFrame(td);
+  try {
+    await mcpCommitWrite(() => {
+      const cur = state.todoData || curTd;
+      cur.tasks = cur.tasks || [];
+      const i = cur.tasks.findIndex(x => x.id === id);
+      if (i >= 0) cur.tasks[i] = oldTask; else cur.tasks.push(oldTask);
+      mcpPushTodoFrame(cur);
+    });
+  } catch (e) { throw e; }
+  mcpRefreshSidebarSafe();
+  curTd = state.todoData || curTd;
+  const savedTask = (curTd.tasks || []).find(x => x.id === id) || t;
+  const out = mcpTodoOut(curTd, savedTask);
+  out.saved = true;
+  return out;
+}
+
+/* ---------- 日程工具 ---------- */
+function mcpLocalEvents() {
+  return (state.events || []).filter(e => e && e.source !== 'caldav');
+}
+function mcpEventOut(e) {
+  return {
+    id: e.id, title: e.title || '未命名日程', start: e.start || '', end: e.end || '',
+    all_day: !!e.allDay, place: e.place || '', note: e.note || '',
+    color: e.color || '#6b93ff', doc_ids: Array.isArray(e.docIds) ? e.docIds.slice() : [],
+    contacts: Array.isArray(e.contacts) ? e.contacts.slice() : []
+  };
+}
+function mcpEventsBetween(from, to, query) {
+  const q = String(query || '').trim().toLowerCase();
+  return mcpLocalEvents().filter(e => {
+    const s = mcpEventDateOnly(e.start), en = mcpEventDateOnly(e.end || e.start) || s;
+    if (!s) return false;
+    if (from && en < from) return false;
+    if (to && s > to) return false;
+    if (q) {
+      const hay = ((e.title || '') + '\n' + (e.place || '') + '\n' + (e.note || '')).toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }).sort((a, b) => String(a.start || '').localeCompare(String(b.start || '')));
+}
+function mcpListEvents(args) {
+  const from = args.from ? String(args.from).slice(0, 10) : mcpTodayStr();
+  const to = args.to ? String(args.to).slice(0, 10) : mcpAddDays(from, 7);
+  if (!mcpValidDateStr(from) || !mcpValidDateStr(to)) throw mcpFail('INVALID_ARGS', 'from / to 格式需为 YYYY-MM-DD');
+  if (to < from) throw mcpFail('INVALID_ARGS', 'to 不能早于 from');
+  const limit = Math.max(1, Math.min(200, Number.isFinite(+args.limit) ? Math.floor(+args.limit) : 100));
+  const rows = mcpEventsBetween(from, to, args.query).map(mcpEventOut);
+  return { from, to, total: rows.length, events: rows.slice(0, limit) };
+}
+async function mcpCreateEvent(args) {
+  const titleRaw = args.title;
+  if (titleRaw === undefined || titleRaw === null || !String(titleRaw).trim()) throw mcpFail('INVALID_ARGS', '缺少必填参数 title');
+  if (!args.start) throw mcpFail('INVALID_ARGS', '缺少必填参数 start');
+  const startStr = String(args.start).trim().replace('T', ' ');
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(startStr);
+  const allDay = args.all_day === true || dateOnly;
+  const start = mcpNormEventTime(startStr, allDay);
+  let end;
+  if (allDay) {
+    end = args.end ? mcpNormEventTime(args.end, true) : start;
+    if (end < start) throw mcpFail('INVALID_ARGS', 'end 不能早于 start');
+  } else {
+    if (args.end) end = mcpNormEventTime(args.end, false);
+    else {
+      const d = new Date(start.replace(' ', 'T') + ':00');
+      if (isNaN(d.getTime())) throw mcpFail('INVALID_ARGS', 'start 不是有效时间');
+      d.setMinutes(d.getMinutes() + 60);
+      end = `${isoOf(d)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+    if (end < start) throw mcpFail('INVALID_ARGS', 'end 不能早于 start');
+  }
+  state.events = state.events || [];
+  const ev = {
+    id: uid('ev'), title: String(titleRaw).trim().slice(0, 300), start, end, allDay,
+    place: args.place ? String(args.place) : '', note: args.note ? String(args.note) : '',
+    color: args.color ? String(args.color) : '#6b93ff',
+    docIds: mcpCleanStrs(args.doc_ids), contacts: mcpCleanStrs(args.contacts)
+  };
+  state.events.push(ev);
+  try {
+    await mcpCommitWrite(() => {
+      state.events = (state.events || []).filter(x => x.id !== ev.id);
+      try { refreshScheduleIfOpen(); } catch (e) { }
+    });
+  } catch (e) { throw e; }
+  try { refreshScheduleIfOpen(); } catch (e) { }
+  mcpRefreshSidebarSafe();
+  const out = mcpEventOut(ev);
+  out.saved = true;
+  return out;
+}
+
+/* ---------- 简报工具 ---------- */
+function mcpTodosForBrief(from, to) {
+  migrateTodoData();
+  const td = state.todoData || {};
+  const open = (td.tasks || []).filter(t => t && !t.deleted && !t.done && !t.abandoned && !t.abandonedAt);
+  const due = open.filter(t => {
+    const dk = t.due ? String(t.due).slice(0, 10) : '';
+    return dk && dk >= from && dk <= to;
+  }).sort((a, b) => String(a.due).localeCompare(String(b.due)));
+  const overdue = open.filter(t => {
+    const dk = t.due ? String(t.due).slice(0, 10) : '';
+    return dk && dk < from;
+  }).sort((a, b) => String(a.due).localeCompare(String(b.due)));
+  return { done: !!td, due: due.map(t => mcpTodoOut(td, t)), overdue };
+}
+function mcpNotesUpdatedBetween(from, to) {
+  return docsLive().filter(d => {
+    const dk = mcpLocalDateStr(d.updated);
+    return dk && dk >= from && dk <= to;
+  }).sort((a, b) => (b.updated || 0) - (a.updated || 0)).map(d => mcpDocOut(d, false));
+}
+async function mcpDailyBrief(args) {
+  const date = args.date ? String(args.date).slice(0, 10) : mcpTodayStr();
+  if (!mcpValidDateStr(date)) throw mcpFail('INVALID_ARGS', 'date 格式需为 YYYY-MM-DD');
+  const events = mcpEventsBetween(date, date).map(mcpEventOut);
+  const todoInfo = mcpTodosForBrief(date, date);
+  const updated = mcpNotesUpdatedBetween(date, date);
+  const recent = docsLive().slice().sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 5).map(d => mcpDocOut(d, false));
+  return {
+    date, events, due_todos: todoInfo.due, overdue_todos: todoInfo.overdue.map(t => ({ ...t, overdue_days: Math.max(1, Math.round((new Date(date + 'T00:00:00') - new Date(String(t.due).slice(0, 10) + 'T00:00:00')) / 86400000)) })),
+    updated_notes: updated, recent_notes: recent,
+    summary: { events: events.length, due_todos: todoInfo.due.length, overdue_todos: todoInfo.overdue.length, updated_notes: updated.length }
+  };
+}
+async function mcpWeeklyBrief(args) {
+  const start = args.start_date ? String(args.start_date).slice(0, 10) : mcpTodayStr();
+  if (!mcpValidDateStr(start)) throw mcpFail('INVALID_ARGS', 'start_date 格式需为 YYYY-MM-DD');
+  const days = Math.max(1, Math.min(14, Number.isFinite(+args.days) ? Math.floor(+args.days) : 7));
+  const end = mcpAddDays(start, days - 1);
+  const events = mcpEventsBetween(start, end).map(mcpEventOut);
+  const todoInfo = mcpTodosForBrief(start, end);
+  const updated = mcpNotesUpdatedBetween(start, end);
+  return {
+    start_date: start, end_date: end, days, events, due_todos: todoInfo.due,
+    overdue_todos: todoInfo.overdue, updated_notes: updated,
+    summary: { events: events.length, due_todos: todoInfo.due.length, overdue_todos: todoInfo.overdue.length, updated_notes: updated.length }
+  };
+}
+
+async function mcpDispatchTool(name, rawArgs) {
+  const args = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? rawArgs : {};
+  let data;
+  switch (name) {
+    case 'search_notes': data = mcpSearchNotes(args); break;
+    case 'get_note': data = mcpGetNote(args); break;
+    case 'create_note': data = await mcpCreateNote(args); break;
+    case 'update_note': data = await mcpUpdateNote(args); break;
+    case 'update_note_meta': data = await mcpUpdateNoteMeta(args); break;
+    case 'list_contacts': data = await mcpListContacts(args); break;
+    case 'create_contact': data = await mcpCreateContact(args); break;
+    case 'update_contact': data = await mcpUpdateContact(args); break;
+    case 'list_knowledge_bases': data = mcpListKnowledgeBases(); break;
+    case 'list_folder_tree': data = mcpListFolderTree(args); break;
+    case 'list_tags': data = mcpListTags(args); break;
+    case 'list_todos': data = mcpListTodos(args); break;
+    case 'create_todo': data = await mcpCreateTodo(args); break;
+    case 'update_todo': data = await mcpUpdateTodo(args); break;
+    case 'list_events': data = mcpListEvents(args); break;
+    case 'create_event': data = await mcpCreateEvent(args); break;
+    case 'get_daily_brief': data = await mcpDailyBrief(args); break;
+    case 'get_weekly_brief': data = await mcpWeeklyBrief(args); break;
+    default: throw mcpFail('UNKNOWN_TOOL', '未知工具：' + name);
+  }
+  return { content: [{ type: 'text', text: JSON.stringify(data) }], isError: false };
+}
+function mcpRunQueuedTool(name, args) {
+  const p = mcpToolChain.then(() => mcpDispatchTool(name, args));
+  mcpToolChain = p.catch(() => { });
+  return p;
+}
+function initMcpBridge() {
+  if (!inTauriShell()) return;
+  try {
+    const ev = window.__TAURI__ && window.__TAURI__.event;
+    if (!ev || typeof ev.listen !== 'function') return;
+    ev.listen('mcp-tool-call', (e) => {
+      const p = e && e.payload ? e.payload : {};
+      if (!p.id || !p.name) return;
+      mcpRunQueuedTool(p.name, p.arguments || {})
+        .then(res => tauriInvoke('mcp_tool_reply', { id: p.id, ok: true, resultJson: JSON.stringify(res) }))
+        .catch(err => {
+          const msg = String(err && err.message ? err.message : (err || '工具执行失败'));
+          tauriInvoke('mcp_tool_reply', { id: p.id, ok: false, resultJson: msg }).catch(() => { });
+        });
+    }).catch(() => { });
+  } catch (e) { console.warn('[mcp] 初始化桥接失败', e); }
+}
+
+/* ---------- MCP 设置界面 ---------- */
+async function mcpCopyText(text, okMsg) {
+  const s = String(text || '');
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(s); toast(okMsg || '已复制'); return; }
+  } catch (e) { }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = s; ta.style.position = 'fixed'; ta.style.left = '-9999px'; ta.style.top = '0';
+    document.body.appendChild(ta); ta.focus(); ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    toast(ok ? (okMsg || '已复制') : '复制失败，请手动选择复制');
+  } catch (e) { toast('复制失败，请手动选择复制'); }
+}
+function mcpConfigJson(st, kind) {
+  if (!st) return '';
+  if (kind === 'stdio') {
+    return JSON.stringify({ mcpServers: { cloudcat: { command: st.binaryPath || '', args: ['--mcp-stdio'] } } }, null, 2);
+  }
+  return JSON.stringify({ mcpServers: { cloudcat: { type: 'http', url: st.url || '', headers: { Authorization: 'Bearer ' + (st.token || '') } } } }, null, 2);
+}
+function renderMcpSettings(sec, st) {
+  if (!sec || !st) return;
+  const q = id => $('#' + id, sec);
+  const swE = q('mcpEnabledSw'), swW = q('mcpAllowWriteSw');
+  if (swE) swE.checked = !!st.enabled;
+  if (swW) { swW.checked = !!st.allowWrite; swW.disabled = !st.enabled; }
+  const panel = $('.mcp-panel', sec); if (panel) panel.classList.toggle('mcp-off', !st.enabled);
+  const stText = q('mcpStatusText');
+  if (stText) {
+    stText.textContent = st.enabled
+      ? (st.running ? `运行中 · http://127.0.0.1:${st.port}/mcp` : '已开启但服务未运行，请检查端口或重启云猫笔记')
+      : '已关闭（打开后才会在 127.0.0.1 启动本地服务）';
+    stText.style.color = st.enabled && !st.running ? 'var(--danger)' : '';
+  }
+  const portIn = q('mcpPort'); if (portIn && document.activeElement !== portIn) portIn.value = st.port || 37821;
+  const tokEl = q('mcpToken'); if (tokEl) tokEl.textContent = st.token || '—';
+  const httpEl = q('mcpHttpCfg'); if (httpEl) httpEl.textContent = st.enabled ? mcpConfigJson(st, 'http') : '开启 MCP 服务后生成配置';
+  const stdioEl = q('mcpStdioCfg'); if (stdioEl) stdioEl.textContent = st.enabled ? mcpConfigJson(st, 'stdio') : '开启 MCP 服务后生成配置';
+  const hint = q('mcpUrlHint');
+  if (hint) hint.textContent = st.enabled && st.token
+    ? `服务地址：${st.url} · 鉴权方式：Authorization: Bearer <Token> · 仅本机可访问`
+    : '服务尚未开启；开启后只监听本机 127.0.0.1，不会暴露到局域网。';
+  const logBox = q('mcpLogList');
+  if (logBox) {
+    const logs = Array.isArray(st.auditLog) ? st.auditLog : [];
+    if (!logs.length) logBox.innerHTML = '<div class="mcp-log-empty">暂无调用记录</div>';
+    else logBox.innerHTML = logs.slice().reverse().map(x => {
+      const ok = x && x.ok !== false;
+      const line = `${x && x.time ? x.time : ''} · ${x && x.tool ? x.tool : ''} · ${ok ? '成功' : '失败'} · ${x && x.ms != null ? x.ms + 'ms' : ''}${x && x.summary ? ' · ' + x.summary : ''}`;
+      return `<div class="mcp-log-row ${ok ? 'ok' : 'err'}" title="${mcpEscAttr(line)}">${mcpEscHtml(line)}</div>`;
+    }).join('');
+  }
+}
+function bindMcpSettings(box) {
+  const sec = $('#setMcpSec', box || document);
+  if (!sec) return;
+  let st = null;
+  const refresh = async () => {
+    try {
+      st = await tauriInvoke('mcp_get_status');
+      renderMcpSettings(sec, st);
+    } catch (e) {
+      const el = $('#mcpStatusText', sec); if (el) el.textContent = '读取 MCP 状态失败：' + (e && e.message || e);
+    }
+  };
+  const q = id => $('#' + id, sec);
+  const swE = q('mcpEnabledSw');
+  if (swE) swE.onchange = async () => {
+    const want = swE.checked; swE.disabled = true;
+    try {
+      st = await tauriInvoke('mcp_set_enabled', { enabled: want });
+      renderMcpSettings(sec, st);
+      toast(want ? 'MCP 服务已开启' : 'MCP 服务已关闭');
+    } catch (e) {
+      swE.checked = !want; toast('MCP 服务操作失败：' + (e && e.message || e));
+    } finally { swE.disabled = false; }
+  };
+  const swW = q('mcpAllowWriteSw');
+  if (swW) swW.onchange = async () => {
+    const want = swW.checked; swW.disabled = true;
+    try {
+      st = await tauriInvoke('mcp_set_allow_write', { allowWrite: want });
+      renderMcpSettings(sec, st);
+      toast(want ? '已允许 MCP 写入（首次写入前会自动备份数据库）' : 'MCP 已切换为只读');
+    } catch (e) {
+      swW.checked = !want; toast('设置失败：' + (e && e.message || e));
+    } finally { swW.disabled = false; }
+  };
+  const portBtn = q('mcpPortSave');
+  if (portBtn) portBtn.onclick = async () => {
+    const v = Number(($('#mcpPort', sec) || {}).value);
+    if (!Number.isInteger(v) || v < 1024 || v > 65535) { toast('端口需为 1024–65535 的整数'); return; }
+    portBtn.disabled = true;
+    try {
+      st = await tauriInvoke('mcp_set_port', { port: v });
+      renderMcpSettings(sec, st);
+      toast(st.port !== v ? `端口被占用，已自动改用 ${st.port}` : `端口已保存：${st.port}`);
+    } catch (e) { toast('保存端口失败：' + (e && e.message || e)); }
+    finally { portBtn.disabled = false; }
+  };
+  const copyTok = q('mcpCopyToken');
+  if (copyTok) copyTok.onclick = () => mcpCopyText(st && st.token || '', '已复制 Token');
+  const copyHttp = q('mcpCopyHttp');
+  if (copyHttp) copyHttp.onclick = () => mcpCopyText(mcpConfigJson(st, 'http'), '已复制 HTTP 接入配置');
+  const copyStdio = q('mcpCopyStdio');
+  if (copyStdio) copyStdio.onclick = () => mcpCopyText(mcpConfigJson(st, 'stdio'), '已复制 stdio 接入配置');
+  const resetTok = q('mcpResetToken');
+  if (resetTok) resetTok.onclick = async () => {
+    const yes = await confirmBox({ title: '重置访问 Token？', desc: '重置后已配置的 MCP 客户端需要更新新的 Token 才能继续连接。', ok: '确认重置' });
+    if (!yes) return;
+    try {
+      st = await tauriInvoke('mcp_reset_token');
+      renderMcpSettings(sec, st);
+      toast('Token 已重置，请更新客户端配置');
+    } catch (e) { toast('重置 Token 失败：' + (e && e.message || e)); }
+  };
+  const refreshLog = q('mcpRefreshLog');
+  if (refreshLog) refreshLog.onclick = () => refresh();
+  const clearLog = q('mcpClearLog');
+  if (clearLog) clearLog.onclick = async () => {
+    try {
+      st = await tauriInvoke('mcp_clear_log');
+      renderMcpSettings(sec, st);
+      toast('调用日志已清空');
+    } catch (e) { toast('清空日志失败：' + (e && e.message || e)); }
+  };
+  refresh();
+}
+
 async function init() {
   // 桌面壳里整条顶栏参与窗口拖拽（WKWebView 不支持时也无副作用）
   if (inTauriShell()) document.body.classList.add('in-tauri');
@@ -17983,8 +20830,14 @@ async function init() {
   if (state.settings.globalHotkeyOn === undefined) state.settings.globalHotkeyOn = true;
   if (!state.settings.globalHotkey) state.settings.globalHotkey = DEFAULT_HOTKEY;
   if (state.settings.todoNotifyOn === undefined) state.settings.todoNotifyOn = true;
+  if (state.settings.calendarRemindOn === undefined) state.settings.calendarRemindOn = true;
   if (state.settings.sampleDataOn === undefined) state.settings.sampleDataOn = false;
   if (ensureSampleContactsSeeded()) { try { persist(); } catch (e) { } }
+  // 一次性启动恢复（仅在存在待恢复清单时生效；不触碰其他文档）
+  try { await applyPendingDocRecovery(); } catch (e) { console.warn('启动恢复失败', e); }
+  // 启动时回到文档页与当前知识库范围（知识库首页/全部知识库/全部范围不跨启动保留）
+  state.kbScopeAll = false;
+  state.kbPage = 'doc';
   if (Store.failed) setTimeout(() => toast('SQLite 服务不可用，已回退到浏览器存储'), 800);
 
   applyAppTheme();
@@ -18041,6 +20894,11 @@ async function init() {
 
   // 桌面壳：注册全局快捷键
   if (inTauriShell()) syncGlobalHotkey();
+  // 桌面壳：注册 MCP 工具调用事件桥（由内置 MCP 服务转发到本地前端执行）
+  initMcpBridge();
+
+  // 启动后自动核对一次 OSS：即使没有手动编辑，同步结构升级（如知识库目录布局变化）也能及时上传增量
+  if (inTauriShell()) setTimeout(() => { try { scheduleOssAutoUpload(1000); } catch (e) { } }, 2500);
 
   // 待办到期提醒：系统级本地通知 + 应用内提醒（启动后调度并检查、每 15 秒巡检、窗口回到前台时补查）
   initTodoSystemNotificationEvents();

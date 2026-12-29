@@ -1,7 +1,9 @@
 mod db;
 mod hotkey;
+pub mod mcp;
 mod notify;
 mod oss;
+mod reminder_calendar;
 mod sync_server;
 mod sync_v2;
 mod update;
@@ -10,7 +12,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::{Emitter, Manager, State, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
 pub struct AppState {
     pub conn: Mutex<rusqlite::Connection>,
@@ -23,6 +25,13 @@ pub struct AppState {
     pub saving: Arc<AtomicBool>,
     /// OSS 上传串行锁：自动上传与手动上传不能并发写同一个 seq/指针
     pub oss_upload_lock: tokio::sync::Mutex<()>,
+    /* ---------- 内置 MCP 服务 ---------- */
+    pub mcp_server: Mutex<Option<mcp::McpHandle>>,
+    pub mcp_pending: Arc<mcp::McpPending>,
+    pub mcp_log: Arc<Mutex<std::collections::VecDeque<serde_json::Value>>>,
+    pub mcp_snapshot_done: Arc<AtomicBool>,
+    pub mcp_snapshot_lock: Mutex<()>,
+    pub mcp_allow_write: Arc<AtomicBool>,
 }
 
 /* ---------------- 配置读写 ---------------- */
@@ -105,6 +114,46 @@ fn get_doc_contents(
     Ok(map)
 }
 
+/* ---------------- 一次性启动恢复（MCP 追加丢图修复） ---------------- */
+
+/// 读取数据目录下的一次性文档恢复清单。读取前先用 SQLite 在线快照备份当前库（只做一次），
+/// 备份失败则不返回清单，保证任何恢复都可回退。
+#[tauri::command]
+fn read_pending_doc_recovery(state: State<'_, AppState>) -> Result<Option<String>, String> {
+    let path = state.data_dir.join("pending-doc-recovery.json");
+    if !path.exists() {
+        return Ok(None);
+    }
+    let marker = state.data_dir.join("pending-doc-recovery.backed-up");
+    if !marker.exists() {
+        let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S");
+        let dest = state.data_dir.join(format!("backup-doc-recovery-{stamp}.db"));
+        let conn = state.conn.lock().map_err(|e| e.to_string())?;
+        db::snapshot(&conn, &dest)?;
+        drop(conn);
+        std::fs::write(&marker, dest.to_string_lossy().as_bytes())
+            .map_err(|e| format!("写入恢复备份标记失败: {e}"))?;
+    }
+    std::fs::read_to_string(&path)
+        .map(Some)
+        .map_err(|e| format!("读取恢复清单失败: {e}"))
+}
+
+/// 恢复写入成功后归档待恢复清单（保留 .done-*.json 便于审计）。
+#[tauri::command]
+fn finish_pending_doc_recovery(state: State<'_, AppState>) -> Result<(), String> {
+    let path = state.data_dir.join("pending-doc-recovery.json");
+    if path.exists() {
+        let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S");
+        let done = state
+            .data_dir
+            .join(format!("pending-doc-recovery.done-{stamp}.json"));
+        std::fs::rename(&path, &done).map_err(|e| format!("归档恢复清单失败: {e}"))?;
+    }
+    let _ = std::fs::remove_file(state.data_dir.join("pending-doc-recovery.backed-up"));
+    Ok(())
+}
+
 #[tauri::command]
 fn put_doc_revisions(state: State<'_, AppState>, id: String, json: String) -> Result<(), String> {
     let conn = state.conn.lock().map_err(|e| e.to_string())?;
@@ -145,11 +194,28 @@ fn compact_db(state: State<'_, AppState>) -> Result<(), String> {
 fn save_asset(state: State<AppState>, name: String, data: Vec<u8>) -> Result<String, String> {
     let dir = state.data_dir.join("assets");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let safe: String = name
+    // 只取纯文件名，保留原文件名（含中文/空格）用于 OSS 同名图片同步；去掉路径分隔符与 URL 特殊字符
+    let base_raw = name.rsplit(['/', '\\']).next().unwrap_or(&name);
+    let safe: String = base_raw
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_' { c } else { '_' })
+        .map(|c| if c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ') { c } else { '_' })
         .collect();
-    let file = dir.join(if safe.is_empty() { "asset.bin".to_string() } else { safe });
+    let safe = safe.trim().trim_matches('.');
+    let base = if safe.is_empty() { "asset.bin".to_string() } else { safe.to_string() };
+    let p = std::path::Path::new(&base);
+    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("asset");
+    let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("");
+    let mut file = dir.join(&base);
+    let mut n = 1usize;
+    while file.exists() {
+        let cand = if ext.is_empty() {
+            format!("{}-{}", stem, n)
+        } else {
+            format!("{}-{}.{}", stem, n, ext)
+        };
+        file = dir.join(cand);
+        n += 1;
+    }
     std::fs::write(&file, data).map_err(|e| e.to_string())?;
     Ok(format!("asset://localhost/{}", file.to_string_lossy()))
 }
@@ -838,6 +904,132 @@ fn schedule_todo_notifications(items: Vec<notify::ScheduledTodoNotification>) ->
     notify::replace_scheduled(items)
 }
 
+#[tauri::command]
+async fn calendar_sync_reminders(
+    app: AppHandle,
+    items: Vec<reminder_calendar::CalendarReminderItem>,
+) -> Result<serde_json::Value, String> {
+    let st = app.state::<AppState>();
+    let dir = st.data_dir.clone();
+    Ok(reminder_calendar::sync(dir, items).await)
+}
+
+/* ---------------- 内置 MCP 服务命令 ---------------- */
+
+fn mcp_status_json(app: &AppHandle) -> serde_json::Value {
+    let st = app.state::<AppState>();
+    let cfg = mcp::load_config(&st.data_dir);
+    let running_port = st.mcp_server.lock().ok().and_then(|g| g.as_ref().map(|h| h.port));
+    let running = running_port.is_some();
+    let port = running_port.unwrap_or(cfg.port);
+    let logs: Vec<serde_json::Value> = st.mcp_log.lock().map(|q| q.iter().cloned().collect()).unwrap_or_default();
+    let bin = std::env::current_exe().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+    let bin_quoted = if bin.contains(' ') { format!("\"{}\"", bin) } else { bin.clone() };
+    serde_json::json!({
+        "enabled": cfg.enabled,
+        "running": running,
+        "port": port,
+        "url": format!("http://127.0.0.1:{}/mcp", port),
+        "token": cfg.token,
+        "allowWrite": cfg.allow_write,
+        "auditLog": logs,
+        "binaryPath": bin,
+        "stdioCommand": format!("{} --mcp-stdio", bin_quoted),
+        "snapshotDone": st.mcp_snapshot_done.load(Ordering::SeqCst),
+    })
+}
+
+fn mcp_restart_server(app: &AppHandle, cfg: &mut mcp::McpConfig) -> Result<(), String> {
+    let st = app.state::<AppState>();
+    if let Ok(mut g) = st.mcp_server.lock() { *g = None; }
+    if !cfg.enabled || cfg.token.trim().is_empty() { return Ok(()); }
+    let (srv, actual) = mcp::start_server(app.clone(), cfg.port, cfg.token.clone(), st.mcp_allow_write.clone())?;
+    cfg.port = actual;
+    if let Ok(mut g) = st.mcp_server.lock() { *g = Some(srv); }
+    Ok(())
+}
+
+#[tauri::command]
+fn mcp_get_status(app: AppHandle) -> Result<serde_json::Value, String> {
+    Ok(mcp_status_json(&app))
+}
+
+#[tauri::command]
+fn mcp_set_enabled(app: AppHandle, enabled: bool) -> Result<serde_json::Value, String> {
+    let st = app.state::<AppState>();
+    let mut cfg = mcp::load_config(&st.data_dir);
+    if enabled && cfg.token.trim().is_empty() { cfg.token = mcp::gen_token(); }
+    cfg.enabled = enabled;
+    if let Err(e) = mcp_restart_server(&app, &mut cfg) {
+        cfg.enabled = false;
+        let _ = mcp::save_config(&st.data_dir, &cfg);
+        let _ = mcp_restart_server(&app, &mut cfg);
+        return Err(e);
+    }
+    mcp::save_config(&st.data_dir, &cfg)?;
+    Ok(mcp_status_json(&app))
+}
+
+#[tauri::command]
+fn mcp_set_allow_write(app: AppHandle, allow_write: bool) -> Result<serde_json::Value, String> {
+    let st = app.state::<AppState>();
+    let mut cfg = mcp::load_config(&st.data_dir);
+    cfg.allow_write = allow_write;
+    st.mcp_allow_write.store(allow_write, Ordering::SeqCst);
+    mcp::save_config(&st.data_dir, &cfg)?;
+    Ok(mcp_status_json(&app))
+}
+
+#[tauri::command]
+fn mcp_set_port(app: AppHandle, port: u16) -> Result<serde_json::Value, String> {
+    if port < 1024 { return Err("端口需在 1024–65535 之间".into()); }
+    let st = app.state::<AppState>();
+    let mut cfg = mcp::load_config(&st.data_dir);
+    cfg.port = port;
+    mcp_restart_server(&app, &mut cfg)?;
+    mcp::save_config(&st.data_dir, &cfg)?;
+    Ok(mcp_status_json(&app))
+}
+
+#[tauri::command]
+fn mcp_reset_token(app: AppHandle) -> Result<serde_json::Value, String> {
+    let st = app.state::<AppState>();
+    let mut cfg = mcp::load_config(&st.data_dir);
+    cfg.token = mcp::gen_token();
+    mcp_restart_server(&app, &mut cfg)?;
+    mcp::save_config(&st.data_dir, &cfg)?;
+    Ok(mcp_status_json(&app))
+}
+
+#[tauri::command]
+fn mcp_clear_log(app: AppHandle) -> Result<serde_json::Value, String> {
+    let st = app.state::<AppState>();
+    if let Ok(mut q) = st.mcp_log.lock() { q.clear(); }
+    Ok(mcp_status_json(&app))
+}
+
+pub fn run_mcp_stdio_bridge() -> i32 {
+    mcp::run_stdio_bridge()
+}
+
+#[tauri::command]
+fn mcp_tool_reply(state: State<AppState>, id: String, ok: bool, result_json: String) -> Result<(), String> {
+    let val = if ok {
+        serde_json::from_str::<serde_json::Value>(&result_json).unwrap_or_else(|e| serde_json::json!({
+            "content": [{ "type": "text", "text": format!("MCP_FRONTEND_ERROR: 前端返回了无法解析的结果：{e}") }],
+            "isError": true
+        }))
+    } else {
+        let msg = if result_json.trim().is_empty() { "工具执行失败".to_string() } else { result_json };
+        serde_json::json!({
+            "content": [{ "type": "text", "text": msg }],
+            "isError": true
+        })
+    };
+    state.mcp_pending.resolve(&id, val);
+    Ok(())
+}
+
 /* ---------------- 启动 ---------------- */
 
 pub fn run() {
@@ -854,11 +1046,14 @@ pub fn run() {
             hotkey::init(handle.clone());
             notify::init(handle.clone());
 
-            // 数据目录：标准应用数据目录，跨平台一致
-            let data_dir = handle
-                .path()
-                .app_data_dir()
-                .unwrap_or_else(|_| PathBuf::from("."));
+            // 数据目录：标准应用数据目录，跨平台一致；可用环境变量覆盖以便隔离测试
+            let data_dir = if let Ok(v) = std::env::var("CLOUDCAT_DATA_DIR") {
+                if !v.trim().is_empty() { PathBuf::from(v.trim()) } else {
+                    handle.path().app_data_dir().unwrap_or_else(|_| PathBuf::from("."))
+                }
+            } else {
+                handle.path().app_data_dir().unwrap_or_else(|_| PathBuf::from("."))
+            };
             std::fs::create_dir_all(&data_dir).ok();
             let db_path = db::db_path(&data_dir);
             let config_path = data_dir.join("oss-config.json");
@@ -879,6 +1074,7 @@ pub fn run() {
                 }
             }
 
+            let mcp_cfg = mcp::load_config(&data_dir);
             app.manage(AppState {
                 conn: Mutex::new(conn),
                 data_dir: data_dir.clone(),
@@ -888,7 +1084,29 @@ pub fn run() {
                 sync_server: Mutex::new(None),
                 saving: Arc::new(AtomicBool::new(false)),
                 oss_upload_lock: tokio::sync::Mutex::new(()),
+                mcp_server: Mutex::new(None),
+                mcp_pending: Arc::new(mcp::McpPending::new()),
+                mcp_log: Arc::new(Mutex::new(std::collections::VecDeque::new())),
+                mcp_snapshot_done: Arc::new(AtomicBool::new(false)),
+                mcp_snapshot_lock: Mutex::new(()),
+                mcp_allow_write: Arc::new(AtomicBool::new(mcp_cfg.allow_write)),
             });
+
+            // 上次已开启 MCP 服务则随应用自动启动；只在 127.0.0.1 回环监听
+            if mcp_cfg.enabled && !mcp_cfg.token.trim().is_empty() {
+                let st = handle.state::<AppState>();
+                match mcp::start_server(handle.clone(), mcp_cfg.port, mcp_cfg.token.clone(), st.mcp_allow_write.clone()) {
+                    Ok((srv, actual_port)) => {
+                        if actual_port != mcp_cfg.port {
+                            let mut cfg2 = mcp_cfg.clone();
+                            cfg2.port = actual_port;
+                            let _ = mcp::save_config(&data_dir, &cfg2);
+                        }
+                        if let Ok(mut g) = st.mcp_server.lock() { *g = Some(srv); }
+                    }
+                    Err(e) => eprintln!("[MCP] 自动启动失败: {e}"),
+                }
+            }
 
             // 菜单栏托盘图标已按需求移除：
             // 彩色应用图标在 macOS 状态栏会被当模板图渲染成空白方块，且与 Dock 图标重复。
@@ -951,6 +1169,8 @@ pub fn run() {
             put_doc_content,
             del_doc_content,
             get_doc_contents,
+            read_pending_doc_recovery,
+            finish_pending_doc_recovery,
             put_doc_revisions,
             del_doc_revisions,
             get_doc_revisions,
@@ -961,6 +1181,7 @@ pub fn run() {
             register_global_hotkey,
             notify_todo,
             schedule_todo_notifications,
+            calendar_sync_reminders,
             begin_save,
             end_save,
             start_qr_sync,
@@ -970,7 +1191,14 @@ pub fn run() {
             sync_v2_check_oss,
             sync_v2_local_network_info,
             update::github_latest_release,
-            update::github_download_update
+            update::github_download_update,
+            mcp_get_status,
+            mcp_set_enabled,
+            mcp_set_allow_write,
+            mcp_set_port,
+            mcp_reset_token,
+            mcp_clear_log,
+            mcp_tool_reply
         ])
         .build(tauri::generate_context!())
         .expect("启动云猫笔记失败")

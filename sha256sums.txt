@@ -1,0 +1,5 @@
+fa86afffd0105d8f86e71cdc33b8ba4ffe6cfb8ce45fc41727449f1cff5548c4  cloudcat-src-v1.3.0.tar.gz
+407db46eeabc2511a88a8b5ee7b43f82f98b7c7b55bc8f53051e9cde649c1937  cloudcat-notes-v1.3.0-macOS-arm64.dmg
+2b13d6ad68634bd6101355f0ee9a704bd2789345f7728f2ac6d37b2210dac647  cloudcat-notes-v1.3.0-macOS-arm64.app.zip
+fdaf0367cf2f0acf9f0629b3e2287ffb6521c9d44bef3ce8f3ae05077a175475  cloudcat-notes-v1.3.0-android.apk
+7603fd6d5697d68f00926df994aa6bd6e29bcdb351589911f0b6bf6af38ce97f  cloudcat-notes-v1.3.0-web.zip

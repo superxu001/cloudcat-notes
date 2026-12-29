@@ -7,6 +7,7 @@
   'use strict';
   var root = document.documentElement;
   root.classList.add('m-mobile');
+  if (window.AndroidHost) root.classList.add('m-android-native');
   try { root.dataset.navGlass = localStorage.getItem('m_nav_glass') === '0' ? '0' : '1'; } catch (e) { root.dataset.navGlass = '1'; }
   var isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') || window.innerWidth <= 900;
   if (!isMobile) return;
@@ -113,6 +114,24 @@
     var app = document.getElementById('app');
     var work = document.getElementById('work');
     if (!app || !work) return;
+    /* 记录进入看板前的项目与页签，返回键时恢复到原项目页 */
+    var mBoardOriginId = '';
+    var mBoardOriginTab = 'overview';
+    function captureBoardOrigin() {
+      try {
+        var d = window.ProjectsModule && typeof window.ProjectsModule.getData === 'function' ? window.ProjectsModule.getData() : null;
+        if (d && d.ui) {
+          if (d.ui.selectedId) mBoardOriginId = d.ui.selectedId;
+          if (d.ui.tab && !window.ProjectsModule.getData().ui.board) mBoardOriginTab = d.ui.tab;
+        }
+      } catch (e) { }
+      if (!mBoardOriginId) {
+        var it = work.querySelector('.p-item.on[data-id], .p-item[data-id]');
+        if (it) mBoardOriginId = it.dataset.id || '';
+      }
+      var tab = work.querySelector('.tabs .tab.on[data-tab]');
+      if (tab && tab.dataset.tab) mBoardOriginTab = tab.dataset.tab;
+    }
     var scrim = document.createElement('div');
     scrim.className = 'm-proj-scrim';
     scrim.id = 'mProjScrim';
@@ -124,6 +143,7 @@
     bar.innerHTML =
       '<button type="button" class="m-proj-switch" data-mproj="menu" aria-label="切换项目">' +
         '<svg class="m-proj-ico" viewBox="0 0 24 24"><rect x="3.5" y="7" width="17" height="13" rx="2.5"/><path d="M8.5 7V5.5A1.5 1.5 0 0 1 10 4h4a1.5 1.5 0 0 1 1.5 1.5V7"/></svg>' +
+        '<svg class="m-proj-ico m-proj-ico-board" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.6"/><path d="M9.2 4.8v14.4M14.8 4.8v14.4"/></svg>' +
         '<span id="mProjTitle">选择项目</span>' +
         '<span class="m-proj-pct" id="mProjPct" hidden></span>' +
         '<svg class="m-proj-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>' +
@@ -139,21 +159,31 @@
       document.body.classList.toggle('m-side-open', open);
       if (open) haptic(8);
     }
+    window.__mOpenSide = function () {
+      if (!document.body.classList.contains('m-side-open')) {
+        document.body.classList.add('m-side-open');
+        try { if (typeof haptic === 'function') haptic(8); } catch (e) { }
+      }
+      return true;
+    };
+    function isReqBoard() { return !!work.querySelector('.rb-page'); }
     function syncTitle() {
-      var h = work.querySelector('.detail h1');
-      var title = (h && h.textContent.trim()) || '';
+      var board = isReqBoard();
+      bar.classList.toggle('m-proj-board', board);
+      var h = board ? null : work.querySelector('.detail h1');
+      var title = board ? '需求看板' : ((h && h.textContent.trim()) || '');
       var el = document.getElementById('mProjTitle');
       if (el) el.textContent = title || '选择项目';
       var sw = bar.querySelector('.m-proj-switch');
-      if (sw) sw.setAttribute('aria-label', title ? '切换项目，当前 ' + title : '切换项目');
+      if (sw) sw.setAttribute('aria-label', board ? '切换项目，当前为需求看板' : (title ? '切换项目，当前 ' + title : '切换项目'));
       var eb = bar.querySelector('.m-proj-edit');
-      if (eb) eb.hidden = !title;
-      // 进度：标题后显示百分比，顶栏分割线上显示细进度条
-      var prog = work.querySelector('.meta-prog');
+      if (eb) eb.hidden = board || !title;
+      // 进度：标题后显示百分比，顶栏分割线上显示细进度条（需求看板不显示进度）
+      var prog = board ? null : work.querySelector('.meta-prog');
       var pctEl = document.getElementById('mProjPct');
       var pctText = prog && prog.querySelector('b') ? String(prog.querySelector('b').textContent || '').trim() : '';
       var pctNum = parseInt(pctText, 10);
-      if (title && pctText && !isNaN(pctNum)) {
+      if (!board && title && pctText && !isNaN(pctNum)) {
         pctNum = Math.max(0, Math.min(100, pctNum));
         if (pctEl) { pctEl.textContent = pctNum + '%'; pctEl.hidden = false; }
         var fill = prog.querySelector('.trk i');
@@ -218,6 +248,118 @@
       }
       title.classList.add('m-req-title-row');
     }
+    /* iframe 内打开看板筛选面板 / 需求查看弹窗时，通知宿主隐藏悬浮按钮，避免压住底部面板 */
+    function syncHostOverlay() {
+      try {
+        if (window.parent && window.parent !== window) {
+          var pr = window.parent.document.documentElement;
+          if (pr && pr.classList.contains('m-app')) {
+            var has = !!(work.querySelector('.rb-filter.open .rb-pop') || document.querySelector('#modalRoot .modal-layer'));
+            pr.classList.toggle('m-frame-overlay', has);
+          }
+        }
+      } catch (e) { }
+    }
+    /* 需求看板：手机端重排为纵向月份分组 + 底部筛选面板 */
+    function boardSheetClose() {
+      var mask = document.getElementById('mRbMask');
+      if (mask) { mask.click(); syncHostOverlay(); return; }
+      document.documentElement.classList.remove('m-rb-sheet-open');
+      try { document.body.click(); } catch (e) { }
+      syncHostOverlay();
+    }
+    function decorateReqBoard() {
+      var page = work.querySelector('.rb-page');
+      var on = !!page;
+      document.documentElement.classList.toggle('m-rb-mode', on);
+      if (!on) {
+        document.documentElement.classList.remove('m-rb-sheet-open');
+        window.__mRbSheetSession = false;
+        bar.classList.remove('m-projbar-hidden');
+        syncHostOverlay();
+        return;
+      }
+      // 工具栏：搜索独占一行，筛选按钮进入横向滑动的筛选条
+      var toolbar = page.querySelector('.rb-toolbar');
+      if (toolbar && !toolbar.querySelector('.m-rb-chips')) {
+        var chips = document.createElement('div');
+        chips.className = 'm-rb-chips';
+        Array.prototype.slice.call(toolbar.querySelectorAll('.rb-filter, .rb-reset-btn')).forEach(function (el) { chips.appendChild(el); });
+        toolbar.appendChild(chips);
+      }
+      // 筛选按钮：默认状态只显示维度名（项目 / 产品负责人 / 状态 / 上线日期），已筛选时再显示所选值
+      Array.prototype.slice.call(page.querySelectorAll('.rb-filter-btn')).forEach(function (btn) {
+        var label = btn.querySelector('.fb-label');
+        var b = label && label.querySelector('b');
+        if (!label || !b || label.dataset.mCompact === '1') return;
+        var raw = String(label.textContent || '').trim();
+        var val = String(b.textContent || '').trim();
+        var idx = raw.indexOf('：');
+        var key = idx >= 0 ? raw.slice(0, idx) : raw;
+        var k = document.createElement('span');
+        k.className = 'fb-k'; k.textContent = key;
+        var colon = document.createElement('span');
+        colon.className = 'fb-colon'; colon.textContent = '：';
+        label.textContent = '';
+        b.textContent = val;
+        b.className = 'fb-v';
+        label.appendChild(k); label.appendChild(colon); label.appendChild(b);
+        label.dataset.mCompact = '1';
+        btn.setAttribute('aria-label', raw);
+        btn.title = raw;
+        // 「全部 / 未完成」是默认值，其余值（含全部状态、未选择、具体项目/负责人/日期）都显示在筛选按钮上
+        if (val && val !== '全部' && val !== '未完成') btn.classList.add('m-rb-fshow');
+      });
+      // 没有需求的分组在手机端不占位（整体无结果时仍展示空态）
+      Array.prototype.slice.call(page.querySelectorAll('.rb-col')).forEach(function (col) {
+        var body = col.querySelector('.rb-col-body');
+        var isEmpty = !!(body && body.querySelector('.rb-col-empty')) && !(body && body.querySelector('.rb-card'));
+        col.classList.toggle('m-rb-col-empty', isEmpty);
+      });
+      // 打开的筛选浮层：转成底部面板，并补上面板标题栏
+      var openPop = page.querySelector('.rb-filter.open .rb-pop');
+      if (openPop && !openPop.querySelector('.m-rb-sheet-hd')) {
+        var filterEl = openPop.closest('.rb-filter');
+        var key = filterEl ? filterEl.getAttribute('data-rb-filter') : '';
+        var heads = { proj: '按项目筛选', product: '按产品负责人筛选', status: '按需求状态筛选', date: '按上线日期筛选' };
+        var hd = document.createElement('div');
+        hd.className = 'm-rb-sheet-hd';
+        hd.innerHTML = '<span class="m-rb-sheet-title">' + (heads[key] || '筛选') + '</span>' +
+          '<button type="button" class="m-rb-sheet-done">完成</button>';
+        hd.querySelector('.m-rb-sheet-done').addEventListener('click', function (ev) {
+          ev.preventDefault(); ev.stopPropagation();
+          boardSheetClose();
+        });
+        openPop.insertBefore(hd, openPop.firstChild);
+      }
+      if (openPop) {
+        // 首次打开带弹出动画；同一次筛选里勾选后重绘不再反复弹出
+        if (!window.__mRbSheetSession) window.__mRbSheetSession = true;
+        else openPop.classList.add('m-rb-sheet-touched');
+      } else {
+        window.__mRbSheetSession = false;
+      }
+      var mask = document.getElementById('mRbMask');
+      if (!mask) {
+        mask = document.createElement('div');
+        mask.id = 'mRbMask';
+        mask.className = 'm-rb-mask';
+        document.body.appendChild(mask);
+        mask.addEventListener('click', function () {
+          document.documentElement.classList.remove('m-rb-sheet-open');
+          window.__mRbSheetSession = false;
+          setTimeout(syncHostOverlay, 0);
+        });
+      }
+      document.documentElement.classList.toggle('m-rb-sheet-open', !!openPop);
+      syncHostOverlay();
+    }
+    window.addEventListener('message', function (e) {
+      var d = e && e.data;
+      if (!d || d.type !== 'm-rb-head-visibility') return;
+      if (!isReqBoard()) { bar.classList.remove('m-projbar-hidden'); return; }
+      bar.classList.toggle('m-projbar-hidden', !!d.hidden);
+    });
     bar.addEventListener('click', function (e) {
       var b = e.target.closest('[data-mproj]');
       if (!b) return;
@@ -243,6 +385,7 @@
         return;
       }
       if (t.closest('[data-act="select"]')) setTimeout(closeSide, 80);
+      if (t.closest('[data-act="open-board"]')) { captureBoardOrigin(); haptic(6); setTimeout(closeSide, 40); }
       if (t.closest('.modal-layer')) closeSide();
     }, true);
     // 兜底：未选项目时原页面的 close-modal 委托会因 !p 提前返回，导致取消/X 关不掉弹窗；
@@ -304,6 +447,7 @@
       } catch (e) { }
     }
     function enhanceMobileModal() {
+      syncHostOverlay();
       var layer = modalRoot && modalRoot.querySelector('.modal-layer:not(.subpick)');
       if (!layer) { syncHostFormOpen(false); return; }
       if (layer.dataset.mFormReady === '1') { syncHostFormOpen(layer.classList.contains('m-proj-form')); return; }
@@ -359,14 +503,15 @@
       new MutationObserver(enhanceMobileModal).observe(modalRoot, { childList: true });
     }
     enhanceMobileModal();
-    window.addEventListener('pagehide', function () { syncHostFormOpen(false); });
+    window.addEventListener('pagehide', function () { syncHostFormOpen(false); try { if (window.parent && window.parent !== window) window.parent.document.documentElement.classList.remove('m-frame-overlay'); } catch (e) { } });
     if (window.MutationObserver) {
-      new MutationObserver(function () { syncTitle(); decorateProjectRows(); decorateProjectMeta(); decorateReqHeader(); }).observe(work, { childList: true, subtree: true });
+      new MutationObserver(function () { syncTitle(); decorateProjectRows(); decorateProjectMeta(); decorateReqHeader(); decorateReqBoard(); }).observe(work, { childList: true, subtree: true });
     }
     syncTitle();
     decorateProjectRows();
     decorateProjectMeta();
     decorateReqHeader();
+    decorateReqBoard();
     try { document.body.style.webkitUserSelect = 'auto'; } catch (e) { }
 
     window.__mBack = function () {
@@ -375,6 +520,28 @@
       if (modal) {
         var closeBtn = modal.querySelector('[data-act="close-modal"],[data-act="close"],[data-act="cancel"],.modal-x,.close-btn');
         if (closeBtn) { closeBtn.click(); return true; }
+      }
+      if (document.getElementById('dpPop')) {
+        try { if (typeof window.closeDatePicker === 'function') { window.closeDatePicker(); return true; } } catch (e) { }
+      }
+      if (document.documentElement.classList.contains('m-rb-sheet-open')) {
+        boardSheetClose();
+        return true;
+      }
+      if (isReqBoard()) {
+        try {
+          var PM = window.ProjectsModule;
+          if (PM && typeof PM.openProject === 'function') {
+            var pid = mBoardOriginId;
+            if (!pid) { var it = work.querySelector('.p-item[data-id]'); if (it) pid = it.dataset.id || ''; }
+            if (pid && PM.openProject(pid)) {
+              if (mBoardOriginTab && mBoardOriginTab !== 'overview' && typeof PM.selectTab === 'function') {
+                try { PM.selectTab(mBoardOriginTab); } catch (e2) { }
+              }
+              return true;
+            }
+          }
+        } catch (e) { }
       }
       return false;
     };
@@ -424,6 +591,7 @@
 
     function openCompose() {
       if (body.classList.contains('m-memo-compose')) return false;
+      if (body.classList.contains('m-memo-side-open')) body.classList.remove('m-memo-side-open');
       body.classList.add('m-memo-compose');
       mask.hidden = false;
       postSheet(true, 'memo');
@@ -443,6 +611,102 @@
       return true;
     }
     mask.addEventListener('click', closeCompose);
+
+    /* 小记专属侧边栏：右滑呼出筛选和标签 */
+    var memoSideScrim = document.createElement('div');
+    memoSideScrim.className = 'm-memo-side-scrim';
+    var memoSide = document.createElement('aside');
+    memoSide.id = 'mMemoSide';
+    memoSide.className = 'm-memo-side';
+    memoSide.innerHTML = '<div class="m-memo-side-hd"><span class="m-memo-side-title">小记</span>' +
+      '<button type="button" class="m-memo-side-close" aria-label="关闭侧边栏" title="关闭">' +
+      '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
+      '<div class="m-memo-side-body"><div class="m-memo-side-stats" id="mMemoSideStats"></div><div id="mMemoSideList"></div></div>';
+    body.insertBefore(memoSide, body.firstChild);
+    body.insertBefore(memoSideScrim, body.firstChild);
+    function syncMemoSide() {
+      var list = document.getElementById('mMemoSideList');
+      var stats = document.getElementById('mMemoSideStats');
+      if (!list) return;
+      var memos = [];
+      try {
+        var d = window.MemoModule && typeof window.MemoModule.getData === 'function' ? window.MemoModule.getData() : null;
+        memos = (d && d.memos) || [];
+      } catch (e) { memos = []; }
+      if (stats) stats.textContent = '共 ' + memos.length + ' 条小记';
+      var chips = Array.prototype.slice.call(document.querySelectorAll('#chips .chip'));
+      function buildItem(chip) {
+        var type = chip.getAttribute('data-filter') || '';
+        var tag = chip.getAttribute('data-tag') || '';
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'm-memo-side-item' + (chip.classList.contains('is-on') ? ' on' : '');
+        btn.setAttribute('data-filter', type);
+        if (tag) btn.setAttribute('data-tag', tag);
+        var hash = chip.querySelector('.hash');
+        if (hash) {
+          var hs = document.createElement('span'); hs.className = 'm-memo-side-hash'; hs.textContent = '#';
+          btn.appendChild(hs);
+        }
+        var nEl = chip.querySelector('.n');
+        var count = nEl ? String(nEl.textContent || '') : '';
+        var raw = String(chip.textContent || '').replace(/^#/, '');
+        var label = count && raw.slice(-count.length) === count ? raw.slice(0, raw.length - count.length) : raw;
+        btn.appendChild(document.createTextNode(label || type));
+        if (count) {
+          var ns = document.createElement('span'); ns.className = 'm-memo-side-n'; ns.textContent = count;
+          btn.appendChild(ns);
+        }
+        return btn;
+      }
+      var general = [], tags = [];
+      chips.forEach(function (c) { (c.getAttribute('data-filter') === 'tag' ? tags : general).push(c); });
+      list.innerHTML = '';
+      if (general.length) {
+        var h1 = document.createElement('div'); h1.className = 'm-memo-side-sec'; h1.textContent = '筛选';
+        list.appendChild(h1);
+        general.forEach(function (c) { list.appendChild(buildItem(c)); });
+      }
+      var h2 = document.createElement('div'); h2.className = 'm-memo-side-sec'; h2.textContent = '标签';
+      list.appendChild(h2);
+      if (tags.length) tags.forEach(function (c) { list.appendChild(buildItem(c)); });
+      else {
+        var em = document.createElement('div'); em.className = 'm-memo-side-empty';
+        em.textContent = '还没有标签，在正文中使用 #标签 归类';
+        list.appendChild(em);
+      }
+    }
+    function openMemoSide() {
+      if (body.classList.contains('m-memo-compose')) return false;
+      syncMemoSide();
+      body.classList.add('m-memo-side-open');
+      try { if (typeof haptic === 'function') haptic(6); } catch (e) { }
+      return true;
+    }
+    function closeMemoSide() {
+      if (!body.classList.contains('m-memo-side-open')) return false;
+      body.classList.remove('m-memo-side-open');
+      return true;
+    }
+    memoSide.querySelector('.m-memo-side-close').addEventListener('click', closeMemoSide);
+    memoSideScrim.addEventListener('click', closeMemoSide);
+    memoSide.querySelector('.m-memo-side-body').addEventListener('click', function (e) {
+      var item = e.target.closest && e.target.closest('.m-memo-side-item');
+      if (!item) return;
+      var type = item.getAttribute('data-filter') || 'all';
+      var tag = item.getAttribute('data-tag') || '';
+      var chips = Array.prototype.slice.call(document.querySelectorAll('#chips .chip'));
+      var hit = null;
+      for (var i = 0; i < chips.length; i++) {
+        if ((chips[i].getAttribute('data-filter') || '') === type && (chips[i].getAttribute('data-tag') || '') === tag) { hit = chips[i]; break; }
+      }
+      closeMemoSide();
+      if (hit) setTimeout(function () { hit.click(); }, 80);
+      try { if (typeof haptic === 'function') haptic(5); } catch (e) { }
+    });
+    window.__mOpenMemoSide = openMemoSide;
+    window.__mOpenSide = openMemoSide;
+
     // 空状态「写第一条」：移动端内联输入区已隐藏，改为唤起底部小记面板
     document.addEventListener('click', function (e) {
       var b = e.target && e.target.closest && e.target.closest('[data-empty="compose"]');
@@ -544,6 +808,7 @@
     window.__mCloseSheet = function () { closeMemoMore(); return closeCompose(); };
     window.__mBack = function () {
       if (document.getElementById('mMemoMore')) { closeMemoMore(); return true; }
+      if (body.classList.contains('m-memo-side-open')) { closeMemoSide(); return true; }
       var ov = document.getElementById('overlay');
       if (ov && !ov.hidden) {
         if (typeof closeModal === 'function') { try { closeModal(); return true; } catch (e) { } }
@@ -706,6 +971,13 @@
       }
     }
 
+    window.__mOpenSide = function () {
+      var app = document.getElementById('app');
+      if (!app || window.innerWidth > 840) return false;
+      app.classList.add('side-open');
+      try { if (typeof haptic === 'function') haptic(6); } catch (e) { }
+      return true;
+    };
     window.__mBack = function () {
       if (body.classList.contains('m-todo-add-open')) { closeAddSheet(true); return true; }
       var open = document.querySelector('.drawer.is-open');
@@ -802,6 +1074,13 @@
       '<div class="m-home-list" id="mNotesList"></div>';
     main.insertBefore(home, main.querySelector('#docWrap'));
 
+    /* ---------- 知识库页（知识库首页 / 全部知识库，手机原生卡片） ---------- */
+    var kbPageEl = document.createElement('section');
+    kbPageEl.id = 'mKbPage';
+    kbPageEl.className = 'm-kb-page';
+    kbPageEl.setAttribute('aria-label', '知识库');
+    main.insertBefore(kbPageEl, main.querySelector('#docWrap'));
+
     /* ---------- 底部 5 Tab ---------- */
     var tabbar = document.createElement('nav');
     tabbar.id = 'mTabbar';
@@ -835,18 +1114,28 @@
       },
       {
         key: 'contacts', label: '联系人',
-        fill: 'M12 3.4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4.6 20.2c.3-3.9 3.3-6.5 7.4-6.5s7.1 2.6 7.4 6.5z',
-        lines: '<circle cx="12" cy="7.4" r="3.8"/><path d="M4.8 20.2c.4-3.8 3.3-6.4 7.2-6.4s6.8 2.6 7.2 6.4"/>'
+        fill: 'M9.2 4.5a3.6 3.6 0 1 1 0 7.2 3.6 3.6 0 0 1 0-7.2zM3.2 20.2c.3-3.8 2.9-6.3 6-6.3s5.7 2.5 6 6.3zM16.7 5.6a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM17 14.1c2.5.5 4.2 2.7 4.5 5.5h-2.1c-.2-2.3-1.2-4-3-4.9z',
+        lines: '<circle cx="9.2" cy="8.1" r="3.6"/><path d="M3.2 20.2c.3-3.8 2.9-6.3 6-6.3s5.7 2.5 6 6.3"/><circle cx="16.7" cy="8.6" r="3"/><path d="M16.7 14.2c2.8.3 4.7 2.5 5 5.9"/>'
+      },
+      {
+        key: 'mine', label: '我的',
+        fill: 'M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6z',
+        lines: '<circle cx="12" cy="12" r="8.8"/><circle cx="12" cy="9.7" r="2.8"/><path d="M6.8 18.1c.7-2.5 2.6-4 5.2-4s4.5 1.5 5.2 4"/>'
       }
     ];
     var TAB_DEFAULT = ['notes', 'memo', 'schedule', 'todo', 'projects'];
-    var TAB_ALL = mTabDefs.map(function (t) { return t.key; });
+    var TAB_ALL = mTabDefs.map(function (t) { return t.key; }).filter(function (k) { return k !== 'mine'; });
     var TAB_BY = {}; mTabDefs.forEach(function (t) { TAB_BY[t.key] = t; });
     var TAB_STORE_KEY = 'm_bottom_tabs_v1';
+    /* 「我的」是可选的固定末位入口：不写入 mTabList，单独保存开关，避免影响原有最少 4 个功能与拖拽顺序 */
+    var TAB_MINE_KEY = 'm_bottom_mine_v1';
+    var mMineTabEnabled = false;
+    try { mMineTabEnabled = localStorage.getItem(TAB_MINE_KEY) === '1'; } catch (e) { }
+    function saveMineTabEnabled() { try { localStorage.setItem(TAB_MINE_KEY, mMineTabEnabled ? '1' : '0'); } catch (e) { } }
     var MORE_ICON = '<svg class="m-tab-more-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.2" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="18.8" cy="12" r="2" fill="currentColor" stroke="none"/></svg>';
     function normTabList(list) {
       var out = [];
-      if (Array.isArray(list)) list.forEach(function (k) { if (TAB_BY[k] && out.indexOf(k) === -1) out.push(k); });
+      if (Array.isArray(list)) list.forEach(function (k) { if (TAB_BY[k] && k !== 'mine' && out.indexOf(k) === -1) out.push(k); });
       out = out.filter(function (k) { return k !== 'notes'; });
       out.unshift('notes');
       TAB_DEFAULT.forEach(function (k) { if (out.length < 4 && out.indexOf(k) === -1) out.push(k); });
@@ -863,8 +1152,16 @@
     function saveTabList() { try { localStorage.setItem(TAB_STORE_KEY, JSON.stringify(mTabList)); } catch (e) { } }
     var mTabList = loadTabList();
     function tabMainAndMore() {
-      if (mTabList.length > 5) return { main: mTabList.slice(0, 4), more: mTabList.slice(4) };
-      return { main: mTabList.slice(), more: [] };
+      // 底栏最多展示 5 个位置（含「更多」按钮）：把「我的」视为固定在最后的可选功能，
+      // 合计不超过 5 个时全部直接展示；超过 5 个时第 5 个及之后（包括「我的」）一起收进「更多」。
+      var combined = mTabList.slice();
+      if (mMineTabEnabled) combined.push('mine');
+      if (combined.length > 5) return { main: combined.slice(0, 4), more: combined.slice(4), mine: !!mMineTabEnabled };
+      return { main: combined, more: [], mine: !!mMineTabEnabled };
+    }
+    function settingsModalOpen() {
+      var mask = $('#modalMask'), box = $('#modal');
+      return !!(mask && mask.classList.contains('show') && box && box.classList.contains('settings-modal'));
     }
     function tabBtnHTML(t) {
       return '<button type="button" class="m-tab" data-mtab="' + t.key + '" aria-label="' + t.label + '">' +
@@ -886,9 +1183,17 @@
     function updateTabbarActive() {
       var mm = tabMainAndMore();
       var act = activeTabKey();
+      var settingsOn = settingsModalOpen();
+      var mineActive = !!(mm.mine && settingsOn);
+      var mineInMore = mineActive && mm.more.indexOf('mine') !== -1;
       $$('.m-tab', tabbar).forEach(function (b) {
         var k = b.dataset.mtab;
-        var on = k === '__more' ? mm.more.indexOf(act) !== -1 : k === act;
+        var on;
+        if (mineActive) {
+          on = (k === 'mine' && mm.main.indexOf('mine') !== -1) || (k === '__more' && mineInMore);
+        } else {
+          on = k === '__more' ? mm.more.indexOf(act) !== -1 : (k !== 'mine' && k === act);
+        }
         b.classList.toggle('on', on);
         b.setAttribute('aria-current', on ? 'page' : 'false');
       });
@@ -949,9 +1254,27 @@
       try { updateChrome(); } catch (e) { }
       return mTabList.slice();
     };
+    window.__mBottomTabsMineGet = function () { return !!mMineTabEnabled; };
+    window.__mBottomTabsMineSet = function (on) {
+      mMineTabEnabled = !!on;
+      saveMineTabEnabled();
+      renderTabbar();
+      try { updateChrome(); } catch (e) { }
+      return !!mMineTabEnabled;
+    };
     window.__mOpenBottomTabSettings = openBottomTabSettings;
     renderTabbar();
     document.body.appendChild(tabbar);
+    // 设置弹窗打开/关闭时刷新底栏高亮，让「我的」在设置页打开时保持选中，关闭后回到原页面
+    try {
+      var mTabMask = document.getElementById('modalMask'), mTabModal = document.getElementById('modal');
+      if (mTabMask && !mTabMask.__mTabStateObs && window.MutationObserver) {
+        var mTabObs = new MutationObserver(function () { updateTabbarActive(); });
+        mTabObs.observe(mTabMask, { attributes: true, attributeFilter: ['class'] });
+        if (mTabModal) mTabObs.observe(mTabModal, { attributes: true, attributeFilter: ['class'], childList: true });
+        mTabMask.__mTabStateObs = mTabObs;
+      }
+    } catch (e) { }
 
     /* ---------- 右下悬浮 FAB ---------- */
     var fab = document.createElement('button');
@@ -1049,6 +1372,521 @@
       }, 100);
     }
 
+    /* ---------- 知识库（手机端）：范围切换 / 知识库首页 / 全部知识库 ---------- */
+    var mDocKbOrigin = null;
+    var mKbRefreshQueued = false;
+    var KB_IC = {
+      book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 5.2A2.2 2.2 0 0 1 6.7 3H19v15.2H6.7a2.2 2.2 0 0 0-2.2 2.2z"/><path d="M4.5 18.4A2.2 2.2 0 0 1 6.7 16H19"/><path d="M9 7.6h5.5M9 11h3.5"/></svg>',
+      library: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="4.2" height="15" rx="1.2"/><rect x="9" y="4.5" width="4.2" height="15" rx="1.2"/><path d="M15.6 5.4l3.8-1 3 14.4-3.8 1z"/><path d="M3.5 17.2h9.7"/></svg>',
+      folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>',
+      doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h7l4 4v13h-11z"/><path d="M13.5 3.5v4h4"/><path d="M9 12.5h6M9 16h4"/></svg>',
+      mind: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="12" r="2.5"/><circle cx="17" cy="6.5" r="2.5"/><circle cx="17" cy="17.5" r="2.5"/><path d="M8.8 10.8l6-3.2M8.8 13.2l6 3.2"/></svg>',
+      board: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><rect x="7" y="8" width="5" height="3.5" rx="1"/><rect x="13" y="12.5" width="4" height="3" rx="1"/><path d="M12 9.7h1v3.5"/></svg>',
+      chevR: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
+      chevL: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+      chevD: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
+      plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>',
+      folderPlus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M12 11.5v4.5M9.8 13.8h4.4"/></svg>',
+      gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2M12 18.5v2M4.5 12h2M17.5 12h2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M17.7 6.3l-1.4 1.4M7.7 16.3l-1.4 1.4"/></svg>',
+      more: '<svg viewBox="0 0 24 24"><path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="2.4" fill="none" stroke="currentColor" stroke-linecap="round"/></svg>',
+      star: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/></svg>',
+      check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 12.4l4.2 4.2 8.6-9.1"/></svg>',
+      open: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M9 7h8v8"/></svg>',
+      trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.8h6V7M6.5 7l.9 12.2h9.2L17.5 7"/><path d="M10 11v5M14 11v5"/></svg>'
+    };
+    function mKbState() { return stateRef(); }
+    function mKbList(st) {
+      var list = (st && Array.isArray(st.kbs)) ? st.kbs.filter(function (k) { return k && k.id; }) : [];
+      return list.length ? list : [{ id: 'kb_personal', name: '个人', desc: '', preset: true }];
+    }
+    function mKbGet(st, id) {
+      if (!id) return null;
+      var list = mKbList(st);
+      for (var i = 0; i < list.length; i++) { if (String(list[i].id) === String(id)) return list[i]; }
+      return null;
+    }
+    function mKbCurrent(st) { return mKbGet(st, st && st.activeKbId) || mKbList(st)[0]; }
+    function mKbOfDoc(st, d) {
+      var kid = d && d.kbId;
+      return (kid && mKbGet(st, kid)) ? kid : 'kb_personal';
+    }
+    function mKbSortDocs(st, list) {
+      // 与电脑端「手动排序」一致：置顶在前，其余按 state.docs 顺序（同步后即电脑端数组顺序）
+      var pos = {};
+      ((st && st.docs) || []).forEach(function (d, i) { if (d && d.id != null) pos[String(d.id)] = i; });
+      return (list || []).slice().sort(function (a, b) {
+        var pa = a.pinned ? 1 : 0, pb = b.pinned ? 1 : 0;
+        if (pa !== pb) return pb - pa;
+        if (pa && pb) { var pd = (b.pinnedAt || 0) - (a.pinnedAt || 0); if (pd) return pd; }
+        var oa = pos[String(a.id)], ob = pos[String(b.id)];
+        if (oa != null && ob != null) return oa - ob;
+        if (oa != null) return -1;
+        if (ob != null) return 1;
+        return (b.updated || b.created || 0) - (a.updated || a.created || 0);
+      });
+    }
+    function mKbDocs(st, kbId) {
+      return mKbSortDocs(st, ((st && st.docs) || []).filter(function (d) { return d && !d.deleted && mKbOfDoc(st, d) === kbId; }));
+    }
+    function mKbRecentDocs(st, kbId) {
+      return ((st && st.docs) || []).filter(function (d) { return d && !d.deleted && mKbOfDoc(st, d) === kbId; })
+        .sort(function (a, b) { return (b.updated || b.created || 0) - (a.updated || a.created || 0); });
+    }
+    function mKbFolders(st, kbId) {
+      return ((st && st.folders) || []).filter(function (f) { return f && f.id && ((f.kbId && mKbGet(st, f.kbId)) ? f.kbId : 'kb_personal') === kbId; });
+    }
+    function mKbChildFolders(st, kbId, parentId) {
+      return mKbFolders(st, kbId).filter(function (f) { return (f.parentId || null) === (parentId || null); });
+    }
+    function mKbFolderDeepIds(folders, fid) {
+      var out = [String(fid)];
+      var grew = true, guard = 0;
+      while (grew && guard++ < 20) {
+        grew = false;
+        folders.forEach(function (f) {
+          if (f.parentId && out.indexOf(String(f.parentId)) !== -1 && out.indexOf(String(f.id)) === -1) { out.push(String(f.id)); grew = true; }
+        });
+      }
+      return out;
+    }
+    function mKbFolderCount(st, kbId, fid) {
+      var folders = mKbFolders(st, kbId);
+      var ids = mKbFolderDeepIds(folders, fid);
+      return ((st && st.docs) || []).filter(function (d) {
+        return d && !d.deleted && mKbOfDoc(st, d) === kbId && d.folderId && ids.indexOf(String(d.folderId)) !== -1;
+      }).length;
+    }
+    function mKbRootDocs(st, kbId, docs) {
+      var folders = mKbFolders(st, kbId), fmap = {};
+      folders.forEach(function (f) { fmap[f.id] = 1; });
+      return docs.filter(function (d) { return !d.folderId || !fmap[d.folderId]; });
+    }
+    function mKbLatest(st, kbId, docs) {
+      var list = docs || mKbDocs(st, kbId), max = 0;
+      list.forEach(function (d) { var t = (d && (d.updated || d.created)) || 0; if (t > max) max = t; });
+      return max;
+    }
+    function mKbFmt(ts) {
+      if (!ts) return '';
+      try { return fmtWhen(ts); } catch (e) { return ''; }
+    }
+    function mKbDocIcon(d) {
+      var mode = d && d.mode === 'mindnote' ? 'mind' : (d && d.mode === 'board' ? 'board' : 'doc');
+      return { cls: mode === 'doc' ? '' : mode, svg: mode === 'mind' ? KB_IC.mind : (mode === 'board' ? KB_IC.board : KB_IC.doc) };
+    }
+    function mKbDocRowHTML(d, depth) {
+      var ic = mKbDocIcon(d);
+      var meta = [];
+      meta.push(mKbFmt(d.updated || d.created));
+      if (d.star) meta.push('已收藏');
+      var pad = 12 + Math.max(0, depth || 0) * 16;
+      return '<button type="button" class="m-kb-row doc" data-kb-doc="' + esc(d.id) + '" style="padding-left:' + pad + 'px">' +
+        '<span class="m-kb-row-ic ' + ic.cls + '">' + ic.svg + '</span>' +
+        '<span class="m-kb-row-main"><span class="m-kb-row-name">' + esc(d.title || '无标题文档') + '</span>' +
+        '<span class="m-kb-row-sub">' + esc(meta.filter(Boolean).join(' · ')) + '</span></span>' +
+        (d.star ? '<span class="m-kb-row-star">' + KB_IC.star + '</span>' : '') +
+        '<span class="m-kb-row-arrow">' + KB_IC.chevR + '</span></button>';
+    }
+    function mKbFolderRowsHTML(st, kbId, parentId, depth) {
+      var out = '';
+      mKbChildFolders(st, kbId, parentId).forEach(function (f) {
+        var open = st.openFolders ? st.openFolders[f.id] !== false : true;
+        var cnt = mKbFolderCount(st, kbId, f.id);
+        var pad = 10 + depth * 16;
+        out += '<button type="button" class="m-kb-row folder' + (open ? ' open' : '') + '" data-kb-fid="' + esc(f.id) + '" style="padding-left:' + pad + 'px">' +
+          '<span class="m-kb-row-chev">' + KB_IC.chevR + '</span>' +
+          '<span class="m-kb-row-ic folder">' + KB_IC.folder + '</span>' +
+          '<span class="m-kb-row-main"><span class="m-kb-row-name">' + esc(f.name || '未命名文件夹') + '</span></span>' +
+          '<span class="m-kb-row-count">' + cnt + ' 篇</span></button>';
+        if (open) {
+          out += mKbFolderRowsHTML(st, kbId, f.id, depth + 1);
+          var fdocs = mKbSortDocs(st, ((st.docs) || []).filter(function (d) { return d && !d.deleted && mKbOfDoc(st, d) === kbId && d.folderId === f.id; }));
+          out += fdocs.map(function (d) { return mKbDocRowHTML(d, depth + 1); }).join('');
+        }
+      });
+      return out;
+    }
+    function mKbHomeSig(st, kb) {
+      var docs = mKbDocs(st, kb.id), folders = mKbFolders(st, kb.id);
+      var fp = folders.map(function (f) { return [f.id, f.name, f.parentId || '', st.openFolders && st.openFolders[f.id] === false ? 0 : 1].join(','); }).join(';');
+      var dp = docs.map(function (d) { return [d.id, d.title || '', d.updated || 0, d.folderId || '', d.star ? 1 : 0, d.pinned ? 1 : 0, d.pinnedAt || 0, d.mode || ''].join(','); }).join(';');
+      return 'home|' + kb.id + '|' + kb.name + '|' + (kb.desc || '') + '|' + (kb.preset ? 1 : 0) + '|' + fp + '|' + dp;
+    }
+    function mKbHubSig(st) {
+      var parts = mKbList(st).map(function (kb) {
+        var docs = mKbDocs(st, kb.id), folders = mKbFolders(st, kb.id);
+        return [kb.id, kb.name || '', kb.desc || '', kb.preset ? 1 : 0, docs.length, folders.length, mKbLatest(st, kb.id, docs)].join(',');
+      });
+      return 'hub|' + (st.activeKbId || '') + '|' + (st.kbScopeAll ? 1 : 0) + '|' + parts.join(';');
+    }
+    function mKbViewActive() {
+      var st = mKbState();
+      return !!(st && (st.kbPage === 'kbhome' || st.kbPage === 'hub'));
+    }
+    function mKbRefreshSoon() {
+      if (mKbRefreshQueued) return;
+      mKbRefreshQueued = true;
+      setTimeout(function () {
+        mKbRefreshQueued = false;
+        try {
+          if (mScreen === 'notes' && mKbViewActive()) updateChrome();
+        } catch (e) { }
+      }, 24);
+    }
+    function mKbHomeHTML(st, kb) {
+      var docs = mKbDocs(st, kb.id), folders = mKbFolders(st, kb.id);
+      var latest = mKbLatest(st, kb.id, docs);
+      var toc = mKbFolderRowsHTML(st, kb.id, null, 0) +
+        mKbSortDocs(st, mKbRootDocs(st, kb.id, docs)).map(function (d) { return mKbDocRowHTML(d, 0); }).join('');
+      var recent = mKbRecentDocs(st, kb.id).slice(0, 5).map(function (d) { return mKbDocRowHTML(d, 0); }).join('');
+      return '<div class="m-kb-topline">' +
+          '<button type="button" class="m-kb-back" data-kb-act="exit">' + KB_IC.chevL + '<span>全部文档</span></button>' +
+          '<button type="button" class="m-kb-top-act" data-kb-act="settings">' + KB_IC.gear + '<span>设置</span></button>' +
+        '</div>' +
+        '<div class="m-kb-hero">' +
+          '<div class="m-kb-hero-head">' +
+            '<span class="m-kb-hero-ico">' + KB_IC.book + '</span>' +
+            '<div class="m-kb-hero-info">' +
+              '<div class="m-kb-hero-name"><span>' + esc(kb.name) + '</span>' + (kb.preset ? '<em class="m-kb-tag">预置</em>' : '') + '</div>' +
+              '<div class="m-kb-hero-desc">' + esc(kb.desc || '暂无简介') + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="m-kb-hero-meta"><span><b>' + docs.length + '</b> 篇文档</span><i></i><span><b>' + folders.length + '</b> 个文件夹</span>' + (latest ? '<i></i><span>最近更新 ' + esc(mKbFmt(latest)) + '</span>' : '') + '</div>' +
+          '<div class="m-kb-hero-acts">' +
+            '<button type="button" class="m-kb-btn primary" data-kb-act="new-doc">' + KB_IC.plus + '<span>新建文档</span></button>' +
+            '<button type="button" class="m-kb-btn" data-kb-act="new-folder">' + KB_IC.folderPlus + '<span>新建文件夹</span></button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="m-kb-sec">' +
+          '<div class="m-kb-sec-hd"><b>目录</b><span>' + docs.length + ' 篇</span></div>' +
+          '<div class="m-kb-list">' + ((docs.length || folders.length) ? toc : '<div class="m-kb-empty">这个知识库还是空的<br><span>点上方「新建文档」写第一篇</span></div>') + '</div>' +
+        '</div>' +
+        (docs.length > 1 ? '<div class="m-kb-sec"><div class="m-kb-sec-hd"><b>最近更新</b><span>最近 ' + Math.min(5, docs.length) + ' 篇</span></div><div class="m-kb-list">' + recent + '</div></div>' : '');
+    }
+    function mKbHubHTML(st) {
+      var kbs = mKbList(st);
+      var total = ((st.docs) || []).filter(function (d) { return d && !d.deleted; }).length;
+      var rows = kbs.map(function (kb) {
+        var docs = mKbDocs(st, kb.id), folders = mKbFolders(st, kb.id), latest = mKbLatest(st, kb.id, docs);
+        return '<div class="m-kb-hub-card" data-kb-open="' + esc(kb.id) + '" role="button" tabindex="0">' +
+          '<span class="m-kb-hub-ico">' + KB_IC.book + '</span>' +
+          '<div class="m-kb-hub-main">' +
+            '<div class="m-kb-hub-name"><span>' + esc(kb.name) + '</span>' + (kb.preset ? '<em class="m-kb-tag">预置</em>' : '') + '</div>' +
+            '<div class="m-kb-hub-desc">' + esc(kb.desc || '暂无简介') + '</div>' +
+            '<div class="m-kb-hub-meta">' + docs.length + ' 篇文档 · ' + folders.length + ' 个文件夹' + (latest ? ' · 更新于 ' + esc(mKbFmt(latest)) : '') + '</div>' +
+          '</div>' +
+          '<button type="button" class="m-kb-hub-more" data-kb-more="' + esc(kb.id) + '" aria-label="更多操作">' + KB_IC.more + '</button>' +
+        '</div>';
+      }).join('');
+      return '<div class="m-kb-topline">' +
+          '<button type="button" class="m-kb-back" data-kb-act="exit">' + KB_IC.chevL + '<span>全部文档</span></button>' +
+        '</div>' +
+        '<div class="m-kb-hub-sum"><span><b>' + kbs.length + '</b> 个知识库</span><i></i><span>共 <b>' + total + '</b> 篇文档</span></div>' +
+        '<button type="button" class="m-kb-btn primary m-kb-hub-new" data-kb-act="new-kb">' + KB_IC.plus + '<span>新建知识库</span></button>' +
+        '<div class="m-kb-hub-list">' + (rows || '<div class="m-kb-empty">还没有知识库</div>') + '</div>';
+    }
+    function renderMobileKbPage(force) {
+      var st = mKbState();
+      if (!st || !kbPageEl) return;
+      if (st.kbPage !== 'kbhome' && st.kbPage !== 'hub') { kbPageEl.innerHTML = ''; kbPageEl.__mSig = ''; return; }
+      var html = '', sig = '';
+      if (st.kbPage === 'hub') {
+        sig = mKbHubSig(st); html = mKbHubHTML(st);
+      } else {
+        var kb = mKbCurrent(st);
+        sig = mKbHomeSig(st, kb); html = mKbHomeHTML(st, kb);
+      }
+      if (!force && kbPageEl.__mSig === sig && kbPageEl.innerHTML) return;
+      kbPageEl.__mSig = sig;
+      kbPageEl.innerHTML = html;
+      kbPageEl.scrollTop = 0;
+    }
+    function mKbNavState(kbId, page, scopeAll) {
+      var st = mKbState(); if (!st) return false;
+      if (kbId && !mKbGet(st, kbId)) return false;
+      st.kbScopeAll = !!scopeAll;
+      if (kbId) st.activeKbId = kbId;
+      st.kbPage = page;
+      st.view = 'all'; st.tagFilter = '';
+      try { var si = $('#searchInput'); if (si) si.value = ''; } catch (e) { }
+      try { closeKbSwitcher(); } catch (e2) { }
+      mDocOpen = false; mDocKbOrigin = null;
+      try { persist(); } catch (e3) { }
+      try { renderSidebar(); } catch (e4) { }
+      try { renderCrumbs(); } catch (e5) { }
+      closeDrawer();
+      updateChrome();
+      if (page === 'doc') renderNotesHome(true);
+      else { renderMobileKbPage(true); haptic(5); }
+      return true;
+    }
+    function mKbEnterHome(kbId) { return mKbNavState(kbId, 'kbhome', false); }
+    function mKbOpenHub() { var st = mKbState(); if (!st) return; mKbNavState(st.activeKbId || 'kb_personal', 'hub', true); }
+    function mKbSetScope(kbId) {
+      var st = mKbState(); if (!st) return;
+      if (kbId === '__all__') { mKbNavState(st.activeKbId || 'kb_personal', 'doc', true); return; }
+      var kb = mKbGet(st, kbId); if (!kb) return;
+      if (!mKbDocs(st, kbId).length) { mKbNavState(kbId, 'kbhome', false); return; }
+      mKbNavState(kbId, 'doc', false);
+    }
+    function mKbExitToDocs() {
+      var st = mKbState(); if (!st) return;
+      st.kbPage = 'doc';
+      try { persist(); } catch (e) { }
+      try { renderSidebar(); } catch (e2) { }
+      try { renderCrumbs(); } catch (e3) { }
+      updateChrome();
+      renderNotesHome(true);
+      try { home.scrollTop = 0; } catch (e4) { }
+      haptic(4);
+    }
+    function mKbOpenDocFromPage(id, kbId) {
+      if (!id) return;
+      var st = mKbState(); if (!st) return;
+      mDocKbOrigin = { kbScopeAll: !!st.kbScopeAll, activeKbId: kbId || st.activeKbId || 'kb_personal', kbPage: st.kbPage === 'hub' ? 'hub' : 'kbhome' };
+      mReturnView = null;
+      mDocOpen = true; mEditNext = false; mDocEditing = false;
+      safe(function () { openDoc(id, { allowDeleted: true, force: true }); });
+      closeDrawer();
+      updateChrome();
+      haptic(6);
+    }
+    function mKbNewFolderInline(kbId) {
+      var st = mKbState(); if (!st) return;
+      var kb = mKbGet(st, kbId); if (!kb) return;
+      safe(function () {
+        askText({ title: '新建文件夹 · ' + kb.name, placeholder: '例如：工作台 / 读书笔记', ok: '创建' }).then(function (name) {
+          name = String(name || '').trim(); if (!name) return;
+          var nid = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+          try { if (typeof uid === 'function') nid = uid('f'); } catch (e) { }
+          st.folders = Array.isArray(st.folders) ? st.folders : [];
+          st.folders.push({ id: nid, name: name, parentId: null, kbId: kbId });
+          st.openFolders = st.openFolders || {}; st.openFolders[nid] = true;
+          try { persist(); } catch (e2) { }
+          try { renderSidebar(); } catch (e3) { }
+          renderMobileKbPage(true);
+          try { toast('文件夹已创建'); } catch (e4) { }
+          haptic(8);
+        });
+      });
+    }
+    function mKbOpenActionSheet(kbId) {
+      var st = mKbState(); var kb = mKbGet(st, kbId); if (!kb) return;
+      var item = function (act, ico, label, danger) {
+        return '<button type="button" class="m-sheet-item' + (danger ? ' danger' : '') + '" data-kb-sheet="' + act + '"><span class="m-si-ico">' + ico + '</span><span>' + label + '</span></button>';
+      };
+      var html = '<div class="m-sheet-head">' + esc(kb.name) + '</div>' +
+        item('home', KB_IC.book, '知识库首页') +
+        item('docs', KB_IC.doc, '查看全部文档') +
+        item('newdoc', KB_IC.plus, '新建文档') +
+        item('settings', KB_IC.gear, '知识库设置') +
+        (!kb.preset ? item('delete', KB_IC.trash, '删除知识库', true) : '') +
+        '<button type="button" class="m-sheet-cancel" data-close>取消</button>';
+      var mask = openSheetShell('mSheet', html);
+      mask.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-kb-sheet]'); if (!b) return;
+        var act = b.dataset.kbSheet;
+        closeSheet();
+        haptic(6);
+        setTimeout(function () {
+          if (act === 'home') { mKbEnterHome(kbId); return; }
+          if (act === 'docs') { mKbSetScope(kbId); return; }
+          if (act === 'newdoc') {
+            safe(function () { newDoc(null, kbId); });
+            mDocKbOrigin = null; mDocOpen = true; mEditNext = true; mReturnView = null;
+            closeDrawer(); updateChrome();
+            return;
+          }
+          if (act === 'settings') { safe(function () { if (typeof openKbSettings === 'function') openKbSettings(kbId); }); return; }
+          if (act === 'delete') { safe(function () { if (typeof deleteKb === 'function') deleteKb(kbId); }); return; }
+        }, 50);
+      });
+    }
+    if (kbPageEl) {
+      kbPageEl.addEventListener('click', function (e) {
+        var t = e.target;
+        if (!t || !t.closest) return;
+        var st = mKbState(); if (!st) return;
+        var more = t.closest('[data-kb-more]');
+        if (more) { e.preventDefault(); e.stopPropagation(); haptic(6); mKbOpenActionSheet(more.dataset.kbMore); return; }
+        var open = t.closest('[data-kb-open]');
+        if (open) {
+          if (t.closest('button') && !t.closest('[data-kb-open]')) return;
+          haptic(5); mKbEnterHome(open.dataset.kbOpen); return;
+        }
+        var actEl = t.closest('[data-kb-act]');
+        if (actEl) {
+          var act = actEl.dataset.kbAct;
+          if (act === 'exit') { mKbExitToDocs(); return; }
+          if (act === 'new-kb') { haptic(6); safe(function () { if (typeof newKbModal === 'function') newKbModal(); }); return; }
+          if (act === 'settings') { var kb0 = mKbCurrent(st); haptic(6); if (kb0) safe(function () { if (typeof openKbSettings === 'function') openKbSettings(kb0.id); }); return; }
+          if (act === 'new-doc') {
+            var kb1 = mKbCurrent(st); if (!kb1) return;
+            haptic(6); mDocKbOrigin = null; mDocOpen = true; mEditNext = true; mReturnView = null;
+            safe(function () { newDoc(null, kb1.id); });
+            updateChrome();
+            setTimeout(function () { var ti = $('#docTitle'); if (ti && mScreen === 'doc') { try { ti.focus(); } catch (err) { } } }, 120);
+            return;
+          }
+          if (act === 'new-folder') {
+            var kb2 = mKbCurrent(st); if (!kb2) return;
+            haptic(6); mKbNewFolderInline(kb2.id); return;
+          }
+          return;
+        }
+        var frow = t.closest('[data-kb-fid]');
+        if (frow) {
+          var fid = frow.dataset.kbFid;
+          st.openFolders = st.openFolders || {};
+          st.openFolders[fid] = st.openFolders[fid] === false;
+          try { persist(); } catch (e2) { }
+          renderMobileKbPage(true);
+          haptic(4);
+          return;
+        }
+        var drow = t.closest('[data-kb-doc]');
+        if (drow) { mKbOpenDocFromPage(drow.dataset.kbDoc, mKbCurrent(st).id); return; }
+      });
+    }
+    // 知识库栏 / 切换浮层：手机端接管交互，切换知识库后停留在知识库内查看列表，不自动打开文档
+    document.addEventListener('click', function (e) {
+      var t = e.target; if (!t || !t.closest) return;
+      var side = t.closest('.sidebar'); if (!side) return;
+      var homeBtn = t.closest('#kbBarHome');
+      if (homeBtn) {
+        e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+        var st = mKbState(); if (!st) return;
+        haptic(6);
+        if (st.kbScopeAll) mKbOpenHub(); else mKbEnterHome(mKbCurrent(st).id);
+        return;
+      }
+      var item = t.closest('.kb-sw-item');
+      if (item) {
+        e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+        haptic(6); mKbSetScope(item.dataset.kb);
+        return;
+      }
+      var foot = t.closest('#kbSwitchPop [data-sw-act]');
+      if (foot && foot.dataset.swAct === 'all') {
+        e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+        haptic(6); mKbOpenHub();
+        return;
+      }
+      // 侧栏知识库分组（与工作区一致的折叠样式）
+      var kbHd = t.closest('.m-kb-group .nav-group-hd');
+      if (kbHd) {
+        e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+        var grp = kbHd.closest('.m-kb-group');
+        var next = !(grp && grp.classList.contains('collapsed'));
+        try { localStorage.setItem('m_kb_nav_collapsed', next ? '1' : '0'); } catch (er) { }
+        if (grp) grp.classList.toggle('collapsed', next);
+        var tg = kbHd.querySelector('.ng-toggle');
+        if (tg) tg.setAttribute('aria-label', next ? '展开栏目' : '收起栏目');
+        renderMobileKbNav(true);
+        haptic(4);
+        return;
+      }
+      var kbBtn = t.closest('.m-kb-nav-item');
+      if (kbBtn) {
+        e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+        var kid = kbBtn.dataset.mkbScope;
+        if (kid) { haptic(6); mKbSetScope(kid); }
+        return;
+      }
+      var kbAct = t.closest('.m-kb-nav-act');
+      if (kbAct) {
+        e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+        var act = kbAct.dataset.mkbAct;
+        if (act === 'hub') { haptic(6); mKbOpenHub(); return; }
+        if (act === 'new') {
+          haptic(6); closeDrawer();
+          setTimeout(function () { safe(function () { if (typeof newKbModal === 'function') newKbModal(); }); }, 80);
+          return;
+        }
+      }
+    }, true);
+    /* 侧栏「知识库」分组：不占顶部旧栏，和「工作区」保持相同的分组折叠样式 */
+    function mKbNavCollapsed() { try { return localStorage.getItem('m_kb_nav_collapsed') === '1'; } catch (e) { return false; } }
+    var KB_NAV_BOOK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H19v15H5.5A1.5 1.5 0 0 0 4 20.5z"/><path d="M8 8h6M8 11.5h4"/></svg>';
+    function renderMobileKbNav(force) {
+      var st = mKbState(); if (!st) return;
+      var sbNav = $('.sidebar .sb-nav'); if (!sbNav) return;
+      var grp = sbNav.querySelector('.m-kb-group');
+      if (!grp) {
+        grp = document.createElement('div');
+        grp.className = 'nav-group m-kb-group';
+        grp.dataset.group = 'kb';
+        var first = sbNav.querySelector('.nav-group');
+        sbNav.insertBefore(grp, first || sbNav.firstChild);
+      }
+      var collapsed = mKbNavCollapsed();
+      grp.classList.toggle('collapsed', collapsed);
+      var kbs = mKbList(st);
+      var hubActive = !!(st.kbScopeAll || st.kbPage === 'hub');
+      var rows = kbs.map(function (kb) {
+        var active = !hubActive && String(st.activeKbId || 'kb_personal') === String(kb.id);
+        var cnt = mKbDocs(st, kb.id).length;
+        return '<button type="button" class="nav-item m-kb-nav-item' + (active ? ' active' : '') + '" data-mkb-scope="' + esc(kb.id) + '">' +
+          '<span class="m-kb-nav-ic">' + KB_NAV_BOOK + '</span>' +
+          '<span class="m-kb-nav-name">' + esc(kb.name || '未命名知识库') + '</span>' +
+          '<span class="m-kb-nav-count">' + cnt + '</span></button>';
+      }).join('');
+      var sig = [collapsed ? '1' : '0', hubActive ? '1' : '0', rows].join('|');
+      if (!force && grp.__mKbSig === sig) return;
+      grp.__mKbSig = sig;
+      grp.innerHTML =
+        '<div class="nav-group-hd"><span class="ng-arrow"></span>知识库' +
+          '<button type="button" class="ng-toggle" aria-label="' + (collapsed ? '展开栏目' : '收起栏目') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button></div>' +
+        '<div class="nav-group-body">' +
+          '<div class="m-kb-nav-list">' + rows + '</div>' +
+          '<div class="m-kb-nav-actions">' +
+            '<button type="button" class="m-kb-nav-act" data-mkb-act="new"><span class="m-kb-nav-act-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>新建知识库</button>' +
+            '<button type="button" class="m-kb-nav-act' + (hubActive ? ' active' : '') + '" data-mkb-act="hub"><span class="m-kb-nav-act-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6.2" height="6.2" rx="1.4"/><rect x="13.8" y="4" width="6.2" height="6.2" rx="1.4"/><rect x="4" y="13.8" width="6.2" height="6.2" rx="1.4"/><rect x="13.8" y="13.8" width="6.2" height="6.2" rx="1.4"/></svg></span>全部知识库</button>' +
+          '</div>' +
+        '</div>';
+    }
+    // 原生侧栏重绘（新建文件夹 / 知识库改名 / 删除等）后，同步刷新手机知识库页与知识库分组
+    (function wrapKbRenderSidebar() {
+      if (typeof window.renderSidebar !== 'function' || window.renderSidebar.__mKbWrapped) return;
+      var orig = window.renderSidebar;
+      var wrapped = function () {
+        var r = orig.apply(this, arguments);
+        try { renderMobileKbNav(); } catch (e0) { }
+        try { if (mKbViewActive()) mKbRefreshSoon(); } catch (e) { }
+        return r;
+      };
+      wrapped.__mKbWrapped = true;
+      window.renderSidebar = wrapped;
+    })();
+    // 新建知识库（弹窗确认）后，手机端直接进入新知识库的「使用说明」阅读页
+    (function wrapKbEnterKb() {
+      if (typeof window.enterKb !== 'function' || window.enterKb.__mKbWrapped) return;
+      var orig = window.enterKb;
+      var wrapped = function (kbId, opts) {
+        var r = orig.apply(this, arguments);
+        try {
+          var st = mKbState();
+          var aid = (typeof activeDocId !== 'undefined') ? activeDocId : '';
+          if (st && st.kbPage === 'doc' && aid && opts && opts.docId && String(aid) === String(opts.docId)) {
+            mDocKbOrigin = null; mDocOpen = true; mEditNext = false; mReturnView = null;
+            closeDrawer(); updateChrome();
+          } else if (st && mKbViewActive()) { mKbRefreshSoon(); }
+        } catch (e) { }
+        return r;
+      };
+      wrapped.__mKbWrapped = true;
+      window.enterKb = wrapped;
+    })();
+    // 关闭弹窗（编辑知识库等）后刷新知识库页
+    (function watchKbModalClose() {
+      var mm = $('#modalMask');
+      if (!mm || mm.__mKbObs || !window.MutationObserver) return;
+      mm.__mKbObs = true;
+      new MutationObserver(function () {
+        if (!mm.classList.contains('show') && mKbViewActive()) mKbRefreshSoon();
+      }).observe(mm, { attributes: true, attributeFilter: ['class'] });
+    })();
+
     /* ---------- 抽屉 / 大纲 ---------- */
     function openDrawer() { root.classList.add('m-drawer-open'); root.classList.remove('m-drawer-dragging'); root.style.removeProperty('--m-drawer-x'); root.style.removeProperty('--m-drawer-scrim'); haptic(8); }
     function closeDrawer() { root.classList.remove('m-drawer-open', 'm-drawer-dragging'); root.style.removeProperty('--m-drawer-x'); root.style.removeProperty('--m-drawer-scrim'); }
@@ -1092,6 +1930,57 @@
       }).observe(outlineEl, { attributes: true, attributeFilter: ['class'] });
     }
     if (outlineEl && outlineEl.classList.contains('show')) closeOutline();
+
+    /* ---------- 右侧标签面板：全部标签 + 对应文档数量 ---------- */
+    function closeMobileTagPanel() {
+      if (typeof window.closeTagPanel === 'function') {
+        try { window.closeTagPanel(); } catch (e) { }
+      } else {
+        var p0 = $('#tagPanel'); if (p0) p0.classList.remove('show');
+        var m0 = $('.main'); if (m0) m0.classList.remove('tag-panel-open');
+      }
+      root.classList.remove('m-tag-panel-open');
+    }
+    function openMobileTagPanel() {
+      if (typeof window.openTagPanel === 'function') {
+        try { window.openTagPanel(); return; } catch (e) { }
+      }
+      var p1 = $('#tagPanel'); if (p1) p1.classList.add('show');
+      root.classList.add('m-tag-panel-open');
+    }
+    var tagPanelEl = $('#tagPanel');
+    if (tagPanelEl) {
+      var tagPanelWasOpen = tagPanelEl.classList.contains('show');
+      if (tagPanelWasOpen) root.classList.add('m-tag-panel-open');
+      new MutationObserver(function () {
+        var open = tagPanelEl.classList.contains('show');
+        root.classList.toggle('m-tag-panel-open', open);
+        if (tagPanelWasOpen && !open) {
+          safe(function () { updateChrome(); });
+          safe(function () { if (mScreen === 'notes') renderNotesHome(true); });
+        }
+        tagPanelWasOpen = open;
+      }).observe(tagPanelEl, { attributes: true, attributeFilter: ['class'] });
+      var tagPanelListEl = $('#tagPanelList');
+      if (tagPanelListEl && !tagPanelListEl.__mTagTap) {
+        tagPanelListEl.__mTagTap = true;
+        // 捕获阶段接管点击，避免桌面端 onclick 先执行后又在移动端重复刷新
+        tagPanelListEl.addEventListener('click', function (e) {
+          var it = e.target && e.target.closest ? e.target.closest('[data-tag-panel]') : null;
+          if (!it) return;
+          e.preventDefault(); e.stopPropagation();
+          var stTag = stateRef(); if (!stTag) return;
+          var tg = it.getAttribute('data-tag-panel') || '';
+          stTag.tagFilter = stTag.tagFilter === tg ? '' : tg;
+          stTag.view = stTag.tagFilter ? 'tags' : 'all';
+          safe(function () { renderSidebar(); });
+          safe(function () { if (mScreen === 'notes') renderNotesHome(true); });
+          safe(function () { updateChrome(); });
+          closeMobileTagPanel();
+          haptic(5);
+        }, true);
+      }
+    }
 
     /* ---------- 文档操作面板 ---------- */
     function closeSheet() {
@@ -1169,16 +2058,39 @@
               askText({ title: '重命名文档', value: cur.title || '', ok: '保存' }).then(function (v) {
                 if (v === null || !String(v).trim()) return;
                 cur.title = String(v).trim();
+                cur.updated = Date.now();
                 try { if ((cur.mode === 'mindnote' || cur.mode === 'board') && typeof syncStudioTitle === 'function') syncStudioTitle(cur); } catch (err) { }
+                try { if (typeof titleSaveTimer !== 'undefined' && titleSaveTimer) { clearTimeout(titleSaveTimer); titleSaveTimer = null; } } catch (err) { }
                 var ti = $('#docTitle'); if (ti) ti.value = cur.title;
-                persist(); renderCrumbs(); renderSidebar();
+                persist();
+                try { renderCrumbs(); } catch (err) { }
+                try {
+                  // 只更新标题相关节点，不在改名后整棵重建侧边栏（减少大列表重绘与内存抖动）
+                  var row = document.querySelector('.doc-item[data-id="' + cur.id + '"] .dtitle');
+                  if (row) row.textContent = cur.title || '无标题文档';
+                  var stamp = $('#docMeta .meta-info-row span');
+                  if (stamp && typeof fmtTime === 'function') stamp.textContent = '更新于 ' + fmtTime(cur.updated);
+                  updateChrome();
+                } catch (err) { }
               });
             });
           } else if (act === 'move') {
             safe(function () {
-              pickFolder(cur.folderId).then(function (fid) {
-                if (fid === undefined) return;
-                cur.folderId = fid; persist(); renderSidebar(); renderCrumbs();
+              var fromKb = (typeof docKbId === 'function') ? docKbId(cur) : (cur.kbId || 'kb_personal');
+              pickFolder(cur.folderId || null, { kbId: fromKb }).then(function (res) {
+                if (!res) return;
+                var targetFid = res.folderId || null;
+                if ((res.kbId || fromKb) === fromKb && targetFid === (cur.folderId || null)) return;
+                cur.kbId = res.kbId || fromKb;
+                cur.folderId = targetFid;
+                if (cur.id === activeDocId && !state.kbScopeAll) { state.activeKbId = cur.kbId; state.kbPage = 'doc'; }
+                if (targetFid) state.openFolders[targetFid] = true;
+                persist(); renderSidebar(); renderCrumbs();
+                var kbName = '';
+                try { var kb = kbById(cur.kbId); kbName = kb ? kb.name : ''; } catch (e2) { }
+                var fName = '';
+                if (targetFid) { try { fName = folderName(targetFid); } catch (e3) { } }
+                try { toast('已移动到「' + (kbName || '知识库') + ' / ' + (fName || '根目录') + '」'); } catch (e4) { }
               });
             });
           } else if (act === 'copy') {
@@ -2067,7 +2979,7 @@
         }
       }
     }
-    var MOBILE_WEB_BUILD = { code: 10200, name: 'v1.2.0' };
+    var MOBILE_WEB_BUILD = { code: 10300, name: 'v1.3.0' };
     /* 开源版：检查更新走 GitHub Release（不依赖用户的 OSS 配置）
        - 页面包热更新：Release 中的 cloudcat-notes-<tag>-web.zip（免重装 APK）
        - APK 更新：Release 中的 cloudcat-notes-<tag>-android.apk（应用内下载后交给系统安装器）
@@ -2089,6 +3001,8 @@
     }
     function updateAssetUrl(a) { return String((a && (a.browser_download_url || a.url)) || ''); }
     function updateAssetSha(a) { return String((a && a.digest) || '').replace(/^sha256:/i, '').toLowerCase(); }
+
+      var MOBILE_UPDATE_NOTE = '同步本地版最新能力并按开源版规范适配：知识库、项目需求看板、需求负责人四类角色、系统日历提醒、设置中心改版、同步与编辑器修复；保留示例数据开关与检查更新。';
     function hostAppInfo() {
       var b = bridge();
       if (!b || typeof b.getAppVersionInfo !== 'function') return null;
@@ -2332,6 +3246,15 @@
         if (h && String(h.textContent || '').trim() === '关于') about = sec;
       });
       if (!about) return;
+      var cl = about.querySelector('details.changelog');
+      if (cl && !cl.querySelector('[data-mver="' + MOBILE_WEB_BUILD.name + '"]')) {
+        var clItem = document.createElement('div');
+        clItem.className = 'cl-item';
+        clItem.setAttribute('data-mver', MOBILE_WEB_BUILD.name);
+        clItem.innerHTML = '<b>' + (/^v/i.test(MOBILE_WEB_BUILD.name) ? MOBILE_WEB_BUILD.name : 'V' + MOBILE_WEB_BUILD.name) + '</b><span>' + MOBILE_UPDATE_NOTE + '</span>';
+        var firstCl = cl.querySelector('.cl-item');
+        if (firstCl && firstCl.parentNode === cl) cl.insertBefore(clItem, firstCl); else cl.appendChild(clItem);
+      }
       var row = about.querySelector('#mSetUpdateRow');
       if (!row) {
         row = document.createElement('div');
@@ -2368,6 +3291,13 @@
       try { localStorage.setItem('m_nav_glass', on ? '1' : '0'); } catch (e) { }
       root.dataset.navGlass = on ? '1' : '0';
     }
+    function scrollHideTopbarOn() { try { return localStorage.getItem('m_hide_topbar_on_scroll') !== '0'; } catch (e) { return true; } }
+    function setScrollHideTopbar(on) {
+      try { localStorage.setItem('m_hide_topbar_on_scroll', on ? '1' : '0'); } catch (e) { }
+      root.dataset.hideTopbar = on ? '1' : '0';
+      if (!on) showTopbar();
+    }
+    function showTopbar() { try { root.classList.remove('m-topbar-hidden'); } catch (e) { } }
     function injectMobileAppearanceRow(box) {
       var body = box.querySelector('.set-body'); if (!body) return;
       var appearance = null;
@@ -2389,10 +3319,23 @@
       }
       var sw = $('#mSetNavGlassSw', row);
       if (sw) sw.checked = navGlassOn();
+      var row2 = appearance.querySelector('#mSetScrollHideRow');
+      if (!row2) {
+        row2 = document.createElement('div');
+        row2.className = 'set-row';
+        row2.id = 'mSetScrollHideRow';
+        row2.innerHTML = '<div class="st"><b>上滑隐藏标题栏</b><span>向上滑动页面时收起顶部标题栏，增加可视空间</span></div>' +
+          '<label class="sw"><input type="checkbox" id="mSetScrollHideSw"><i></i></label>';
+        appearance.appendChild(row2);
+        var sw02 = $('#mSetScrollHideSw', row2);
+        if (sw02) sw02.addEventListener('change', function () { setScrollHideTopbar(!!sw02.checked); haptic(6); });
+      }
+      var sw2 = $('#mSetScrollHideSw', row2);
+      if (sw2) sw2.checked = scrollHideTopbarOn();
     }
     /* ---------- 移动端设置页：卡片分组列表 + 二级设置页 ---------- */
-    var M_SET_PAGE_LABEL = { profile: '个人中心', appearance: '外观', features: '功能', tabs: '底部功能', paste: '粘贴', sync: '手机同步', storage: '数据与存储', about: '关于云猫笔记' };
-    var M_SET_PAGE_SEC = { profile: '个人中心', appearance: '外观', features: '功能', paste: '粘贴', sync: '手机同步', storage: '数据占用', about: '关于' };
+    var M_SET_PAGE_LABEL = { profile: '个人中心', kb: '知识库', appearance: '外观', features: '功能', tabs: '底部功能', paste: '粘贴', sync: '手机同步', storage: '数据与存储', about: '关于云猫笔记' };
+    var M_SET_PAGE_SEC = { profile: '个人中心', kb: '知识库', appearance: '外观', features: '功能', paste: '粘贴', sync: '手机同步', storage: '数据占用', about: '关于' };
     var M_SET_TAB_META = [
       { key: 'notes', label: '笔记', desc: '记录与整理日常笔记' },
       { key: 'memo', label: '小记', desc: '随手记下灵感与碎片' },
@@ -2401,11 +3344,13 @@
       { key: 'projects', label: '项目', desc: '跟踪项目与需求进度' },
       { key: 'contacts', label: '联系人', desc: '管理联系人与分组' }
     ];
+    var M_SET_MINE_META = { key: 'mine', label: '我的', desc: '固定在最后，点击打开设置' };
     var M_SET_ICONS = {
       close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
       back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
       chev: '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
       palette: '<svg viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 2-.8 2-1.9 0-.6-.3-1-.6-1.4-.3-.4-.5-.8-.5-1.3 0-1 .8-1.8 1.8-1.8h1.6a4.2 4.2 0 0 0 4.2-4.2c0-3.8-3.8-6.4-8.5-6.4z"/><circle cx="7.8" cy="11" r="1"/><circle cx="10.2" cy="7.6" r="1"/><circle cx="14.4" cy="7.4" r="1"/></svg>',
+      book: '<svg viewBox="0 0 24 24"><path d="M4.5 5.2A2.2 2.2 0 0 1 6.7 3H19v15.2H6.7a2.2 2.2 0 0 0-2.2 2.2z"/><path d="M4.5 18.4A2.2 2.2 0 0 1 6.7 16H19"/><path d="M9 7.6h5.5M9 11h3.5"/></svg>',
       grid: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.7"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.7"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.7"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.7"/></svg>',
       modules: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="4.2" rx="1.8"/><rect x="4" y="10.2" width="10.5" height="4.2" rx="1.8"/><rect x="4" y="16.4" width="13" height="4.2" rx="1.8"/><circle cx="18.5" cy="12.3" r="1.3"/><circle cx="19.2" cy="18.5" r="1.3"/></svg>',
       paste: '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="12" height="15" rx="2"/><path d="M9.2 5V3.8h5.6V5M9 11h6M9 14.6h4"/></svg>',
@@ -2464,7 +3409,8 @@
         }
         var groups = [
           { title: '', items: [
-            { page: 'appearance', label: '外观', desc: '主题、字号与毛玻璃底栏', icon: 'palette' },
+            { page: 'kb', label: '知识库', desc: '管理知识库、新建与删除', icon: 'book' },
+            { page: 'appearance', label: '外观', desc: '主题、字号、底栏与滑动隐藏标题栏', icon: 'palette' },
             { page: 'features', label: '功能', desc: '小记、待办、日程、项目等模块', icon: 'grid' },
             { page: 'tabs', label: '底部功能', desc: '自定义底部导航与排序', icon: 'modules' },
             { page: 'paste', label: '粘贴', desc: '外部图片压缩与画质', icon: 'paste' }
@@ -2509,36 +3455,79 @@
         titleEl.textContent = M_SET_PAGE_LABEL[page] || '设置';
         backBtn.innerHTML = M_SET_ICONS.back; backBtn.setAttribute('aria-label', '返回');
         scrollEl.scrollTop = 0;
+        if (page === 'kb') enhanceKbSettingsPage(sec);
         haptic(4);
       }
+      function enhanceKbSettingsPage(sec) {
+        if (!sec || sec.__mKbEnhanced) return;
+        sec.__mKbEnhanced = true;
+        var list = $('#kbMgrList', sec);
+        if (list) list.classList.add('m-kb-mgr-list');
+        var btn = $('#setNewKb', sec);
+        if (btn) {
+          var row = btn.closest('.set-row');
+          if (row) {
+            row.classList.add('m-kb-set-newrow');
+            row.addEventListener('click', function (e) {
+              if (e.target && e.target.closest && e.target.closest('button')) return;
+              try { btn.click(); } catch (err) { }
+            });
+          }
+        }
+      }
+      // 设置内「新建知识库」/ 编辑知识库来源标记（供取消/保存后回到知识库设置页）
+      subBody.addEventListener('click', function (e) {
+        if (!e.target || !e.target.closest) return;
+        if (e.target.closest('#setNewKb')) window.__mKbNewFromSettings = true;
+        var krow = e.target.closest('.kb-mgr-row[data-set-kb]');
+        if (krow) {
+          window.__mKbSettingsReturn = true;
+          clearTimeout(window.__mKbSettingsReturnTimer);
+          window.__mKbSettingsReturnTimer = setTimeout(function () { window.__mKbSettingsReturn = false; }, 1600);
+        }
+      }, true);
       function tabsIcon(key) { return tabMiniSvg(key); }
-      function btRow(t, enabledList) {
+      function btRow(t) {
         var isNote = t.key === 'notes';
+        var isMine = t.key === 'mine';
         var op = isNote
           ? '<span class="m-bt-op locked" aria-label="固定第一位">' + M_SET_ICONS.lock + '</span>'
-          : '<button type="button" class="m-bt-op minus" data-bt-remove="' + t.key + '" aria-label="移除' + t.label + '">' + M_SET_ICONS.minus + '</button>';
-        var drag = isNote ? '<span class="m-bt-drag static"></span>' : '<span class="m-bt-drag" data-bt-drag="1" aria-label="拖动排序">' + M_SET_ICONS.drag + '</span>';
+          : isMine
+            ? '<button type="button" class="m-bt-op minus" data-bt-remove-mine="1" aria-label="停用我的">' + M_SET_ICONS.minus + '</button>'
+            : '<button type="button" class="m-bt-op minus" data-bt-remove="' + t.key + '" aria-label="移除' + t.label + '">' + M_SET_ICONS.minus + '</button>';
+        var drag = isNote
+          ? '<span class="m-bt-drag static" aria-label="固定第一位"></span>'
+          : isMine
+            ? '<span class="m-bt-drag static" aria-label="固定在最后">' + M_SET_ICONS.lock + '</span>'
+            : '<span class="m-bt-drag" data-bt-drag="1" aria-label="拖动排序">' + M_SET_ICONS.drag + '</span>';
         return '<div class="m-bt-row" data-tab="' + t.key + '">' + op +
           '<span class="m-bt-ico">' + tabsIcon(t.key) + '</span>' +
           '<span class="m-bt-info"><b>' + t.label + '</b><em>' + t.desc + '</em></span>' + drag + '</div>';
       }
-      function btAddRow(t) {
+      function btAddRow(t, isMine) {
+        var addAttr = isMine ? 'data-bt-add-mine="1"' : 'data-bt-add="' + t.key + '"';
+        var addLabel = isMine ? '启用我的' : '添加' + t.label;
         return '<div class="m-bt-row" data-tab="' + t.key + '">' +
-          '<button type="button" class="m-bt-op plus" data-bt-add="' + t.key + '" aria-label="添加' + t.label + '">' + M_SET_ICONS.plus + '</button>' +
+          '<button type="button" class="m-bt-op plus" ' + addAttr + ' aria-label="' + addLabel + '">' + M_SET_ICONS.plus + '</button>' +
           '<span class="m-bt-ico">' + tabsIcon(t.key) + '</span>' +
           '<span class="m-bt-info"><b>' + t.label + '</b><em>' + t.desc + '</em></span>' +
           '<span class="m-bt-drag static">' + M_SET_ICONS.drag + '</span></div>';
       }
       function renderTabsEditor() {
         var enabled = window.__mBottomTabsGet ? window.__mBottomTabsGet() : ['notes', 'memo', 'schedule', 'todo', 'projects'];
+        var mineOn = !!(window.__mBottomTabsMineGet && window.__mBottomTabsMineGet());
         var enabledSet = {};
         enabled.forEach(function (k) { enabledSet[k] = 1; });
         var on = enabled.map(function (k) { var m = M_SET_TAB_META.filter(function (x) { return x.key === k; })[0]; return m || { key: k, label: k, desc: '' }; });
         var off = M_SET_TAB_META.filter(function (x) { return !enabledSet[x.key]; });
-        var html = '<div class="m-bt-cap">已启用 · 拖动右侧手柄调整顺序</div>' +
-          '<div class="m-bt-card" id="mBtEnabled">' + on.map(function (t) { return btRow(t, enabled); }).join('') + '</div>';
-        if (off.length) html += '<div class="m-bt-cap">未启用</div><div class="m-bt-card" id="mBtDisabled">' + off.map(btAddRow).join('') + '</div>';
-        html += '<div class="m-bt-tip">' + M_SET_ICONS.info + '<span>至少保留 4 个；超过 5 个时，第 5 个及之后收进「更多」</span></div>';
+        var html = '<div class="m-bt-cap">已启用 · 拖动右侧手柄调整顺序（固定项除外）</div>' +
+          '<div class="m-bt-card" id="mBtEnabled">' + on.map(function (t) { return btRow(t); }).join('') +
+          (mineOn ? btRow(M_SET_MINE_META) : '') + '</div>';
+        if (!mineOn) off = off.concat([M_SET_MINE_META]);
+        if (off.length) html += '<div class="m-bt-cap">未启用</div><div class="m-bt-card" id="mBtDisabled">' +
+          off.map(function (t) { return btAddRow(t, t.key === 'mine'); }).join('') + '</div>';
+        var tip = '至少保留 4 个功能；「我的」不参与排序，固定在最后；底栏最多展示 5 项，超过 5 项时第 5 项及之后（含「我的」）收进「更多」';
+        html += '<div class="m-bt-tip">' + M_SET_ICONS.info + '<span>' + tip + '</span></div>';
         subBody.innerHTML = html;
       }
       function openTabsPage() {
@@ -2554,6 +3543,16 @@
       }
       subBody.addEventListener('click', function (e) {
         if (curPage !== 'tabs') return;
+        var rmMine = e.target.closest('[data-bt-remove-mine]');
+        if (rmMine) {
+          if (window.__mBottomTabsMineSet) window.__mBottomTabsMineSet(false);
+          renderTabsEditor(); haptic(6); return;
+        }
+        var addMine = e.target.closest('[data-bt-add-mine]');
+        if (addMine) {
+          if (window.__mBottomTabsMineSet) window.__mBottomTabsMineSet(true);
+          renderTabsEditor(); haptic(6); return;
+        }
         var rm = e.target.closest('[data-bt-remove]');
         if (rm) {
           var k = rm.dataset.btRemove, list = window.__mBottomTabsGet();
@@ -2574,7 +3573,7 @@
         if (!btDrag) return;
         var card = btDrag.card, row = btDrag.row;
         row.classList.remove('dragging');
-        var enabledOrder = $$('.m-bt-row', card).map(function (r) { return r.dataset.tab; });
+        var enabledOrder = $$('.m-bt-row', card).map(function (r) { return r.dataset.tab; }).filter(function (k) { return k !== 'mine'; });
         btDrag = null;
         window.__mBottomTabsSet(enabledOrder);
         renderTabsEditor();
@@ -2582,7 +3581,7 @@
       subBody.addEventListener('pointerdown', function (e) {
         if (curPage !== 'tabs') return;
         var h = e.target.closest('[data-bt-drag]'); if (!h || h.classList.contains('static')) return;
-        var row = h.closest('.m-bt-row'); if (!row || row.dataset.tab === 'notes') return;
+        var row = h.closest('.m-bt-row'); if (!row || row.dataset.tab === 'notes' || row.dataset.tab === 'mine') return;
         e.preventDefault();
         btDrag = { row: row, card: row.parentElement };
         row.classList.add('dragging');
@@ -2593,7 +3592,7 @@
         e.preventDefault();
         var el = document.elementFromPoint(e.clientX, e.clientY);
         var over = el && el.closest ? el.closest('.m-bt-row') : null;
-        if (!over || over === btDrag.row || over.parentElement !== btDrag.card || over.dataset.tab === 'notes') return;
+        if (!over || over === btDrag.row || over.parentElement !== btDrag.card || over.dataset.tab === 'notes' || over.dataset.tab === 'mine') return;
         var rect = over.getBoundingClientRect();
         btDrag.card.insertBefore(btDrag.row, e.clientY > rect.top + rect.height / 2 ? over.nextSibling : over);
       });
@@ -2694,11 +3693,61 @@
       try { buildMobileSettingsShell(box); } catch (e) { }
     }
     function installMobileSettingsHook() {
+      // 记录知识库编辑弹窗来源：保存 / 取消后回到设置的「知识库」页，而不是设置首页
+      if (typeof window.openKbSettings === 'function' && !window.openKbSettings.__mSyncWrapped) {
+        var origKbSet = window.openKbSettings;
+        var wrappedKbSet = function (kbId, opts) {
+          if (opts && opts.fromSettings) {
+            window.__mKbSettingsReturn = true;
+            clearTimeout(window.__mKbSettingsReturnTimer);
+            window.__mKbSettingsReturnTimer = setTimeout(function () { window.__mKbSettingsReturn = false; }, 1600);
+          }
+          return origKbSet.apply(this, arguments);
+        };
+        wrappedKbSet.__mSyncWrapped = true;
+        window.openKbSettings = wrappedKbSet;
+      }
+      // 从设置里新建知识库：取消时回到设置的「知识库」页
+      if (typeof window.newKbModal === 'function' && !window.newKbModal.__mSyncWrapped) {
+        var origNewKb = window.newKbModal;
+        var wrappedNewKb = function () {
+          var fromSet = !!window.__mKbNewFromSettings;
+          window.__mKbNewFromSettings = false;
+          var r = origNewKb.apply(this, arguments);
+          if (fromSet) {
+            try {
+              var nbox = document.getElementById('modal');
+              var nCancel = nbox && nbox.querySelector('[data-cancel]');
+              if (nCancel) {
+                nCancel.onclick = function (ev) {
+                  if (ev) ev.preventDefault();
+                  try { closeModal(); } catch (e) { }
+                  window.__mKbSettingsReturn = true;
+                  clearTimeout(window.__mKbSettingsReturnTimer);
+                  window.__mKbSettingsReturnTimer = setTimeout(function () { window.__mKbSettingsReturn = false; }, 1600);
+                  try { if (typeof openSettings === 'function') openSettings(); } catch (e2) { }
+                };
+              }
+            } catch (e3) { }
+          }
+          return r;
+        };
+        wrappedNewKb.__mSyncWrapped = true;
+        window.newKbModal = wrappedNewKb;
+      }
       if (typeof window.openSettings === 'function' && !window.openSettings.__mSyncWrapped) {
         var orig = window.openSettings;
         var wrapped = function () {
           var r = orig.apply(this, arguments);
           try { injectMobileSettingsSync(); } catch (e) { }
+          try {
+            if (window.__mKbSettingsReturn) {
+              window.__mKbSettingsReturn = false;
+              clearTimeout(window.__mKbSettingsReturnTimer);
+              var sbox = document.querySelector('.modal.settings-modal');
+              if (sbox && typeof sbox.__mOpenSetPage === 'function') sbox.__mOpenSetPage('kb');
+            }
+          } catch (e2) { }
           return r;
         };
         wrapped.__mSyncWrapped = true;
@@ -2721,20 +3770,9 @@
     function initMobileSync() {
       installMobileSettingsHook();
       watchSettingsModal();
-      var toolsBody = $('.sidebar .nav-group[data-group="tools"] .nav-group-body');
-      if (toolsBody && !$('#mNavSync')) {
-        var nb = document.createElement('button');
-        nb.type = 'button';
-        nb.id = 'mNavSync';
-        nb.className = 'm-nav-item';
-        nb.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="13" height="10" rx="1.6"/><path d="M6 18h7M9.5 14v4"/><rect x="16.5" y="9" width="5" height="10" rx="1.4"/><path d="M19 16.5h.01"/></svg>电脑同步';
-        toolsBody.insertBefore(nb, toolsBody.firstChild);
-        nb.addEventListener('click', function (e) {
-          e.preventDefault();
-          closeDrawer();
-          showSyncPage();
-        });
-      }
+      // 侧边栏「工具」下不再放电脑同步入口（统一收敛到 设置 → 手机同步）
+      var oldSyncBtn = $('#mNavSync');
+      if (oldSyncBtn && oldSyncBtn.parentNode) oldSyncBtn.parentNode.removeChild(oldSyncBtn);
       var pg = $('#mSyncPage');
       if (!pg) {
         pg = document.createElement('div');
@@ -3146,6 +4184,15 @@
     }
     function getHomeDocs(st) {
       var docs = Array.isArray(st.docs) ? st.docs : [];
+      // 知识库范围：当前知识库只展示本库笔记，「全部」时展示所有知识库
+      var scopeAll = !!st.kbScopeAll;
+      var scopeKb = st.activeKbId || 'kb_personal';
+      var inScope = function (d) {
+        if (scopeAll) return true;
+        var kid = (d && d.kbId && mKbGet(st, d.kbId)) ? d.kbId : 'kb_personal';
+        return kid === scopeKb;
+      };
+      docs = docs.filter(inScope);
       var live = docs.filter(function (d) { return d && !d.deleted; });
       var dead = docs.filter(function (d) { return d && d.deleted; });
       var view = st.view || 'all';
@@ -3256,9 +4303,14 @@
       renderChips(st, view, data);
       var count = data.list.length;
       var sortLabel = view === 'recent' ? '最近打开' : view === 'trash' ? '删除时间' : '最近更新';
+      var scopeName = st.kbScopeAll ? '全部知识库' : ((mKbCurrent(st) || {}).name || '个人');
+      if (homeSearch) {
+        var ph = st.kbScopeAll ? '搜索全部知识库' : ('搜索「' + scopeName + '」中的笔记');
+        if (homeSearch.placeholder !== ph) homeSearch.placeholder = ph;
+      }
       var html = '';
       if (count) {
-        html += '<div class="m-home-meta"><span><b>' + (VIEW_LABELS[view] || '全部') + '</b> · ' + count + ' 篇' + (q ? '（搜索）' : '') + '</span><span>' + sortLabel + '</span></div>';
+        html += '<div class="m-home-meta"><span><b>' + (VIEW_LABELS[view] || '全部') + '</b> · ' + esc(scopeName) + ' · ' + count + ' 篇' + (q ? '（搜索）' : '') + '</span><span>' + sortLabel + '</span></div>';
         html += data.list.map(function (d) { return docCardHTML(d, view); }).join('');
       } else if (q) {
         html += '<div class="m-home-empty"><span class="m-he-ico">' + ICON.book + '</span><b>没有找到匹配的笔记</b><span>换个关键词试试</span></div>';
@@ -3285,10 +4337,10 @@
     function homeSig(st) {
       var docs = Array.isArray(st.docs) ? st.docs : [];
       var viewNow = st.view || 'all';
-      var parts = [viewNow, st.tagFilter || '', viewNow === 'recent' && st.recent ? st.recent.slice(0, 6).join(',') : ''];
+      var parts = ['kb:' + (st.kbScopeAll ? '*' : (st.activeKbId || 'kb_personal')) + ':' + ((mKbCurrent(st) || {}).name || ''), viewNow, st.tagFilter || '', viewNow === 'recent' && st.recent ? st.recent.slice(0, 6).join(',') : ''];
       for (var i = 0; i < docs.length; i++) {
         var d = docs[i];
-        parts.push([d.id, d.title || '', d.updatedAt || d.updated || d.created || 0, d.deleted ? 1 : 0, d.star ? 1 : 0, d.pinned ? 1 : 0, (d.tags || []).length, (d.content || '').length, mMediaIndex[String(d.id)] ? 1 : 0].join(','));
+        parts.push([d.id, d.title || '', d.updatedAt || d.updated || d.created || 0, d.deleted ? 1 : 0, d.star ? 1 : 0, d.pinned ? 1 : 0, (d.tags || []).length, (d.content || '').length, mMediaIndex[String(d.id)] ? 1 : 0, d.kbId || '', d.folderId || ''].join(','));
       }
       return parts.join('|');
     }
@@ -4044,6 +5096,41 @@
 
     // 卡片点击 / 更多 / 长按
     var homeLp = { timer: null, el: null, x: 0, y: 0, fired: false, suppressUntil: 0, contextUntil: 0 };
+    // 长按弹出底部操作面板时，手指还停留在某个选项上方；等手指抬起后短暂屏蔽点击，避免误触立即执行某个操作
+    var mCtxGuard = { waitRelease: false, releaseAt: 0, activeUntil: 0 };
+    function armCtxGuard() {
+      mCtxGuard.waitRelease = true;
+      mCtxGuard.releaseAt = 0;
+      mCtxGuard.activeUntil = Date.now() + 1600;
+      try { var mm = document.querySelector('.ctx-menu'); if (mm) mm.classList.add('m-ctx-armed'); } catch (e) { }
+    }
+    function disarmCtxGuard() { mCtxGuard.waitRelease = false; mCtxGuard.releaseAt = 0; mCtxGuard.activeUntil = 0; }
+    function ctxGuardBlocking() {
+      if (Date.now() > mCtxGuard.activeUntil) return false;
+      if (mCtxGuard.waitRelease) return true;
+      return Date.now() < mCtxGuard.releaseAt + 280;
+    }
+    document.addEventListener('touchend', function () {
+      if (mCtxGuard.waitRelease && Date.now() <= mCtxGuard.activeUntil) {
+        mCtxGuard.waitRelease = false;
+        mCtxGuard.releaseAt = Date.now();
+      }
+    }, true);
+    document.addEventListener('touchcancel', function () {
+      if (mCtxGuard.waitRelease && Date.now() <= mCtxGuard.activeUntil) {
+        mCtxGuard.waitRelease = false;
+        mCtxGuard.releaseAt = Date.now();
+      }
+    }, true);
+    function blockEarlyCtx(e) {
+      var t = e.target;
+      if (!t || !t.closest || !t.closest('.ctx-menu')) return;
+      if (!ctxGuardBlocking()) return;
+      e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+    }
+    document.addEventListener('touchstart', blockEarlyCtx, true);
+    document.addEventListener('mousedown', blockEarlyCtx, true);
+    document.addEventListener('click', blockEarlyCtx, true);
     function cancelHomeLp() {
       if (homeLp.timer) { clearTimeout(homeLp.timer); homeLp.timer = null; }
       if (homeLp.el) homeLp.el.classList.remove('pressing');
@@ -4064,17 +5151,41 @@
         sb.appendChild(el);
         temp = true;
       }
+      var fromLongPress = window.__mLongPressCtxAt && (Date.now() - window.__mLongPressCtxAt) < 600;
+      window.__mLongPressCtxAt = 0;
       homeLp.contextUntil = Date.now() + 650;
       try {
         el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 }));
       } catch (err) { }
+      if (fromLongPress) armCtxGuard(); else disarmCtxGuard();
       if (temp) setTimeout(function () { if (el.parentNode) el.remove(); }, 100);
     }
+    // 笔记正文为空但 SQLite 或已修复的数据里有内容时，在打开前补回内存，避免页面渲染成 0 字空文档
+    window.__mReloadDocIfBlank = function (id) {
+      try {
+        var st = stateRef(); if (!st || !Array.isArray(st.docs)) return false;
+        var d = null;
+        for (var i = 0; i < st.docs.length; i++) { if (st.docs[i] && String(st.docs[i].id) === String(id)) { d = st.docs[i]; break; } }
+        if (!d) return false;
+        function blank(h) {
+          h = String(h || '');
+          if (!h) return true;
+          if (/<\s*(img|table|video|audio|canvas|svg)\b/i.test(h)) return false;
+          return h.replace(/<[^>]*>/g, '').replace(/&nbsp;|&#160;|&#xA0;/gi, ' ').replace(/[\s\u200b-\u200d\ufeff]+/g, '').length === 0;
+        }
+        if (!blank(d.content)) return false;
+        var dbHtml = '';
+        try { if (window.Store && typeof Store.readStoredDocContent === 'function') dbHtml = Store.readStoredDocContent(id) || ''; } catch (e) { }
+        if (dbHtml && !blank(dbHtml)) { d.content = dbHtml; return true; }
+      } catch (e) { }
+      return false;
+    };
     function openDocFromHome(id) {
       if (!id) return;
       var st = stateRef(); if (st) mReturnView = st.view || 'all';
+      mDocKbOrigin = null;
       mDocOpen = true;
-      safe(function () { openDoc(id, { allowDeleted: true }); });
+      safe(function () { openDoc(id, { allowDeleted: true, force: true }); });
       updateChrome();
       closeDrawer();
       haptic(6);
@@ -4083,10 +5194,11 @@
     function openDocFromProject(id) {
       if (!id) return;
       mReturnView = 'projects';
+      mDocKbOrigin = null;
       mDocOpen = true;
       mDocEditing = false;
       mEditNext = false;
-      safe(function () { openDoc(id, { allowDeleted: true }); });
+      safe(function () { openDoc(id, { allowDeleted: true, force: true }); });
       updateChrome();
       closeDrawer();
       haptic(6);
@@ -4158,6 +5270,7 @@
           homeLp.el.classList.add('pressing');
           try { var sel = window.getSelection(); if (sel && sel.removeAllRanges) sel.removeAllRanges(); } catch (err) { }
           haptic(18);
+          window.__mLongPressCtxAt = Date.now();
           openDocMenuAt(homeLp.el.dataset.id, homeLp.x, homeLp.y);
         }, 520);
       }, { passive: true });
@@ -4183,6 +5296,7 @@
         }
       } catch (e) { }
       try { activeDocId = null; } catch (e) { }
+      try { if (window.__mClearReadUiState) window.__mClearReadUiState(); } catch (e) { }
       try { var st = stateRef(); if (st) st.active = null; } catch (e) { }
       mDocEditing = false;
       mDocEditId = '';
@@ -4208,8 +5322,15 @@
       updateChrome();
     }
     var TAB_VIEW = { memo: 'notes', schedule: 'schedule', todo: 'todo', projects: 'projects', contacts: 'contacts' };
+    function openMineSettings() {
+      closeDrawer();
+      closeSheet();
+      try { if (typeof openSettings === 'function') openSettings(); } catch (e) { }
+      updateTabbarActive();
+    }
     function goTab(tab) {
       haptic(6);
+      if (tab === 'mine') { openMineSettings(); return; }
       if (mScreen === 'doc' && mDocOpen) detachActiveDoc();
       // 关闭 iframe 内已打开的底部面板
       try {
@@ -4222,14 +5343,20 @@
       closeSheet();
       if (tab === 'notes') {
         mDocOpen = false;
+        mDocKbOrigin = null;
         var st = stateRef();
+        if (st && (st.kbPage === 'kbhome' || st.kbPage === 'hub')) {
+          st.kbPage = 'doc';
+          try { persist(); } catch (eKb) { }
+          try { renderSidebar(); } catch (eKb2) { }
+        }
         if (st && ['all', 'recent', 'star', 'tags', 'trash'].indexOf(st.view || 'all') === -1) {
           setView('all');
         } else {
           updateChrome();
         }
         if (homeList) home.scrollTop = 0;
-        renderNotesHome();
+        renderNotesHome(true);
         return;
       }
       var view = TAB_VIEW[tab];
@@ -4302,6 +5429,8 @@
         try { if (typeof persist === 'function') persist(); } catch (e) { }
       }
       mDocEditing = !!on;
+      // 进入编辑前，把阅读模式下临时展开/收起的标题、目录、折叠块、代码块恢复为笔记原本状态，避免污染正文
+      if (on) { try { if (window.__mRestoreReadUiState) window.__mRestoreReadUiState(); } catch (e) { } }
       root.classList.toggle('m-doc-read', root.classList.contains('m-screen-doc') && !on);
       root.classList.toggle('m-doc-edit', root.classList.contains('m-screen-doc') && on);
       applyDocEditable(on);
@@ -4323,9 +5452,25 @@
     function enterDocEditDirect(focusTarget) {
       setDocEditing(true);
       setTimeout(function () {
+        if (mScreen !== 'doc' || !mDocOpen) return;
         var el = focusTarget === 'title' ? $('#docTitle') : $('#editor');
-        if (el) { try { el.focus(); } catch (e) { } }
-      }, focusTarget === 'title' ? 30 : 60);
+        if (!el) return;
+        try {
+          // 从阅读态点标题时，input 之前是 readOnly 且已被系统聚焦；先 blur 再 focus 才能稳定拉起软键盘
+          if (focusTarget === 'title') {
+            var ae = document.activeElement;
+            if (ae && ae !== el && ae !== document.body && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable)) return;
+            if (document.activeElement === el) el.blur();
+            el.focus();
+            if (typeof el.setSelectionRange === 'function') {
+              var n = String(el.value || '').length;
+              try { el.setSelectionRange(n, n); } catch (e) { }
+            }
+          } else {
+            el.focus();
+          }
+        } catch (e) { }
+      }, focusTarget === 'title' ? 50 : 60);
     }
     // 移动端笔记修改前实时拉取 PC 增量，避免手机基于旧基线编辑造成不一致/冲突
     function requestDocEdit(focusTarget) {
@@ -4341,6 +5486,8 @@
         return window.MobileSyncUI.pullToRefresh({ source: 'edit', silent: true });
       }).then(function (rep) {
         mEditSyncPending = false;
+        // 等待同步期间用户可能已返回首页/切到其它页面，不能把用户强行拉回文档编辑态
+        if (mScreen !== 'doc' || !mDocOpen) return;
         var curId = String(activeDocId || '');
         if (curId !== docId) {
           // 同步应用了新状态并关闭当前文档，重新打开最新内容后进入编辑
@@ -4357,10 +5504,89 @@
         enterDocEditDirect(focusTarget);
       }).catch(function () {
         mEditSyncPending = false;
+        if (mScreen !== 'doc' || !mDocOpen) return;
         try { toast('未连上电脑，已离线进入编辑'); } catch (e) { }
         if (String(activeDocId || '') === docId) enterDocEditDirect(focusTarget);
       });
     }
+    /* ---------- 上滑隐藏顶部标题栏（全局，可在设置 → 外观关闭） ---------- */
+    var mScrollLastTop = new WeakMap();
+    var mScrollAccum = new WeakMap();
+    function scrollHideBlocked() {
+      if (!scrollHideTopbarOn()) return true;
+      if (root.classList.contains('m-drawer-open') || root.classList.contains('m-gsearch-open') || root.classList.contains('m-sync-open') || root.classList.contains('m-outline-open') || root.classList.contains('m-subsheet-open') || root.classList.contains('m-frame-overlay')) return true;
+      if (document.querySelector('#modalMask.show, #mFabSheet, #mSheet, #mEvPage:not([hidden]), #mEvPicker:not([hidden])')) return true;
+      return false;
+    }
+    function scrollHideReset() {
+      mScrollLastTop = new WeakMap();
+      mScrollAccum = new WeakMap();
+      showTopbar();
+    }
+    function handleTopbarScroll(el, fromFrame) {
+      if (!el || !el.getBoundingClientRect) return;
+      if (scrollHideBlocked()) { showTopbar(); return; }
+      if (!fromFrame) {
+        if (!el.closest('.main')) return;
+        if (el.closest('.sidebar, .modal, .m-sheet, .m-gs-page, #mSyncPage, #mGsPage, #mEvPage, .m-outline')) return;
+      }
+      try { if (el.scrollHeight <= el.clientHeight + 6) return; } catch (e) { return; }
+      var top = Math.max(0, Number(el.scrollTop) || 0);
+      var prev = mScrollLastTop.get(el);
+      if (prev === undefined) { mScrollLastTop.set(el, top); return; }
+      var d = top - prev;
+      if (Math.abs(d) < 1) return;
+      mScrollLastTop.set(el, top);
+      if (top <= 12) { mScrollAccum.set(el, 0); showTopbar(); return; }
+      var acc = (mScrollAccum.get(el) || 0) + d;
+      if (acc <= -18) { mScrollAccum.set(el, 0); showTopbar(); return; }
+      if (acc >= 18) {
+        mScrollAccum.set(el, 0);
+        // 至少滚过顶栏高度（46px）再隐藏，避免刚滚动一点就露出顶栏留下的空白带
+        var th = 46;
+        try { var tbEl = $('#mTopbar'); if (tbEl) th = tbEl.getBoundingClientRect().height || 46; } catch (e2) { }
+        if (top > th + 2) root.classList.add('m-topbar-hidden');
+        return;
+      }
+      mScrollAccum.set(el, acc);
+    }
+    function bindFrameScrollHide(f) {
+      try {
+        if (!f || f.tagName !== 'IFRAME') return;
+        var w = f.contentWindow, d = f.contentDocument;
+        if (!w || !d || w.__mTopbarScrollBound) return;
+        w.__mTopbarScrollBound = true;
+        w.addEventListener('scroll', function (e) {
+          try {
+            var t = e.target;
+            var el = (t && t.nodeType === 1) ? t : (d.scrollingElement || d.documentElement);
+            handleTopbarScroll(el, true);
+          } catch (err) { }
+        }, { capture: true, passive: true });
+      } catch (e) { }
+    }
+    function bindAllFrameScrollHide() {
+      $$('iframe').forEach(function (f) { bindFrameScrollHide(f); });
+      bindContactsOverlayWatch();
+    }
+    function initScrollHideTopbar() {
+      root.dataset.hideTopbar = scrollHideTopbarOn() ? '1' : '0';
+      document.addEventListener('scroll', function (e) {
+        try {
+          var t = e.target;
+          if (!t || t === document || t === window) return;
+          if (t.nodeType !== 1) return;
+          handleTopbarScroll(t, false);
+        } catch (err) { }
+      }, { capture: true, passive: true });
+      document.addEventListener('load', function (e) {
+        var t = e.target;
+        if (t && t.tagName === 'IFRAME') { bindFrameScrollHide(t); if (t.id === 'contactsFrame') bindContactsOverlayWatch(); }
+      }, true);
+      bindAllFrameScrollHide();
+      window.addEventListener('load', bindAllFrameScrollHide);
+    }
+
     function updateChrome() {
       var st = stateRef() || {};
       var v = st.view || 'all';
@@ -4374,6 +5600,9 @@
       else screen = 'notes';
       var prevScreen = mScreen;
       mScreen = screen;
+      if (prevScreen !== screen) {
+        try { scrollHideReset(); setTimeout(bindAllFrameScrollHide, 80); } catch (e00) { }
+      }
 
       // 笔记阅读模式：进入/切换文档默认只读，点顶栏「编辑」或新建笔记才进入编辑
       if (screen === 'doc') {
@@ -4412,6 +5641,8 @@
 
       var classes = ['m-screen-notes', 'm-screen-doc', 'm-screen-memo', 'm-screen-schedule', 'm-screen-todo', 'm-screen-projects', 'm-screen-contacts'];
       classes.forEach(function (c) { root.classList.toggle(c, c === 'm-screen-' + screen); });
+      var kbViewOn = screen === 'notes' && (st.kbPage === 'kbhome' || st.kbPage === 'hub');
+      root.classList.toggle('m-kb-view', kbViewOn);
 
       // 底部 Tab 高亮（含「更多」收纳态）
       updateTabbarActive();
@@ -4454,8 +5685,12 @@
         // 移动端不展示「已保存」状态副标题，保持顶栏干净
         sub = '';
       } else if (screen === 'notes') {
-        title = VIEW_TITLES[v] || '笔记';
-        if (v === 'tags' && st.tagFilter) title = '#' + st.tagFilter;
+        var kbTitleName = ((mKbCurrent(st) || {}).name) || '个人';
+        if (st.kbPage === 'hub') title = '全部知识库';
+        else if (st.kbPage === 'kbhome') title = kbTitleName;
+        else if (v === 'tags' && st.tagFilter) title = '#' + st.tagFilter;
+        else if (v === 'all') title = st.kbScopeAll ? '全部知识库' : kbTitleName;
+        else title = VIEW_TITLES[v] || '笔记';
       } else if (screen === 'memo') title = '小记';
       else if (screen === 'schedule') title = '日程';
       else if (screen === 'todo') title = '待办';
@@ -4491,10 +5726,14 @@
           decorateSchedule();
         }
       }
-      // 笔记首页：数据变动后自动刷新
-      if (screen === 'notes') refreshHomeIfNeeded();
+      // 笔记首页 / 知识库页：数据变动后自动刷新
+      if (screen === 'notes') {
+        if (kbViewOn) renderMobileKbPage();
+        else refreshHomeIfNeeded();
+      }
       // 子模块 iframe 内打开了弹窗/抽屉时，隐藏宿主 FAB，避免叠在其上
       root.classList.toggle('m-frame-overlay', frameHasOverlay());
+      if (root.classList.contains('m-frame-overlay')) showTopbar();
     }
 
     function frameHasOverlay() {
@@ -4502,13 +5741,33 @@
       if (mScreen === 'memo') f = $('#notesPane iframe');
       else if (mScreen === 'todo') f = $('#todoPane iframe');
       else if (mScreen === 'projects') f = $('#projectsFrame');
+      else if (mScreen === 'contacts') f = $('#contactsFrame');
       if (!f) return false;
       try {
         var d = f.contentDocument;
         if (!d) return false;
-        if (d.querySelector('.modal-mask.show, .modal-mask, .modal-layer, #overlay:not([hidden]), .drawer.is-open, #mMemoMore, .m-memo-more-mask')) return true;
+        if (d.querySelector('.modal-mask.show, .modal-mask, .modal-layer, #overlay:not([hidden]), .drawer.is-open, #mMemoMore, .m-memo-more-mask, .rb-filter.open .rb-pop, #contactModalBackdrop:not([hidden]), #confirmBackdrop:not([hidden]), #contactPop:not([hidden])')) return true;
       } catch (e) { }
       return false;
+    }
+    function bindContactsOverlayWatch() {
+      var f = $('#contactsFrame'); if (!f) return;
+      try {
+        var d = f.contentDocument; if (!d || d.__mContactsWatch) return;
+        d.__mContactsWatch = true;
+        var sync = function () {
+          if (mScreen !== 'contacts') return;
+          var ov = frameHasOverlay();
+          root.classList.toggle('m-frame-overlay', ov);
+          if (ov) showTopbar();
+        };
+        var targets = [d.getElementById('contactModalBackdrop'), d.getElementById('confirmBackdrop'), d.getElementById('contactPop')];
+        if (window.MutationObserver) {
+          var mo = new MutationObserver(sync);
+          targets.forEach(function (el) { if (el) mo.observe(el, { attributes: true, attributeFilter: ['hidden'] }); });
+        }
+        sync();
+      } catch (e) { }
     }
 
     /* ---------- 日程：月历 + 选中日议程 ---------- */
@@ -4937,6 +6196,8 @@
         hostToast('请稍后再试');
         return;
       }
+      var rbAdd = doc.querySelector('[data-act="rb-new-req"]');
+      if (rbAdd) { rbAdd.click(); return; }
       var add = doc.querySelector('[data-act="add-req"]');
       if (add) { add.click(); return; }
       var tabs = Array.prototype.slice.call(doc.querySelectorAll('.tabs .tab, .tab'));
@@ -4954,7 +6215,7 @@
     }
     function openProjFabSheet() {
       var pdoc = projFrameDoc();
-      var noProject = !!(pdoc && pdoc.querySelector('.empty-page'));
+      var noProject = !!(pdoc && pdoc.querySelector('.empty-page, .rb-empty [data-act="new-project"]'));
       var html =
         '<div class="m-sheet-head">新建</div>' +
         (noProject ? '' : '<button type="button" class="m-sheet-item" data-proj-act="add-req">' +
@@ -4995,7 +6256,15 @@
         updateChrome();
         setTimeout(function () {
           var ti = $('#docTitle');
-          if (ti && document.activeElement !== ti) { try { ti.focus(); } catch (e) { } }
+          if (!ti || mScreen !== 'doc') return;
+          try {
+            if (document.activeElement === ti) ti.blur();
+            ti.focus();
+            if (typeof ti.setSelectionRange === 'function') {
+              var n = String(ti.value || '').length;
+              try { ti.setSelectionRange(n, n); } catch (e) { }
+            }
+          } catch (e) { }
         }, 180);
       } else if (mScreen === 'memo') {
         root.classList.add('m-subsheet-open');
@@ -5007,6 +6276,16 @@
         openScheduleEditor(schedSelectedDay());
       } else if (mScreen === 'projects') {
         openProjFabSheet();
+      } else if (mScreen === 'contacts') {
+        var cf = $('#contactsFrame');
+        try {
+          var cw = cf && cf.contentWindow;
+          if (cw && cw.contactsApp && typeof cw.contactsApp.openAddContact === 'function') cw.contactsApp.openAddContact();
+          else if (cf && cf.contentDocument) {
+            var addBtn = cf.contentDocument.getElementById('addContactBtnSide');
+            if (addBtn) addBtn.click();
+          }
+        } catch (e) { }
       }
     });
 
@@ -5020,6 +6299,7 @@
     }
     scrim.addEventListener('click', function () {
       if (root.classList.contains('m-drawer-open')) { closeDrawer(); return; }
+      if (root.classList.contains('m-tag-panel-open')) { closeMobileTagPanel(); return; }
       if (root.classList.contains('m-outline-open')) closeOutline();
     });
     var actMore = $('#mActMore');
@@ -5051,11 +6331,15 @@
         }
       });
     }
-    // 阅读模式下拦截会改内容的编辑器交互（链接仍可点开）
+    // 阅读模式下拦截会改内容的编辑器交互；链接、标题/目录折叠、折叠块 summary、代码块收起与复制仍可操作
     var editorEl = $('#editor');
     if (editorEl) editorEl.addEventListener('click', function (e) {
       if (!root.classList.contains('m-doc-read')) return;
-      if (e.target.closest && e.target.closest('a[href]')) return;
+      var t = e.target;
+      if (!t || !t.closest) { e.preventDefault(); e.stopPropagation(); return; }
+      if (t.closest('a[href], .hfold, .toc-hd, .code-fold, [data-copy]')) return;
+      var sum = t.closest('summary');
+      if (sum && sum.parentElement && sum.parentElement.matches('details.fold')) return;
       e.preventDefault();
       e.stopPropagation();
     }, true);
@@ -5074,6 +6358,7 @@
       var b = e.target.closest('[data-mtab]');
       if (!b) return;
       if (b.dataset.mtab === '__more') { haptic(6); openMoreSheet(); return; }
+      if (b.dataset.mtab === 'mine') { haptic(6); openMineSettings(); return; }
       goTab(b.dataset.mtab);
     });
 
@@ -5085,6 +6370,12 @@
       e.preventDefault();
       e.stopPropagation();
       var view = n.dataset.view || 'all';
+      var stNav = stateRef();
+      if (stNav && (stNav.kbPage === 'kbhome' || stNav.kbPage === 'hub')) {
+        stNav.kbPage = 'doc';
+        mDocKbOrigin = null;
+        try { persist(); } catch (eNav) { }
+      }
       closeDrawer();
       if (view === 'contacts') {
         var st = stateRef();
@@ -5101,6 +6392,12 @@
         setView('schedule');
         return;
       }
+      if (view === 'tags') {
+        closeDrawer();
+        setView('tags');
+        setTimeout(function () { openMobileTagPanel(); }, 30);
+        return;
+      }
       setView(view);
     }, true);
     // 侧栏文档点击 / 新建文档：标记进入文档编辑态
@@ -5110,12 +6407,19 @@
       if (t.closest('.sidebar .nav-item')) return;
       var docEl = t.closest('#sbList .doc-item');
       if (docEl && !t.closest('button')) {
+        var stSb = stateRef();
+        if (stSb && (stSb.kbPage === 'kbhome' || stSb.kbPage === 'hub')) {
+          mDocKbOrigin = { kbScopeAll: !!stSb.kbScopeAll, activeKbId: stSb.activeKbId || 'kb_personal', kbPage: stSb.kbPage };
+        } else {
+          mDocKbOrigin = null;
+        }
         mDocOpen = true; mReturnView = null;
         setTimeout(updateChrome, 30);
         setTimeout(closeDrawer, 30);
         return;
       }
       if (t.closest('#btnNewDoc')) {
+        mDocKbOrigin = null;
         mDocOpen = true; mReturnView = null; mEditNext = true;
         setTimeout(updateChrome, 40);
         setTimeout(closeDrawer, 40);
@@ -5126,6 +6430,12 @@
       var it = e.target.closest && e.target.closest('.ctx-menu .ctx-item');
       if (!it) return;
       if (/^\s*打开/.test(it.textContent || '')) {
+        var stCtx = stateRef();
+        if (stCtx && (stCtx.kbPage === 'kbhome' || stCtx.kbPage === 'hub')) {
+          mDocKbOrigin = { kbScopeAll: !!stCtx.kbScopeAll, activeKbId: stCtx.activeKbId || 'kb_personal', kbPage: stCtx.kbPage };
+        } else {
+          mDocKbOrigin = null;
+        }
         mDocOpen = true; mReturnView = null;
         setTimeout(updateChrome, 40);
       }
@@ -5157,6 +6467,7 @@
           lp.suppressUntil = Date.now() + 700;
           lp.el.classList.add('pressing');
           haptic(18);
+          window.__mLongPressCtxAt = Date.now();
           try {
             lp.el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: lp.x, clientY: lp.y, button: 2 }));
           } catch (err) { }
@@ -5189,7 +6500,7 @@
     var swClickUntil = 0;
     function swipeBlocked(target) {
       if (!target || !target.closest) return false;
-      if (target.closest('input,textarea,select,[contenteditable=""],[contenteditable="true"],.modal-mask,.modal-layer,.m-sheet-mask,.rev-drawer,.drawer,.outline,.m-compose-mask,.m-todo-add-mask,#mFabSheet,#mSheet,.m-contact-sheet-mask,.contact-sheet-mask')) return true;
+      if (target.closest('input,textarea,select,[contenteditable=""],[contenteditable="true"],.modal-mask,.modal-layer,.m-sheet-mask,.rev-drawer,.drawer,.outline,.tag-panel,.m-compose-mask,.m-todo-add-mask,#mFabSheet,#mSheet,.m-contact-sheet-mask,.contact-sheet-mask')) return true;
       if (target.closest('.m-home-chips,.chips,.tabs,.req-filters,.m-gs-chips,.m-ev-people-chips,.m-cal-strip,.cal-strip,.m-doc-toolbar,.req-tools,.doc-cat-tools,.m-cal-weekdays,.m-doc-words')) return true;
       return false;
     }
@@ -5205,13 +6516,13 @@
       return false;
     }
     function swipeHasBlockingLayer() {
-      if (root.classList.contains('m-gsearch-open') || root.classList.contains('m-outline-open') ||
+      if (root.classList.contains('m-gsearch-open') || root.classList.contains('m-outline-open') || root.classList.contains('m-tag-panel-open') ||
           root.classList.contains('m-sched-search-open') || root.classList.contains('m-sync-open') ||
           root.classList.contains('m-event-open')) return true;
       var mm = $('#modalMask');
       if (mm && mm.classList.contains('show')) return true;
       if ($('#mGlobalSearch') && !$('#mGlobalSearch').hidden) return true;
-      if (document.querySelector('.m-sheet-mask,.rev-drawer.show,.drawer.show,.outline.show,.m-compose-mask,.m-todo-add-mask')) return true;
+      if (document.querySelector('.m-sheet-mask,.rev-drawer.show,.drawer.show,.outline.show,.tag-panel.show,.m-compose-mask,.m-todo-add-mask')) return true;
       return false;
     }
     function drawerWidth() { return sideEl ? sideEl.getBoundingClientRect().width : Math.min(window.innerWidth * .84, 320); }
@@ -5233,7 +6544,7 @@
         sw.from = '';
         return;
       }
-      // 页面内右滑：呼出全局侧边栏
+      // 页面内右滑：笔记页面呼出笔记侧边栏；其他功能面板由各自 iframe 呼出对应侧边栏
       sw.from = 'page';
     }, { passive: true });
     document.addEventListener('touchmove', function (e) {
@@ -5264,7 +6575,7 @@
           var pfast = pdx / pdt > .45 && pdx > 36;
           if (pdt < 800 && Math.abs(pdy) < 70 && (pdx > 56 || pfast)) {
             swClickUntil = Date.now() + 350;
-            openDrawer();
+            if (mScreen === 'notes' || mScreen === 'doc') openDrawer();
           }
         }
         sw.from = ''; return;
@@ -5297,6 +6608,7 @@
       if ($('#mEvPage') && !$('#mEvPage').hidden) { closeMobileEventEditor(); return true; }
       if (root.classList.contains('m-sched-search-open')) { closeScheduleSearch(); return true; }
       if (root.classList.contains('m-drawer-open')) { closeDrawer(); return true; }
+      if (root.classList.contains('m-tag-panel-open')) { closeMobileTagPanel(); return true; }
       if (root.classList.contains('m-outline-open')) { closeOutline(); return true; }
       var mask = $('#modalMask');
       if (mask && mask.classList.contains('show')) {
@@ -5319,6 +6631,22 @@
       if (mScreen === 'doc') {
         detachActiveDoc();
         mDocOpen = false;
+        var kbOrigin = mDocKbOrigin; mDocKbOrigin = null;
+        if (kbOrigin) {
+          var stKb = stateRef();
+          if (stKb) {
+            stKb.kbScopeAll = !!kbOrigin.kbScopeAll;
+            stKb.activeKbId = kbOrigin.activeKbId || stKb.activeKbId || 'kb_personal';
+            stKb.kbPage = (kbOrigin.kbPage === 'hub') ? 'hub' : 'kbhome';
+            stKb.view = 'all';
+            try { persist(); } catch (eKb3) { }
+          }
+          safe(function () { renderSidebar(); });
+          safe(function () { renderCrumbs(); });
+          updateChrome();
+          renderMobileKbPage(true);
+          return true;
+        }
         var rv = mReturnView; mReturnView = null;
         if (rv && ['all', 'recent', 'star', 'tags', 'trash', 'projects', 'schedule', 'todo', 'memo'].indexOf(rv) !== -1) {
           setView(rv);
@@ -5350,6 +6678,7 @@
         return true;
       }
       if (root.classList.contains('m-drawer-open')) { closeDrawer(); return true; }
+      if (root.classList.contains('m-tag-panel-open')) { closeMobileTagPanel(); return true; }
       if (root.classList.contains('m-outline-open')) { closeOutline(); return true; }
       // 让当前可见的子模块（项目 / 待办 / 联系人 / 小记 iframe）先处理内部返回（输入面板、详情、弹窗等）
       var frames = ['.projects-page:not([hidden]) iframe', '#todoPane:not([hidden]) iframe', '#contactsPage:not([hidden]) iframe', '#notesPane:not([hidden]) iframe'];
@@ -5365,6 +6694,8 @@
 
     /* ---------- 启动同步 ---------- */
     initMobileSync();
+    initScrollHideTopbar();
+    try { renderMobileKbNav(true); } catch (eKbNav) { }
     updateChrome();
     // 冷启动过渡背景：等首页真实内容完成首帧绘制后再淡出，避免看到空白「无标题」文档
     (function scheduleBootSplashDismiss() {
@@ -5398,11 +6729,15 @@
     syncSystemBar();
     setInterval(updateChrome, 350);
     document.addEventListener('input', function (e) {
-      if (e.target && e.target.id === 'docTitle') updateChrome();
+      if (!e.target || e.target.id !== 'docTitle') return;
+      // 标题输入时只同步顶部标题文本，避免每个字符都跑完整的 updateChrome/底栏查询
+      var t = String(e.target.value || '').trim() || '无标题文档';
+      var te = $('#mTitle');
+      if (te && te.textContent !== t) te.textContent = t;
     }, true);
   }
 
-  /* 子页面（项目 / 小记 / 待办 / 联系人 iframe）：页面内右滑通知宿主打开全局侧边栏，左缘交给系统返回 */
+  /* 子页面（项目 / 小记 / 待办 / 联系人 iframe）：页面内右滑拉起本功能侧边栏，左缘交给系统返回 */
   function installSubpageSwipeDrawer() {
     if (window.parent === window) return;
     if (document.__mSubSwipeInit) return;
@@ -5410,17 +6745,34 @@
     var body = document.body;
     var sw = { x: 0, y: 0, t: 0, from: '', tracking: false, dead: false };
     var clickUntil = 0;
-    function parentOpen() {
+    function ownOpen() {
       try {
-        if (window.parent && typeof window.parent.__mOpenDrawer === 'function') { window.parent.__mOpenDrawer(); return; }
+        if (typeof window.__mOpenSide === 'function' && window.__mOpenSide()) return true;
       } catch (e) { }
-      try { window.parent.postMessage({ type: 'm-open-drawer' }, '*'); } catch (e) { }
+      var path = location.pathname || '';
+      if (/projects\.html/i.test(path)) {
+        var ps = document.querySelector('.m-proj-switch');
+        if (ps) { ps.click(); return true; }
+      }
+      if (/todo\.html/i.test(path)) {
+        var app = document.getElementById('app');
+        if (app && window.innerWidth <= 840) { app.classList.add('side-open'); return true; }
+      }
+      if (/contacts\.html/i.test(path)) {
+        var board = document.querySelector('.board.mobile-detail');
+        var back = document.getElementById('backBtn');
+        if (board && back) { back.click(); return true; }
+      }
+      // 小记页由 initMemoPage 提供 window.__mOpenSide；其余没有独立侧栏的面板不再错误拉起笔记侧边栏
+      return false;
     }
     function blocked(target) {
       if (!target || !target.closest) return false;
       if (target.closest('input,textarea,select,[contenteditable=""],[contenteditable="true"]')) return true;
       if (target.closest('.chips,.req-filters,.tabs,.m-cal-strip,.cal-strip,.req-tools,.req-res-row,.m-gs-chips,.contact-sheet-mask,.m-contact-sheet-mask')) return true;
-      if (body.classList.contains('m-side-open') || body.classList.contains('m-memo-compose') || body.classList.contains('m-todo-add-open')) return true;
+      if (body.classList.contains('m-side-open') || body.classList.contains('m-memo-side-open') || body.classList.contains('m-memo-compose') || body.classList.contains('m-todo-add-open')) return true;
+      var appEl = document.getElementById('app');
+      if (appEl && appEl.classList.contains('side-open')) return true;
       if (document.querySelector('#contactModalBackdrop:not([hidden]),#confirmBackdrop:not([hidden]),#contactPop:not([hidden]),.modal-layer,.modal-mask.show,.drawer.is-open,.m-sheet-mask:not([hidden]),.m-memo-more-mask:not([hidden]),#mMemoMore:not([hidden])')) return true;
       return false;
     }
@@ -5448,7 +6800,7 @@
         sw.from = '';
         return;
       }
-      // 页面内右滑：通知宿主打开全局侧边栏
+      // 页面内右滑：拉起当前功能自己的侧边栏
       sw.from = 'page';
     }, { passive: true });
     document.addEventListener('touchmove', function (e) {
@@ -5471,7 +6823,7 @@
         var dx = t.clientX - sw.x, dy = t.clientY - sw.y;
         if (Math.abs(dy) < 72 && dx > 56 && dx > Math.abs(dy) * 1.15) {
           clickUntil = Date.now() + 350;
-          parentOpen();
+          ownOpen();
         }
       }
       sw.from = '';
@@ -5485,6 +6837,104 @@
   /* =========================================================
      入口
      ========================================================= */
+  function initMobileContactsPage() {
+    // 联系人面板：去掉顶部贯穿搜索条与「联系人 + 添加联系人」整行（宿主顶栏已有标题、右下角已有 FAB）
+    var cst = document.createElement('style');
+    cst.textContent = '.m-contact-top{display:none;}' +
+      '@media(max-width:860px){' +
+      '.search-wrap{display:none!important;}' +
+      '.panel-head{display:none!important;}' +
+      '.filter-seg{margin-top:10px!important;}' +
+      '.people-list{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))!important;}' +
+      '.detail-content{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))!important;}' +
+      '.contact-backdrop{padding:0!important;align-items:stretch!important;justify-content:stretch!important;background:var(--soft)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;animation:none!important;}' +
+      '.contact-modal{width:100%!important;max-width:none!important;height:100%!important;max-height:none!important;border-radius:0!important;box-shadow:none!important;background:var(--soft)!important;animation:none!important;}' +
+      '.contact-modal-head{display:none!important;}' +
+      '.contact-form{flex:1 1 auto!important;min-height:0!important;display:flex;flex-direction:column;}' +
+      '.form-body{flex:1 1 auto;min-height:0;overflow-y:auto!important;-webkit-overflow-scrolling:touch;padding:14px 16px 28px!important;}' +
+      '.form-foot{display:none!important;}' +
+      '.field{margin-top:14px;font-size:13px;gap:6px;}' +
+      '.field input,.field textarea{font-size:16px!important;padding:11px 12px;border-radius:12px;}' +
+      '.field textarea{min-height:88px;}' +
+      '.m-contact-top{display:flex!important;flex:none;align-items:center;justify-content:space-between;gap:8px;padding:calc(var(--m-form-safe-top,0px) + 8px) 8px 8px;min-height:calc(56px + var(--m-form-safe-top,0px));box-sizing:border-box;background:#fff;border-bottom:1px solid var(--line);}' +
+      '.m-contact-top button{min-width:64px;height:40px;padding:0 12px;border:0;border-radius:10px;background:transparent;font:inherit;font-size:15.5px;font-weight:600;-webkit-tap-highlight-color:transparent;}' +
+      '.m-contact-cancel{color:var(--muted);text-align:left;}' +
+      '.m-contact-cancel:active{background:#f1f4f9;}' +
+      '.m-contact-save{color:var(--accent);text-align:right;}' +
+      '.m-contact-save:active{background:var(--accent-soft);}' +
+      '.m-contact-title{flex:1;min-width:0;text-align:center;font-size:16px;font-weight:650;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}' +
+      '.m-contact-delete{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:44px;margin-top:20px;border-radius:12px;background:var(--danger-soft);color:var(--danger);font-size:14px;font-weight:600;}' +
+      '.m-contact-delete[hidden]{display:none!important;}' +
+      '[data-theme=dark] .m-contact-top{background:#1e2129;border-bottom-color:#2b2f39;}' +
+      '[data-theme=dark] .m-contact-cancel{color:#c6cad4;}' +
+      '[data-theme=dark] .m-contact-top button:active{background:#262b36;}' +
+      '[data-theme=dark] .m-contact-save{color:#8aabff;}' +
+      '[data-theme=dark] .contact-modal{background:#13161c!important;}' +
+      '}';
+    document.head.appendChild(cst);
+
+    var card = document.getElementById('contactModalCard');
+    var backdrop = document.getElementById('contactModalBackdrop');
+    var titleEl = document.getElementById('contactModalTitle');
+    var cancelBtn = document.getElementById('contactCancelBtn');
+    var saveBtn = document.getElementById('contactSaveBtn');
+    var deleteBtn = document.getElementById('deleteContactBtn');
+    var formBody = card && card.querySelector('.form-body');
+    if (!card || !backdrop) return;
+    var mq = window.matchMedia ? window.matchMedia('(max-width:860px)') : null;
+    var formFoot = card.querySelector('.form-foot');
+    function placeDeleteBtn() {
+      if (!deleteBtn || !formBody) return;
+      var mobile = !mq || mq.matches;
+      if (mobile) {
+        deleteBtn.classList.add('m-contact-delete');
+        if (deleteBtn.parentNode !== formBody) formBody.appendChild(deleteBtn);
+      } else {
+        deleteBtn.classList.remove('m-contact-delete');
+        if (formFoot && deleteBtn.parentNode !== formFoot) formFoot.insertBefore(deleteBtn, formFoot.firstChild);
+      }
+    }
+    placeDeleteBtn();
+    if (mq && mq.addEventListener) mq.addEventListener('change', placeDeleteBtn);
+    else if (mq && mq.addListener) mq.addListener(placeDeleteBtn);
+    var top = card.querySelector('.m-contact-top');
+    if (!top) {
+      top = document.createElement('div');
+      top.className = 'm-contact-top';
+      top.innerHTML = '<button type="button" class="m-contact-cancel">取消</button>' +
+        '<span class="m-contact-title">添加联系人</span>' +
+        '<button type="button" class="m-contact-save">保存</button>';
+      card.insertBefore(top, card.firstChild);
+    }
+    var topCancel = top.querySelector('.m-contact-cancel');
+    var topTitle = top.querySelector('.m-contact-title');
+    var topSave = top.querySelector('.m-contact-save');
+    topCancel.addEventListener('click', function () { if (cancelBtn) cancelBtn.click(); });
+    topSave.addEventListener('click', function () { if (saveBtn) saveBtn.click(); });
+    var syncModal = function () {
+      var open = !backdrop.hidden;
+      var mobile = !mq || mq.matches;
+      if (open && titleEl && topTitle) topTitle.textContent = String(titleEl.textContent || '添加联系人').trim();
+      placeDeleteBtn();
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.document.documentElement.classList.toggle('m-frame-form-open', open && mobile);
+        }
+      } catch (e) { }
+    };
+    if (window.MutationObserver) new MutationObserver(syncModal).observe(backdrop, { attributes: true, attributeFilter: ['hidden'] });
+    window.addEventListener('beforeunload', function () {
+      try { if (window.parent && window.parent !== window) window.parent.document.documentElement.classList.remove('m-frame-form-open'); } catch (e) { }
+    });
+    syncModal();
+    window.__mBack = function () {
+      if (!backdrop.hidden) { if (cancelBtn) cancelBtn.click(); return true; }
+      var cb = document.getElementById('confirmBackdrop');
+      if (cb && !cb.hidden) { var cc = document.getElementById('confirmCancelBtn'); if (cc) cc.click(); return true; }
+      return false;
+    };
+  }
+
   function boot() {
     var path = location.pathname || '';
     if (/todo\.html|memo\.html|contacts\.html|projects\.html/i.test(path)) {
@@ -5493,10 +6943,7 @@
     if (/todo\.html/i.test(path)) { initTodoPage(); return; }
     if (/memo\.html/i.test(path)) { initMemoPage(); return; }
     if (/contacts\.html/i.test(path)) {
-      // 联系人面板：去掉顶部贯穿搜索条（顶栏已有全局搜索入口）
-      var cst = document.createElement('style');
-      cst.textContent = '@media(max-width:860px){.search-wrap{display:none!important;}.panel-head{padding-top:10px!important;}}';
-      document.head.appendChild(cst);
+      initMobileContactsPage();
       return;
     }
     if (/projects\.html/i.test(path)) {
@@ -5506,6 +6953,10 @@
     }
     if (document.querySelector('.app .sidebar') && document.querySelector('.main > .topbar') && document.querySelector('#modalMask')) {
       initMainApp();
+      // 若联系人 iframe 在 mobile.js 就绪前已加载，启动后再补灌一次宿主（电脑端同步来的）联系人，避免显示空/默认数据
+      var hydrateContacts = function () { try { if (window.__mPushPeopleToContactsModule) window.__mPushPeopleToContactsModule(); } catch (e) { } };
+      setTimeout(hydrateContacts, 120);
+      setTimeout(hydrateContacts, 700);
     }
   }
   function importWebPrefs() {

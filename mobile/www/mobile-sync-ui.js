@@ -156,6 +156,8 @@
         '<div class="m-sync-card msc-log-card">' +
           '<div class="m-sync-step"><span>志</span>同步日志</div>' +
           '<div class="msc-log-list" id="mSyncLogList"><div class="msc-log-empty">暂无同步日志</div></div>' +
+          '<button type="button" class="m-sync-outline-btn" id="mSyncDiagBtn" style="width:100%;margin-top:12px">导出同步诊断文件</button>' +
+          '<p class="m-sync-hint">仅包含版本、项目关联数量与同步日志，不包含 OSS 密钥或笔记正文。</p>' +
         '</div>' +
 
         '<div class="m-sync-note">最近同步：<span id="mSyncCenterLast">尚未同步</span><br>同步范围：笔记、目录、日程、小记、待办、项目、联系人与共享设置。</div>' +
@@ -169,6 +171,27 @@
     addr.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addr.blur(); connectManual(); } });
     addr.addEventListener('blur', function () { try { saveNonOssConfig(); renderSummary(); } catch (e) { } });
     $('mSyncCenterPullBtn').addEventListener('click', function () { haptic(6); pullCurrent(); });
+    $('mSyncDiagBtn').addEventListener('click', function () {
+      haptic(6);
+      try {
+        var E2 = E();
+        var diag = E2 && typeof E2.buildSyncDiagnostic === 'function' ? E2.buildSyncDiagnostic() : { error: 'diagnostic unavailable' };
+        var text = JSON.stringify(diag, null, 2);
+        var d = new Date();
+        var name = '云猫同步诊断-' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '-' + pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds()) + '.json';
+        var b = bridge();
+        if (b && typeof b.saveText === 'function') {
+          var saved = b.saveText(name, 'application/json', text);
+          if (String(saved).indexOf('ERR:') === 0) toast('导出失败：' + String(saved).slice(4));
+          else toast('已导出到「下载/云猫笔记」：' + name);
+        } else {
+          var blob = new Blob([text], { type: 'application/json' });
+          var a = document.createElement('a');
+          a.href = URL.createObjectURL(blob); a.download = name; a.click();
+          setTimeout(function () { URL.revokeObjectURL(a.href); }, 1500);
+        }
+      } catch (err) { toast('导出失败：' + (err && err.message || err)); }
+    });
 
     ['mSyncCenterTabLan', 'mSyncCenterTabOss'].forEach(function (id) {
       $(id).addEventListener('click', function () {
@@ -482,7 +505,7 @@
   }
 
   async function runLanSync(rawTarget, sourceLabel, opts) {
-    if (busy) return;
+    if (busy || autoCheckRunning) return;
     opts = opts || {};
     var source = opts.source || 'manual';
     var target = typeof rawTarget === 'object' && rawTarget ? rawTarget : normalizeLanInput(rawTarget);
@@ -544,6 +567,10 @@
   }
 
   async function runOssSync(isAuto) {
+    if (!isAuto && autoCheckRunning) {
+      setStatus('正在同步中，请稍候…', 'busy');
+      return;
+    }
     if (busy && !isAuto) return;
     if (isAuto && (busy || autoCheckRunning)) return;
     var source = isAuto ? 'auto' : 'manual';
@@ -582,7 +609,10 @@
   }
 
   function pullCurrent() {
-    if (busy) return;
+    if (busy || autoCheckRunning) {
+      if (autoCheckRunning) setStatus('正在同步中，请稍候…', 'busy');
+      return;
+    }
     if (curMode === 'oss') runOssSync(false);
     else {
       var raw = $('mSyncCenterAddr').value;
@@ -741,13 +771,42 @@
     restartAuto();
   }
 
+  function bootAutoSync() {
+    try {
+      var E2 = E();
+      if (!E2) return;
+      if (isOpen()) return;
+      var cfg = E2.loadConfig();
+      if (!cfg.autoPull) return;
+      if (document && document.visibilityState && document.visibilityState !== 'visible') return;
+      if (cfg.mode === 'oss' && !E2.ossReady(cfg)) return;
+      if (cfg.mode === 'lan' && !normalizeLanInput(cfg.lastLanUrl || '')) return;
+      if (cfg.wifiOnly !== false && E2.isWifiConnected && !E2.isWifiConnected()) return;
+      if (E2.isAutoSyncBlocked && E2.isAutoSyncBlocked()) return;
+      var now = Date.now();
+      if (now - lastAutoAttempt < 60000) return;
+      lastAutoAttempt = now;
+      if (busy || autoCheckRunning) return;
+      pullToRefresh({ source: 'auto', silent: true }).then(function () {
+        if (isOpen()) renderSummary();
+      }).catch(function (err) {
+        try {
+          E2.addSyncLog({ mode: cfg.mode, status: 'err', summary: '启动自动同步失败', message: (err && err.message) || String(err), source: 'auto' });
+        } catch (e) { }
+      });
+    } catch (e) { }
+  }
+
   function bootAuto() {
     try {
       var E2 = E();
       if (!E2) return;
       restartAuto();
       document.addEventListener('visibilitychange', onVisibility);
-      setTimeout(function () { runCleanup(false, false); }, 1600);
+      setTimeout(function () {
+        // 升级页面包/冷启动后立即补一次同步，避免“热更已生效但数据还是旧的”
+        runCleanup(false, false).then(function () { setTimeout(bootAutoSync, 200); });
+      }, 1200);
     } catch (e) { }
   }
 

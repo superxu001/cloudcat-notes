@@ -278,6 +278,58 @@ pub fn load_snapshot(db_path: &Path) -> Result<Snapshot, String> {
     snapshot
 }
 
+/// 知识库结构快照：显式保存知识库、文件夹、笔记的顺序与归属（含知识库定义与文件夹名称）。
+/// 单条实体独立于 doc_meta/folder 的三方合并，手机端每次同步都按电脑端结构落位，
+/// 避免排序只存在于 state 数组、或笔记有本地改动时归属被合并冲突挡住而不同步。
+pub fn build_kb_layout(state: &Value) -> Value {
+    let kbs = state.get("kbs").and_then(Value::as_array).cloned().unwrap_or_default();
+    let mut kb_ids: Vec<String> = Vec::new();
+    let mut kb_defs: Vec<Value> = Vec::new();
+    for (i, item) in kbs.iter().enumerate() {
+        let id = id_of(item, &format!("idx{}", i));
+        if id.is_empty() || kb_ids.iter().any(|x| x == &id) { continue; }
+        kb_ids.push(id.clone());
+        let mut def = serde_json::Map::new();
+        def.insert("id".to_string(), json!(id));
+        if let Some(name) = item.get("name") { def.insert("name".to_string(), name.clone()); }
+        if let Some(desc) = item.get("desc") { def.insert("desc".to_string(), desc.clone()); }
+        if let Some(preset) = item.get("preset") { def.insert("preset".to_string(), preset.clone()); }
+        kb_defs.push(Value::Object(def));
+    }
+    if kb_ids.is_empty() {
+        kb_ids.push("kb_personal".to_string());
+        kb_defs.push(json!({"id": "kb_personal", "name": "个人", "desc": "", "preset": true}));
+    }
+    let folders = state.get("folders").and_then(Value::as_array).cloned().unwrap_or_default();
+    let folder_items: Vec<Value> = folders.iter().enumerate().filter_map(|(i, f)| {
+        let fid = id_of(f, &format!("idx{}", i));
+        if fid.is_empty() { return None; }
+        let mut item = serde_json::Map::new();
+        item.insert("id".to_string(), json!(fid));
+        if let Some(name) = f.get("name") { item.insert("name".to_string(), name.clone()); }
+        if let Some(kid) = f.get("kbId") { item.insert("kbId".to_string(), kid.clone()); }
+        if let Some(parent) = f.get("parentId") { item.insert("parentId".to_string(), parent.clone()); }
+        Some(Value::Object(item))
+    }).collect();
+    let docs = state.get("docs").and_then(Value::as_array).cloned().unwrap_or_default();
+    let doc_items: Vec<Value> = docs.iter().enumerate().filter_map(|(i, d)| {
+        let did = id_of(d, &format!("idx{}", i));
+        if did.is_empty() { return None; }
+        let mut item = serde_json::Map::new();
+        item.insert("id".to_string(), json!(did));
+        if let Some(kid) = d.get("kbId") { item.insert("kbId".to_string(), kid.clone()); }
+        if let Some(fid) = d.get("folderId") { item.insert("folderId".to_string(), fid.clone()); }
+        Some(Value::Object(item))
+    }).collect();
+    json!({
+        "v": 1,
+        "kbs": kb_ids,
+        "kbDefs": kb_defs,
+        "folders": folder_items,
+        "docs": doc_items,
+    })
+}
+
 pub fn build_snapshot_from_state(
     state: &Value,
     doc_contents: &HashMap<String, String>,
@@ -325,13 +377,22 @@ pub fn build_snapshot_from_state(
         push_item(&mut snap.entities, "doc_rev", id, r);
     }
 
-    // 3. 目录 / 日程 / 小记
+    // 3. 知识库 / 目录 / 日程 / 小记
+    if let Some(arr) = state.get("kbs").and_then(|v| v.as_array()) {
+        for (i, item) in arr.iter().enumerate() {
+            let id = id_of(item, &format!("idx{}", i));
+            if !id.is_empty() {
+                push_item(&mut snap.entities, "kb", id, item);
+            }
+        }
+    }
     if let Some(arr) = state.get("folders").and_then(|v| v.as_array()) {
         for (i, item) in arr.iter().enumerate() {
             let id = id_of(item, &format!("idx{}", i));
             push_item(&mut snap.entities, "folder", id, item);
         }
     }
+    push_item(&mut snap.entities, "kb_layout", "main".to_string(), &build_kb_layout(state));
     if let Some(arr) = state.get("events").and_then(|v| v.as_array()) {
         for (i, item) in arr.iter().enumerate() {
             let id = id_of(item, &format!("idx{}", i));
@@ -426,9 +487,17 @@ pub fn build_snapshot_from_state(
     snap
 }
 
-fn resolve_full_html_cached(raw: &str, data_dir: &Path, cache: &mut HashMap<String, String>) -> String {
+fn resolve_full_html_cached(
+    raw: &str,
+    data_dir: &Path,
+    cache: &mut HashMap<String, String>,
+    image_urls: Option<&HashMap<String, String>>,
+) -> String {
     if raw.contains("asset://localhost/") {
-        crate::sync_server::inline_assets(raw, data_dir, cache)
+        match image_urls {
+            Some(urls) => crate::sync_server::inline_assets_with_urls(raw, data_dir, cache, urls),
+            None => crate::sync_server::inline_assets(raw, data_dir, cache),
+        }
     } else {
         raw.to_string()
     }
@@ -470,6 +539,7 @@ pub fn build_lan_plan(
     local: Option<&BTreeMap<String, String>>,
     bootstrap: bool,
     images: bool,
+    with_kb_meta: bool,
 ) -> Result<Value, String> {
     let snap = load_snapshot(db_path)?;
     let empty = BTreeMap::new();
@@ -486,7 +556,9 @@ pub fn build_lan_plan(
 
     let mut changed_keys: Vec<&String> = Vec::new();
     for (k, e) in &snap.entities {
-        if compare.get(k).map(|h| h.as_str()) != Some(e.hash.as_str()) {
+        // 联系人以电脑端为唯一权威（PC→手机单向）：局域网计划每次都下发全部联系人，
+        // 即使电脑端联系人未变更，也能覆盖手机端可能残留的默认示例/旧缓存联系人
+        if compare.get(k).map(|h| h.as_str()) != Some(e.hash.as_str()) || e.etype == "contact" {
             changed_keys.push(k);
         }
     }
@@ -513,7 +585,7 @@ pub fn build_lan_plan(
         let skeleton = e.value.as_str().unwrap_or("");
         let html = if images {
             let raw = snap.raw_html_by_doc.get(doc_id).map(|s| s.as_str()).unwrap_or("");
-            resolve_full_html_cached(raw, data_dir, &mut cache)
+            resolve_full_html_cached(raw, data_dir, &mut cache, None)
         } else {
             skeleton.to_string()
         };
@@ -529,6 +601,24 @@ pub fn build_lan_plan(
             }
         }));
         content_sent.insert(doc_id.clone());
+    }
+
+    // 知识库迁移修复：旧手机端曾把未知知识库的文档/文件夹强制归回「个人」。
+    // 升级后客户端首次同步时请求完整 kb / folder / doc_meta 元信息，仅修复 kbId 归属，不传输正文。
+    if with_kb_meta {
+        for (k, e) in &snap.entities {
+            if !matches!(e.etype.as_str(), "kb" | "folder" | "doc_meta" | "kb_layout") {
+                continue;
+            }
+            if compare.get(k).map(|h| h.as_str()) == Some(e.hash.as_str()) {
+                changes.push(json!({
+                    "type": e.etype,
+                    "id": e.id,
+                    "data": e.value,
+                    "hash": e.hash
+                }));
+            }
+        }
     }
 
     for k in changed_keys.iter().copied() {
@@ -562,7 +652,7 @@ pub fn build_lan_plan(
                     }));
                 } else {
                     let raw = snap.raw_html_by_doc.get(doc_id).map(|s| s.as_str()).unwrap_or("");
-                    let full = resolve_full_html_cached(raw, data_dir, &mut cache);
+                    let full = resolve_full_html_cached(raw, data_dir, &mut cache, None);
                     changes.push(json!({
                         "type": "doc_media",
                         "id": doc_id,
@@ -595,6 +685,7 @@ pub fn build_lan_plan(
         "manifest": manifest,
         "changes": changes,
         "deleted": deleted,
+        "kbMetaIncluded": with_kb_meta,
         "stats": stats
     }))
 }
@@ -624,6 +715,40 @@ pub fn build_pack_against_manifest_opts(
     prev_manifest: &BTreeMap<String, String>,
     refresh_all_media: bool,
 ) -> PackBuild {
+    build_pack_core(snap, data_dir, prev_manifest, refresh_all_media, None, false)
+}
+
+/// OSS 通道专用：把已上传到 OSS 的本地图片替换成同名签名 URL（移动端经 OSS 图片处理压缩加载）。
+pub fn build_pack_against_manifest_with_images(
+    snap: &Snapshot,
+    data_dir: &Path,
+    prev_manifest: &BTreeMap<String, String>,
+    refresh_all_media: bool,
+    image_urls: &HashMap<String, String>,
+) -> PackBuild {
+    build_pack_core(snap, data_dir, prev_manifest, refresh_all_media, Some(image_urls), false)
+}
+
+/// OSS 首次升级后强制把所有联系人也放进增量包，覆盖手机端本地旧联系人/示例数据
+pub fn build_pack_against_manifest_with_images_force(
+    snap: &Snapshot,
+    data_dir: &Path,
+    prev_manifest: &BTreeMap<String, String>,
+    refresh_all_media: bool,
+    image_urls: &HashMap<String, String>,
+    force_contacts: bool,
+) -> PackBuild {
+    build_pack_core(snap, data_dir, prev_manifest, refresh_all_media, Some(image_urls), force_contacts)
+}
+
+fn build_pack_core(
+    snap: &Snapshot,
+    data_dir: &Path,
+    prev_manifest: &BTreeMap<String, String>,
+    refresh_all_media: bool,
+    image_urls: Option<&HashMap<String, String>>,
+    force_contacts: bool,
+) -> PackBuild {
     let mut new_manifest: BTreeMap<String, String> = BTreeMap::new();
     for (k, e) in &snap.entities {
         new_manifest.insert(k.clone(), e.hash.clone());
@@ -649,6 +774,15 @@ pub fn build_pack_against_manifest_opts(
     for (k, e) in &snap.entities {
         let unchanged = prev_manifest.get(k).map(|h| h.as_str()) == Some(e.hash.as_str());
         if unchanged {
+            if force_contacts && e.etype == "contact" {
+                changes.push(json!({
+                    "type": e.etype,
+                    "id": e.id,
+                    "data": e.value,
+                    "hash": e.hash
+                }));
+                continue;
+            }
             if e.etype == "doc_media" && (refresh_all_media || content_changed.contains(&e.id)) {
                 let doc_id = &e.id;
                 let srcs = snap.media_srcs_by_doc.get(doc_id).cloned().unwrap_or_default();
@@ -656,7 +790,7 @@ pub fn build_pack_against_manifest_opts(
                     let media_key = media_object_key(doc_id, &e.hash);
                     if seen_media.insert(media_key.clone()) {
                         let raw = snap.raw_html_by_doc.get(doc_id).map(|s| s.as_str()).unwrap_or("");
-                        let full = resolve_full_html_cached(raw, data_dir, &mut cache);
+                        let full = resolve_full_html_cached(raw, data_dir, &mut cache, image_urls);
                         if let Ok(gz) = gzip_json(&json!({"html": full})) {
                             media_objects.push((media_key.clone(), gz));
                             media_keys.push(media_key.clone());
@@ -692,7 +826,7 @@ pub fn build_pack_against_manifest_opts(
                 if !srcs.is_empty() {
                     if seen_media.insert(media_key.clone()) {
                         let raw = snap.raw_html_by_doc.get(doc_id).map(|s| s.as_str()).unwrap_or("");
-                        let full = resolve_full_html_cached(raw, data_dir, &mut cache);
+                        let full = resolve_full_html_cached(raw, data_dir, &mut cache, image_urls);
                         if let Ok(gz) = gzip_json(&json!({"html": full})) {
                             media_objects.push((media_key.clone(), gz));
                             media_keys.push(media_key.clone());
@@ -748,6 +882,17 @@ pub fn build_full_snapshot_changes(
     (pack.changes, pack.media_objects, pack.media_keys)
 }
 
+/// OSS 全量快照专用：同样把本地图片替换成同名签名 URL。
+pub fn build_full_snapshot_changes_with_images(
+    snap: &Snapshot,
+    data_dir: &Path,
+    image_urls: &HashMap<String, String>,
+) -> (Vec<Value>, Vec<(String, Vec<u8>)>, Vec<String>) {
+    let empty = BTreeMap::new();
+    let pack = build_pack_against_manifest_with_images(snap, data_dir, &empty, false, image_urls);
+    (pack.changes, pack.media_objects, pack.media_keys)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -756,6 +901,106 @@ mod tests {
     fn canonical_json_matches_expected_order_and_numbers() {
         let v = json!({"b": 1, "a": [true, null, "中文", 2.5], "c": {"z": 0, "y": "x"}});
         assert_eq!(canonical_json(&v), r#"{"a":[true,null,"中文",2.5],"b":1,"c":{"y":"x","z":0}}"#);
+    }
+
+    #[test]
+    fn snapshot_includes_kbs_entities() {
+        let state = json!({
+            "kbs": [
+                {"id": "kb_personal", "name": "个人", "preset": true},
+                {"id": "kb_work", "name": "工作", "desc": "工作资料", "preset": false}
+            ],
+            "folders": [{"id": "f1", "name": "目录", "kbId": "kb_work"}],
+            "docs": [{"id": "d1", "title": "文档", "kbId": "kb_work", "updatedAt": 1}]
+        });
+        let snap = build_snapshot_from_state(&state, &HashMap::new(), &[]);
+        assert!(snap.entities.contains_key("kb:kb_personal"));
+        assert!(snap.entities.contains_key("kb:kb_work"));
+        assert_eq!(snap.entities["kb:kb_work"].value["name"], "工作");
+        assert_eq!(snap.entities["folder:f1"].value["kbId"], "kb_work");
+        assert_eq!(snap.entities["doc_meta:d1"].value["kbId"], "kb_work");
+    }
+
+    #[test]
+    fn snapshot_includes_kb_layout_order_and_ownership() {
+        let state = json!({
+            "kbs": [
+                {"id": "kb_personal", "name": "个人", "preset": true},
+                {"id": "kb_work", "name": "工作", "preset": false}
+            ],
+            "folders": [
+                {"id": "f2", "name": "需求", "parentId": null, "kbId": "kb_work"},
+                {"id": "f1", "name": "周报", "parentId": null, "kbId": "kb_work"},
+                {"id": "f3", "name": "子目录", "parentId": "f2", "kbId": "kb_work"}
+            ],
+            "docs": [
+                {"id": "d2", "title": "第二篇", "kbId": "kb_work", "folderId": "f2", "updated": 1},
+                {"id": "d1", "title": "第一篇", "kbId": "kb_work", "folderId": "f2", "updated": 2},
+                {"id": "d3", "title": "根目录", "kbId": "kb_personal", "folderId": null, "updated": 3}
+            ]
+        });
+        let snap = build_snapshot_from_state(&state, &HashMap::new(), &[]);
+        let layout = &snap.entities["kb_layout:main"].value;
+        assert_eq!(layout["v"], 1);
+        assert_eq!(layout["kbs"], json!(["kb_personal", "kb_work"]));
+        assert_eq!(layout["kbDefs"][0]["id"], "kb_personal");
+        assert_eq!(layout["kbDefs"][0]["name"], "个人");
+        assert_eq!(layout["kbDefs"][0]["preset"], true);
+        assert_eq!(layout["kbDefs"][1]["name"], "工作");
+        assert_eq!(layout["folders"][0], json!({"id": "f2", "name": "需求", "kbId": "kb_work", "parentId": null}));
+        assert_eq!(layout["folders"][1]["id"], "f1");
+        assert_eq!(layout["folders"][2], json!({"id": "f3", "name": "子目录", "kbId": "kb_work", "parentId": "f2"}));
+        assert_eq!(layout["docs"][0], json!({"id": "d2", "kbId": "kb_work", "folderId": "f2"}));
+        assert_eq!(layout["docs"][1]["id"], "d1");
+        assert_eq!(layout["docs"][2], json!({"id": "d3", "kbId": "kb_personal", "folderId": null}));
+
+        let state_reordered = json!({
+            "kbs": [{"id": "kb_work", "name": "工作"}, {"id": "kb_personal", "name": "个人"}],
+            "folders": [
+                {"id": "f1", "name": "周报", "parentId": null, "kbId": "kb_work"},
+                {"id": "f2", "name": "需求", "parentId": null, "kbId": "kb_work"}
+            ],
+            "docs": [{"id": "d1", "kbId": "kb_work", "folderId": "f1"}]
+        });
+        let snap2 = build_snapshot_from_state(&state_reordered, &HashMap::new(), &[]);
+        assert_ne!(snap.entities["kb_layout:main"].hash, snap2.entities["kb_layout:main"].hash);
+
+        let state_renamed = json!({
+            "kbs": [{"id": "kb_personal", "name": "个人", "preset": true}, {"id": "kb_work", "name": "工作"}],
+            "folders": [
+                {"id": "f2", "name": "需求（新）", "parentId": null, "kbId": "kb_work"},
+                {"id": "f1", "name": "周报", "parentId": null, "kbId": "kb_work"},
+                {"id": "f3", "name": "子目录", "parentId": "f2", "kbId": "kb_work"}
+            ],
+            "docs": [
+                {"id": "d2", "kbId": "kb_work", "folderId": "f2", "updated": 1},
+                {"id": "d1", "kbId": "kb_work", "folderId": "f2", "updated": 2},
+                {"id": "d3", "kbId": "kb_personal", "folderId": null, "updated": 3}
+            ]
+        });
+        let snap3 = build_snapshot_from_state(&state_renamed, &HashMap::new(), &[]);
+        assert_ne!(snap.entities["kb_layout:main"].hash, snap3.entities["kb_layout:main"].hash);
+        assert_eq!(snap3.entities["kb_layout:main"].value["folders"][0]["name"], "需求（新）");
+    }
+
+    #[test]
+    fn force_contacts_pack_resends_unchanged_contacts() {
+        let state = json!({
+            "docs": [], "folders": [], "events": [],
+            "people": ["张三"],
+            "peopleInfo": {"张三": {"role": "研发", "dept": "研发部", "note": "履约研发组"}},
+            "settings": {}
+        });
+        let snap = build_snapshot_from_state(&state, &HashMap::new(), &[]);
+        assert!(snap.entities.contains_key("contact:张三"));
+        let prev: BTreeMap<String, String> = snap.entities.iter().map(|(k, e)| (k.clone(), e.hash.clone())).collect();
+        let dir = std::env::temp_dir();
+        let normal = build_pack_against_manifest(&snap, &dir, &prev);
+        assert!(normal.changes.iter().all(|c| c["type"] != "contact"), "未强制时联系人未变化不应重复下发");
+        let forced = build_pack_against_manifest_with_images_force(&snap, &dir, &prev, false, &HashMap::new(), true);
+        let c = forced.changes.iter().find(|c| c["type"] == "contact" && c["id"] == "张三").expect("强制时应下发联系人覆盖包");
+        assert_eq!(c["data"]["info"]["role"], "研发");
+        assert_eq!(c["data"]["info"]["note"], "履约研发组");
     }
 
     #[test]

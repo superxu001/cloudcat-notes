@@ -237,7 +237,9 @@
     var out = Object.assign({}, st);
     out.docs = (st.docs || []).map(function (d) { return Object.assign({}, d); });
     out.revisions = (st.revisions || []).map(function (r) { return Object.assign({}, r); });
+    out.kbs = (st.kbs || []).map(function (x) { return cloneJson(x); });
     out.folders = (st.folders || []).map(function (x) { return cloneJson(x); });
+    if (st.kbLayout !== undefined) out.kbLayout = cloneJson(st.kbLayout);
     out.events = (st.events || []).map(function (x) { return cloneJson(x); });
     out.people = Array.isArray(st.people) ? st.people.slice() : [];
     out.peopleInfo = cloneJson(st.peopleInfo || {});
@@ -251,6 +253,116 @@
     return out;
   }
 
+  // 应用电脑端下发的知识库结构：按 PC 的数组顺序恢复知识库/文件夹/笔记顺序，并恢复归属（kbId / parentId / folderId）。
+  // 独立于文档正文与元信息的三方合并，避免排序丢失或笔记本地改过后归属变化被冲突挡住。
+  // 除了调整顺序与归属，还以电脑端结构为准补齐缺失的知识库/文件夹（含名称），并清理电脑端已删除的残留文件夹，
+  // 让手机端目录树即使此前因子实体合并冲突而停留在旧状态，也能在每次同步后恢复成与电脑端一致。
+  function applyKbLayout(st, layout) {
+    if (!st || !layout || typeof layout !== 'object') return 0;
+    var changed = 0;
+    function sid(v) { return v == null ? '' : String(v); }
+    function samePrimitive(a, b) { var x = a === undefined ? null : a; var y = b === undefined ? null : b; return x === y; }
+    if (Array.isArray(layout.kbs) && !Array.isArray(st.kbs)) st.kbs = [];
+    if (Array.isArray(layout.kbs) && Array.isArray(st.kbs)) {
+      var kbById = {};
+      st.kbs.forEach(function (k, i) { if (k) kbById[idOf(k, 'idx' + i)] = k; });
+      // 电脑端知识库定义（名称 / 简介 / 预置标记）：手机端缺失则补建，有差异则按电脑端更新
+      if (Array.isArray(layout.kbDefs)) {
+        layout.kbDefs.forEach(function (def) {
+          if (!def || def.id == null) return;
+          var did = sid(def.id); if (!did) return;
+          var cur = kbById[did];
+          if (!cur) {
+            cur = { id: did, name: def.name != null ? String(def.name) : '未命名知识库', desc: def.desc != null ? String(def.desc) : '', preset: !!def.preset };
+            st.kbs.push(cur); kbById[did] = cur; changed++;
+            return;
+          }
+          if (hasProp(def, 'name') && cur.name !== String(def.name)) { cur.name = String(def.name); changed++; }
+          if (hasProp(def, 'desc') && String(cur.desc || '') !== String(def.desc || '')) { cur.desc = String(def.desc || ''); changed++; }
+          if (hasProp(def, 'preset') && !!cur.preset !== !!def.preset) { cur.preset = !!def.preset; changed++; }
+        });
+      }
+      var seenKb = {}, nextKbs = [];
+      layout.kbs.forEach(function (raw) {
+        var id = sid(raw); if (!id || seenKb[id]) return;
+        var k = kbById[id]; if (!k) return;
+        seenKb[id] = 1; nextKbs.push(k);
+      });
+      st.kbs.forEach(function (k, i) {
+        var id = k ? idOf(k, 'idx' + i) : '';
+        if (!seenKb[id]) nextKbs.push(k);
+      });
+      if (nextKbs.length !== st.kbs.length || !nextKbs.every(function (k, i) { return k === st.kbs[i]; })) {
+        st.kbs = nextKbs; changed++;
+      }
+    }
+    if (Array.isArray(layout.folders)) {
+      if (!Array.isArray(st.folders)) st.folders = [];
+      var folderById = {};
+      st.folders.forEach(function (f, i) { if (f) folderById[idOf(f, 'idx' + i)] = f; });
+      var kbExists = {};
+      (st.kbs || []).forEach(function (k, i) { if (k) kbExists[idOf(k, 'idx' + i)] = 1; });
+      var seenF = {}, nextFolders = [];
+      layout.folders.forEach(function (item) {
+        if (!item || item.id == null) return;
+        var id = sid(item.id); if (!id || seenF[id]) return;
+        var f = folderById[id];
+        if (!f) {
+          f = { id: id, name: item.name != null ? String(item.name) : '未命名文件夹', kbId: item.kbId != null ? sid(item.kbId) : 'kb_personal', parentId: item.parentId == null ? null : String(item.parentId) };
+          folderById[id] = f; changed++;
+        } else {
+          if (hasProp(item, 'name') && String(f.name || '') !== String(item.name == null ? '' : item.name)) { f.name = String(item.name == null ? '' : item.name); changed++; }
+          if (hasProp(item, 'kbId') && !samePrimitive(f.kbId, item.kbId)) { f.kbId = cloneJson(item.kbId); changed++; }
+          if (hasProp(item, 'parentId') && !samePrimitive(f.parentId, item.parentId)) {
+            if (item.parentId == null) f.parentId = null; else f.parentId = String(item.parentId);
+            changed++;
+          }
+        }
+        var fkb = f.kbId || 'kb_personal';
+        if (fkb && !kbExists[fkb]) {
+          var stub = { id: fkb, name: fkb, desc: '', preset: false };
+          if (!Array.isArray(st.kbs)) st.kbs = [];
+          st.kbs.push(stub); kbExists[fkb] = 1; changed++;
+        }
+        seenF[id] = 1;
+        nextFolders.push(f);
+      });
+      st.folders.forEach(function (f, i) {
+        if (!f) return;
+        var id = idOf(f, 'idx' + i);
+        if (seenF[id]) return;
+        // 电脑端已删除（或本地遗留）的文件夹不再保留；仅保留手机端同步冲突收纳文件夹，避免冲突笔记失去归属
+        if (id === 'sync_conflicts' || f.name === '同步冲突') { nextFolders.push(f); return; }
+        changed++;
+      });
+      if (nextFolders.length !== st.folders.length || !nextFolders.every(function (f, i) { return f === st.folders[i]; })) {
+        st.folders = nextFolders; changed++;
+      }
+    }
+    if (Array.isArray(layout.docs) && Array.isArray(st.docs)) {
+      var docById = {};
+      st.docs.forEach(function (d) { if (d && d.id != null) docById[String(d.id)] = d; });
+      var seenD = {}, nextDocs = [];
+      layout.docs.forEach(function (item) {
+        if (!item || item.id == null) return;
+        var id = sid(item.id); if (!id || seenD[id]) return;
+        var d = docById[id]; if (!d) return;
+        seenD[id] = 1;
+        if (hasProp(item, 'kbId') && !samePrimitive(d.kbId, item.kbId)) { d.kbId = cloneJson(item.kbId); changed++; }
+        if (hasProp(item, 'folderId') && !samePrimitive(d.folderId, item.folderId)) {
+          if (item.folderId == null) d.folderId = null; else d.folderId = String(item.folderId);
+          changed++;
+        }
+        nextDocs.push(d);
+      });
+      st.docs.forEach(function (d) { if (!d || d.id == null || !seenD[String(d.id)]) nextDocs.push(d); });
+      if (nextDocs.length !== st.docs.length || !nextDocs.every(function (d, i) { return d === st.docs[i]; })) {
+        st.docs = nextDocs; changed++;
+      }
+    }
+    return changed;
+  }
+
   function idOf(item, fallback) {
     var id = item && item.id;
     if (typeof id === 'string' && id !== '') return id;
@@ -260,7 +372,7 @@
 
   function makeIndex(st) {
     var idx = {
-      docs: new Map(), revisions: new Map(), folders: new Map(), events: new Map(), memos: new Map(),
+      docs: new Map(), revisions: new Map(), kbs: new Map(), folders: new Map(), events: new Map(), memos: new Map(),
       todoWs: new Map(), todoStage: new Map(), todoList: new Map(), todoTask: new Map(),
       projects: new Map(), reqs: new Map(), milestones: new Map(), contacts: new Map(), settings: new Map()
     };
@@ -270,6 +382,7 @@
       var rid = r.id != null ? String(r.id) : ('ts' + (Number(r.ts) || 0));
       idx.revisions.set(String(r.docId) + ':' + rid, { docId: String(r.docId), id: rid, rev: r });
     });
+    (st.kbs || []).forEach(function (x, i) { if (x) idx.kbs.set(idOf(x, 'idx' + i), x); });
     (st.folders || []).forEach(function (x, i) { if (x) idx.folders.set(idOf(x, 'idx' + i), x); });
     (st.events || []).forEach(function (x, i) { if (x) idx.events.set(idOf(x, 'idx' + i), x); });
     ((st.memoData && st.memoData.memos) || []).forEach(function (x, i) { if (x) idx.memos.set(idOf(x, 'idx' + i), x); });
@@ -318,6 +431,15 @@
     return canonicalJson(o);
   }
   function docSkeleton(d) { return stripImagesHtml(d && typeof d.content === 'string' ? d.content : ''); }
+  // 正文骨架是否还有可见内容（空段落 / 空白 / 零宽字符都视为空）
+  function skeletonHasVisibleContent(html) {
+    if (typeof html !== 'string' || !html) return false;
+    if (/<\s*(img|table|video|audio|canvas|svg)\b/i.test(html)) return true;
+    var text = html.replace(/<[^>]*>/g, '')
+      .replace(/&nbsp;|&#160;|&#xA0;/gi, ' ')
+      .replace(/[\s\u200b-\u200d\ufeff]+/g, '');
+    return text.length > 0;
+  }
 
   function getLocalEntity(st, idx, type, id) {
     if (type === 'doc_meta') {
@@ -333,7 +455,9 @@
       var rv = idx.revisions.get(id);
       return rv ? { exists: true, value: rv.rev } : { exists: false };
     }
+    if (type === 'kb') { var kb = idx.kbs.get(id); return kb ? { exists: true, value: kb } : { exists: false }; }
     if (type === 'folder') { var f = idx.folders.get(id); return f ? { exists: true, value: f } : { exists: false }; }
+    if (type === 'kb_layout') return (st.kbLayout && typeof st.kbLayout === 'object') ? { exists: true, value: st.kbLayout } : { exists: false };
     if (type === 'event') { var ev = idx.events.get(id); return ev ? { exists: true, value: ev } : { exists: false }; }
     if (type === 'memo') { var m = idx.memos.get(id); return m ? { exists: true, value: m } : { exists: false }; }
     if (type === 'todo_ws') { var w = idx.todoWs.get(id); return w ? { exists: true, value: w } : { exists: false }; }
@@ -382,7 +506,9 @@
       var rid = r.id != null ? String(r.id) : ('ts' + (Number(r.ts) || 0));
       push('doc_rev', String(r.docId) + ':' + rid, r);
     });
+    (st.kbs || []).forEach(function (x, i) { if (x) push('kb', idOf(x, 'idx' + i), x); });
     (st.folders || []).forEach(function (x, i) { if (x) push('folder', idOf(x, 'idx' + i), x); });
+    if (st.kbLayout && typeof st.kbLayout === 'object') push('kb_layout', 'main', st.kbLayout);
     (st.events || []).forEach(function (x, i) { if (x) push('event', idOf(x, 'idx' + i), x); });
     ((st.memoData && st.memoData.memos) || []).forEach(function (x, i) { if (x) push('memo', idOf(x, 'idx' + i), x); });
     var td = st.todoData || {};
@@ -572,6 +698,64 @@
     return existing;
   }
 
+  /* 清理已解决的「电脑冲突版」副本：当电脑端正文恢复、手机原笔记已与电脑端骨架+媒体 hash 对齐，
+     且冲突副本无图片、文字与原笔记高度重合（≥85%）时，自动移入回收站并从冲突记录移除；
+     若冲突副本带图/内容差异大，则保留不动，避免误删有效修改。 */
+  function conflictComparableText(html) {
+    var s = visibleTextOf(html);
+    s = s.replace(/asset:\/\/[\s\S]*?\.(?:png|jpe?g|gif|webp|svg)/gi, ' ');
+    s = s.replace(/(?:https?|[a-zA-Z][a-zA-Z0-9+.-]*):\/\/[^\s<]+/gi, ' ');
+    s = s.replace(/(?:copy)?link\s*target\s*blank\s*noopener/gi, ' ');
+    s = s.replace(/(?:blank|target|rel)?noopener/gi, ' ');
+    s = s.replace(/＋?行＋?列－行－列表头色填充删除|列表头色填充删除|行列列表头色填充删除/g, ' ');
+    return s.replace(/[^\u4e00-\u9fffA-Za-z0-9]/g, '').toLowerCase();
+  }
+  function conflictTextCoverage(confHtml, origHtml) {
+    var a = conflictComparableText(confHtml), b = conflictComparableText(origHtml);
+    if (!a.length) return 1;
+    if (a.length < 4) return b.indexOf(a) >= 0 ? 1 : 0;
+    var total = 0, hit = 0;
+    for (var i = 0; i + 4 <= a.length; i += 4) {
+      total++;
+      if (b.indexOf(a.substr(i, 4)) >= 0) hit++;
+    }
+    return total ? hit / total : 1;
+  }
+  function cleanupResolvedConflictDocs(st, idx, newBase, manifest, images) {
+    var cleanedIds = [];
+    var docs = (st && st.docs) || [];
+    for (var i = 0; i < docs.length; i++) {
+      var conf = docs[i];
+      if (!conf || conf.deleted) continue;
+      var cid = String(conf.id || '');
+      if (cid.indexOf('conf_') !== 0) continue;
+      var isConflict = conf.folderId === 'sync_conflicts' || (Array.isArray(conf.tags) && conf.tags.indexOf('同步冲突') >= 0);
+      if (!isConflict) continue;
+      var orig = null;
+      for (var j = 0; j < docs.length; j++) {
+        var o = docs[j];
+        if (!o || o.deleted || o === conf) continue;
+        var oid = String(o.id || '');
+        if (!oid || oid.indexOf('conf_') === 0) continue;
+        if (cid.indexOf(conflictDocPrefix(oid) + '_') === 0) { orig = o; break; }
+      }
+      if (!orig) continue;
+      var origId = String(orig.id);
+      var rC = manifest[entityKey('doc_content', origId)], rD = manifest[entityKey('doc_media', origId)];
+      if (rD === undefined) continue;
+      if (rC !== undefined && hashValue(docSkeleton(orig)) !== rC) continue;
+      // 图片模式下若原文已带图但与电脑端不一致则保留（可能手机刚改过图）；尚未下载图片（undefined）但骨架已对齐时仍可清理无图副本
+      var origMediaNow = localMediaHash(orig);
+      if (images && origMediaNow !== undefined && origMediaNow !== rD) continue;
+      if (extractImgSrcs(conf.content).length > 0) continue;
+      if (conflictTextCoverage(conf.content, orig.content) < 0.85) continue;
+      conf.deleted = true;
+      conf.deletedAt = Date.now();
+      cleanedIds.push(cid);
+    }
+    return cleanedIds;
+  }
+
   /* ======================= 通用实体的读写 ======================= */
 
   function ensureProject(st, idx, pid) {
@@ -619,6 +803,20 @@
         st.revisions.push(copy);
         idx.revisions.set(id, { docId: docId, id: rid, rev: copy });
       }
+      return;
+    }
+    if (type === 'kb_layout') {
+      if (!value || typeof value !== 'object') return;
+      st.kbLayout = cloneJson(value);
+      applyKbLayout(st, st.kbLayout);
+      return;
+    }
+    if (type === 'kb') {
+      var kb = cloneJson(value) || {}; kb.id = id;
+      st.kbs = Array.isArray(st.kbs) ? st.kbs : [];
+      var ekb = idx.kbs.get(id);
+      if (ekb) { Object.keys(ekb).forEach(function (k) { delete ekb[k]; }); Object.assign(ekb, kb); }
+      else { st.kbs.push(kb); idx.kbs.set(id, kb); }
       return;
     }
     if (type === 'folder') {
@@ -725,6 +923,13 @@
       if (rv) { arrayRemoveByRef(st.revisions, rv.rev); idx.revisions.delete(id); }
       return;
     }
+    if (type === 'kb') {
+      if (id === 'kb_personal') return;
+      var kbd = idx.kbs.get(id);
+      st.kbs = Array.isArray(st.kbs) ? st.kbs : [];
+      if (kbd) { arrayRemoveByRef(st.kbs, kbd); idx.kbs.delete(id); }
+      return;
+    }
     if (type === 'folder') { var f = idx.folders.get(id); if (f) { arrayRemoveByRef(st.folders, f); idx.folders.delete(id); } return; }
     if (type === 'event') { var ev = idx.events.get(id); if (ev) { arrayRemoveByRef(st.events, ev); idx.events.delete(id); } return; }
     if (type === 'memo') { var m = idx.memos.get(id); if (m) { arrayRemoveByRef(st.memoData.memos, m); idx.memos.delete(id); } return; }
@@ -806,14 +1011,99 @@
     var bootstrapSince = Number(args.bootstrapSince || 0); // 旧版快照同步时间：用于首次 v2 对账判断手机是否真的改过
     var trash = cloneJson(args.trash || []);
     var conflicts = cloneJson(args.conflicts || []);
-    var report = { added: 0, updated: 0, conflicts: 0, deletedApplied: 0, mediaApplied: 0, skippedMedia: 0, archived: 0, repaired: 0, needsResync: false, missingEntities: 0, conflictDocs: [], warnings: [] };
+    var report = { added: 0, updated: 0, conflicts: 0, deletedApplied: 0, mediaApplied: 0, skippedMedia: 0, archived: 0, repaired: 0, projectMetaFixed: 0, kbLayoutFixed: 0, needsResync: false, missingEntities: 0, conflictDocs: [], clearedDocIds: [], warnings: [] };
 
     function isProjectPlaceholder(p) {
       return !!(p && p.name === '未命名项目' && !p.key && !p.owner && !p.desc && !p.status && !p.health && !p.startDate && !p.endDate && (!p.members || !p.members.length));
     }
+    function entityUpdatedAt(v) {
+      var n = v && v.updatedAt != null ? Number(v.updatedAt) : 0;
+      return isFinite(n) && n > 0 ? n : 0;
+    }
+    // 同一实体双方都改但无法做字段级合并时，用 updatedAt 判断较新的一侧；只有本地更新才保留手机版。
+    function remoteEntityNewer(localValue, remoteValue) {
+      if (!remoteValue || typeof remoteValue !== 'object') return false;
+      var ru = entityUpdatedAt(remoteValue), lu = entityUpdatedAt(localValue);
+      return ru > 0 && ru > lu;
+    }
+    function localProjectMeta(p) {
+      if (!p) return null;
+      var pm = cloneJson(p);
+      delete pm.requirements; delete pm.milestones;
+      return pm;
+    }
+    // 项目关联的文档/待办/日程是集合关系：即使手机项目对象较新（例如在手机上改过需求/成员导致 updatedAt 更新），
+    // 也不能因为“手机版更新”就把电脑后来补上的关联项丢掉；这里只补齐电脑端新增的关联 ID，不覆盖手机已有字段。
+    function mergeProjectMetaLinks(st, idx, id, remoteMeta) {
+      var p = idx.projects.get(String(id));
+      if (!p || !remoteMeta || typeof remoteMeta !== 'object') return false;
+      var changed = false;
+      ['docIds', 'taskIds', 'eventIds'].forEach(function (field) {
+        if (!Array.isArray(remoteMeta[field])) return;
+        var cur = Array.isArray(p[field]) ? p[field].map(String) : [];
+        var seen = {};
+        cur.forEach(function (x) { seen[x] = 1; });
+        remoteMeta[field].forEach(function (x) {
+          var v = String(x);
+          if (!v || seen[v]) return;
+          cur.push(v); seen[v] = 1; changed = true;
+        });
+        if (changed) p[field] = cur;
+      });
+      return changed;
+    }
+    function removeLegacyRequirementCopies(proj, idx, pid, remoteId, remoteData, manifest) {
+      if (!proj || !Array.isArray(proj.requirements)) return 0;
+      var title = String((remoteData && remoteData.title) || '').trim();
+      if (!title) return 0;
+      var removed = 0;
+      for (var i = proj.requirements.length - 1; i >= 0; i--) {
+        var rq = proj.requirements[i]; if (!rq) continue;
+        var rid = String(rq.id != null ? rq.id : '');
+        if (!rid || rid === String(remoteId)) continue;
+        if (String(rq.title || '').trim() !== title) continue;
+        // 旧手机库用过另一套需求 ID；仅当该旧 ID 不在电脑 manifest 且同项目同标题时才视为历史副本
+        if (hasProp(manifest, entityKey('requirement', pid + ':' + rid))) continue;
+        proj.requirements.splice(i, 1);
+        idx.reqs.delete(pid + ':' + rid);
+        removed++;
+      }
+      return removed;
+    }
+    function cleanupStaleRequirementCopies(st, idx, manifest) {
+      var removed = 0;
+      (st.projectsData && st.projectsData.projects || []).forEach(function (p) {
+        if (!p || !Array.isArray(p.requirements)) return;
+        var pid = String(p.id);
+        var byTitle = {};
+        p.requirements.forEach(function (rq) {
+          if (!rq || rq.id == null) return;
+          var k = entityKey('requirement', pid + ':' + String(rq.id));
+          if (!hasProp(manifest, k)) return;
+          var t = String(rq.title || '').trim();
+          if (t && !byTitle[t]) byTitle[t] = rq;
+        });
+        for (var i = p.requirements.length - 1; i >= 0; i--) {
+          var rq = p.requirements[i]; if (!rq || rq.id == null) continue;
+          var rid = String(rq.id);
+          var key = entityKey('requirement', pid + ':' + rid);
+          if (hasProp(manifest, key)) continue;
+          var t = String(rq.title || '').trim(); if (!t || !byTitle[t]) continue;
+          var match = byTitle[t];
+          var sameCreated = Number(rq.createdAt) > 0 && Number(rq.createdAt) === Number(match.createdAt);
+          var notNewer = Number(rq.updatedAt || 0) <= Number(match.updatedAt || 0);
+          if (!(sameCreated || notNewer)) continue;
+          p.requirements.splice(i, 1);
+          idx.reqs.delete(pid + ':' + rid);
+          removed++;
+        }
+      });
+      return removed;
+    }
 
-    // 修复历史误判：旧版本把项目里程碑/需求先建档成「未命名项目」，随后 project_meta 被当成 bootstrap_diff 归档。
-    // 这里直接使用归档中的电脑 project_meta 恢复真实项目信息，保留已同步的需求和里程碑。
+    // 修复历史误判：旧版首次 v2 对账把电脑 project_meta 归档为 bootstrap_diff，手机一直保留旧项目对象
+    // （典型表现：项目名称/需求都在，但 docIds 仍是很早以前的 1 篇）。归档里电脑版 updatedAt 更新时恢复电脑元数据，
+    // requirements / milestones 单独按增量同步，applyRemoteEntity 会原样保留，不会丢。
     (function repairProjectMetaConflicts() {
       if (!conflicts.length) return;
       var kept = [];
@@ -822,12 +1112,16 @@
           var pid = String(rec.id);
           var p = idx.projects.get(pid);
           var rmeta = rec.remote && typeof rec.remote === 'object' ? rec.remote : null;
-          if (rmeta && rmeta.name && rmeta.name !== '未命名项目' && (!p || isProjectPlaceholder(p))) {
-            applyRemoteEntity(st, idx, 'project_meta', pid, rmeta);
-            var pk = entityKey('project_meta', pid);
-            if (manifest[pk] && hashValue(getLocalEntity(st, idx, 'project_meta', pid).value) === manifest[pk]) newBase[pk] = manifest[pk];
-            report.repaired++;
-            return;
+          if (rmeta && rmeta.name && rmeta.name !== '未命名项目') {
+            var needRepair = !p || isProjectPlaceholder(p) ||
+              (remoteEntityNewer(localProjectMeta(p), rmeta) && entityUpdatedAt(rmeta) > 0);
+            if (needRepair) {
+              applyRemoteEntity(st, idx, 'project_meta', pid, rmeta);
+              var pk = entityKey('project_meta', pid);
+              if (manifest[pk] && hashValue(getLocalEntity(st, idx, 'project_meta', pid).value) === manifest[pk]) newBase[pk] = manifest[pk];
+              report.repaired++;
+              return;
+            }
           }
         }
         kept.push(rec);
@@ -835,8 +1129,39 @@
       conflicts = kept;
     })();
 
+    // 本地实体缺失但基线仍记录已同步：旧版会进入「手机删过、电脑未改」分支并永久跳过。
+    // 手机端同步是电脑数据的镜像，这类不一致统一清掉失效基线，缺失项由增量/完整快照补回。
+    Object.keys(manifest).forEach(function (key) {
+      if (key.indexOf('doc_meta:') === 0 || key.indexOf('doc_content:') === 0 || key.indexOf('doc_media:') === 0) return;
+      if (!hasProp(base, key)) return;
+      var sp = key.indexOf(':');
+      if (sp < 0) return;
+      var type = key.slice(0, sp), id = key.slice(sp + 1);
+      if (type === 'doc_media') return;
+      var loc = getLocalEntity(st, idx, type, id);
+      if (!loc.exists) {
+        delete base[key];
+        delete newBase[key];
+        report.repaired++;
+      }
+    });
+
     var deletedKeys = {};
     Object.keys(base).forEach(function (k) { if (!hasProp(manifest, k)) deletedKeys[k] = true; });
+
+    // 知识库定义必须先于文档应用，否则未知 kbId 会被旧归一化逻辑丢回「个人」
+    var kbPreApplied = {};
+    Object.keys(changeMap).forEach(function (key) {
+      var ch = changeMap[key];
+      if (!ch || ch.type !== 'kb' || ch.data === undefined) return;
+      var rkb = manifest[key];
+      if (rkb === undefined) return;
+      var hadKb = getLocalEntity(st, idx, 'kb', ch.id).exists;
+      applyRemoteEntity(st, idx, 'kb', ch.id, ch.data);
+      newBase[key] = rkb;
+      kbPreApplied[key] = true;
+      if (hadKb) report.updated++; else report.added++;
+    });
 
     function addConflictRecord(rec) {
       pushConflict(conflicts, rec);
@@ -862,6 +1187,15 @@
       var rM = manifest[keyM], rC = manifest[keyC], rD = manifest[keyD];
       var bM = base[keyM], bC = base[keyC], bD = base[keyD];
       var localDoc = idx.docs.get(docId);
+      var forceRepair = !!(args.repairDocIds && args.repairDocIds[docId]);
+      // 知识库归属一次性修复：旧版手机把未知知识库的文档强制归到「个人」，这里只恢复 kbId 字段
+      if (args.kbRepair && localDoc && changeMap[keyM] && changeMap[keyM].data) {
+        var kbRepairVal = String(changeMap[keyM].data.kbId || '');
+        if (kbRepairVal && idx.kbs.has(kbRepairVal) && String(localDoc.kbId || '') !== kbRepairVal) {
+          localDoc.kbId = kbRepairVal;
+          report.repaired++;
+        }
+      }
 
       // 电脑端已删除整篇笔记（manifest 无 doc_meta）
       if (rM === undefined) {
@@ -954,11 +1288,16 @@
       if (fullHtml != null && skeletonHtml != null) fullHtml = restoreAssetHrefs(fullHtml, skeletonHtml);
       var localContentRaw = String(localDoc.content || '');
       var localUiArtifact = skeletonHtml != null && lContentHash !== rC && docUiArtifactEqual(localContentRaw, skeletonHtml);
+      var localSkeletonEmpty = !skeletonHasVisibleContent(localContentRaw);
+      var remoteSkeletonHasText = skeletonHtml != null && skeletonHasVisibleContent(skeletonHtml);
 
       // 首次 v2 对账（无基线）：旧版同步后手机 updated 没变过，且正文不含阅读模式污染标记 → 视为手机未改，直接应用电脑版
       var untouchedBootstrap = bootstrapSince > 0 && bM === undefined && bC === undefined && localDoc &&
         Number(localDoc.updated || 0) > 0 && Number(localDoc.updated) <= bootstrapSince &&
         String(localDoc.content || '').indexOf('data-m-read-orig') < 0;
+      // 正文骨架未改（本地与电脑版一致，或与本地基线一致，或只是视图/阅读模式假差异）：
+      // 此时电脑端媒体变化（例如去除图片、重排图片）不能算手机改了图片，不生成媒体冲突。
+      var localContentUnchanged = (rC !== undefined && lContentHash === rC) || (bC !== undefined && lContentHash === bC) || localUiArtifact || untouchedBootstrap;
 
       // --- meta 三方 ---
       var metaConflict = false;
@@ -982,11 +1321,23 @@
           metaConflict = true;
         }
       }
+      if (forceRepair && rM !== undefined && remoteMetaData) {
+        metaConflict = false; metaNeedsApply = true; newBase[keyM] = rM;
+      }
 
       // --- content 三方 ---
       var contentConflict = false;
       var contentNeedsApply = false;
-      if (rC !== undefined) {
+      var repairContent = forceRepair && rC !== undefined && (skeletonHtml != null || (images && fullHtml != null));
+      // 本地正文被清空（空字符串/空段落）但电脑端有正文：即使基线 hash 已被错误写成电脑端 hash，也直接修复而不是生成冲突副本
+      if (!repairContent && localSkeletonEmpty && remoteSkeletonHasText && rC !== undefined && !localDoc.deleted) {
+        var rUpd = remoteMetaData ? Number(remoteMetaData.updated || 0) : 0;
+        var lUpd = Number(localDoc.updated || 0);
+        if (!(rUpd > 0 && lUpd > rUpd)) repairContent = true;
+      }
+      if (repairContent) {
+        contentNeedsApply = true; newBase[keyC] = rC; report.repaired++;
+      } else if (rC !== undefined) {
         if (bC === undefined) {
           if (rC === lContentHash) newBase[keyC] = rC;
           else if (untouchedBootstrap || localUiArtifact) {
@@ -1014,10 +1365,14 @@
       }
 
       // --- media 三方：手机换了图片、电脑也换了图片 → 媒体冲突 ---
+      // 旧版手机没有 media 基线（bD 缺失）时，允许用 mediaIndex 里的历史媒体 hash 作为基线，
+      // 并且正文骨架与电脑版/基线一致时视为「手机没改」，直接跟随电脑端，避免升级后批量误报冲突。
       var mediaConflict = false;
-      if (!untouchedBootstrap && rD !== undefined && rD !== bD) {
+      if (!forceRepair && !untouchedBootstrap && rD !== undefined && rD !== bD) {
         var lMediaHash = localMediaHash(localDoc);
-        if (lMediaHash !== undefined && lMediaHash !== rD && (bD === undefined || lMediaHash !== bD)) mediaConflict = true;
+        var mediaBaseHash = bD;
+        if (mediaBaseHash === undefined && mediaIndex[docId] && mediaIndex[docId].hash) mediaBaseHash = mediaIndex[docId].hash;
+        if (lMediaHash !== undefined && lMediaHash !== rD && (mediaBaseHash === undefined || lMediaHash !== mediaBaseHash) && !localContentUnchanged) mediaConflict = true;
       }
 
       // --- 冲突：保留手机原版本 + 电脑版本生成冲突副本 ---
@@ -1065,9 +1420,10 @@
         if (!images) {
           if (mediaChanged || bD === undefined) {
             if (mediaData && mediaData.empty) {
-              // 无图片文档：骨架即完整内容，可直接把 media 基线记上
+              // 无图片文档：骨架即完整内容，可直接把 media 基线记上；若手机还留着旧图，骨架已确认未改时一并去掉
               delete mediaIndex[docId];
               if (rC === undefined || rC === lContentHash || contentNeedsApply || bC === undefined) newBase[keyD] = rD;
+              if (skeletonHtml != null && localContentUnchanged && !contentNeedsApply && localDoc.content !== skeletonHtml) { localDoc.content = skeletonHtml; report.updated++; }
             } else {
               var pm = pending[docId] || {};
               var oldIdx = mediaIndex[docId] || {};
@@ -1085,11 +1441,11 @@
         } else {
           if (mediaChanged || (bD === undefined && bC === undefined && lContentHash === rC && rD !== undefined) || (mediaData && mediaData.refreshed && fullHtml != null)) {
             // bD === undefined 且正文骨架一致（旧版手机升级）时也补一次完整图片；电脑刷新媒体 HTML（修复坏路径）时同样覆盖本地旧图
-            var localContentUnchanged = (rC !== undefined && lContentHash === rC) || (bC !== undefined && lContentHash === bC) || untouchedBootstrap;
             if (mediaData && mediaData.empty) {
               newBase[keyD] = rD;
               delete pending[docId];
               delete mediaIndex[docId];
+              if (skeletonHtml != null && localContentUnchanged && localDoc.content !== skeletonHtml) { appliedHtml = skeletonHtml; report.mediaApplied++; }
             } else if (fullHtml != null) {
               newBase[keyD] = rD;
               delete pending[docId];
@@ -1141,7 +1497,7 @@
           }
         }
       } else if (images && appliedHtml != null) {
-        var unchangedForImages = (rC !== undefined && lContentHash === rC) || (bC !== undefined && lContentHash === bC) || (contentData && contentData.full && lContentHash === hashValue(stripImagesHtml(appliedHtml)));
+        var unchangedForImages = localContentUnchanged || (contentData && contentData.full && lContentHash === hashValue(stripImagesHtml(appliedHtml)));
         if (unchangedForImages) {
           if (localDoc.content !== appliedHtml) {
             localDoc.content = appliedHtml;
@@ -1151,6 +1507,9 @@
         } else {
           report.warnings.push('笔记「' + (localDoc.title || docId) + '」在未下载图片期间已在手机上修改，已保留手机正文，未覆盖图片');
         }
+      }
+      if (contentNeedsApply && skeletonHtml != null && !remoteSkeletonHasText) {
+        report.clearedDocIds.push(docId);
       }
       // 未开启图片时正文骨架已更新：同步刷新待补图片的 contentHash，避免之后开启图片时被误判“跳过图片后已编辑”而丢弃
       if (!images && rD !== undefined && localDoc && !localDoc.deleted) {
@@ -1198,14 +1557,46 @@
     });
     entityKeys.forEach(function (key) {
       var ch = changeMap[key];
-      if (ch.type === 'doc_meta' || ch.type === 'doc_content' || ch.type === 'doc_media') return;
+      if (ch.type === 'doc_meta' || ch.type === 'doc_content' || ch.type === 'doc_media' || ch.type === 'kb_layout' || kbPreApplied[key]) return;
       handled[key] = true;
       var type = ch.type, id = ch.id;
       var r = manifest[key];
       var b = base[key];
       var loc = getLocalEntity(st, idx, type, id);
       var lhash = loc.exists ? hashValue(loc.value) : undefined;
+      if (args.kbRepair && type === 'folder' && loc.exists && ch.data) {
+        var folderKbId = String(ch.data.kbId || '');
+        if (folderKbId && idx.kbs.has(folderKbId) && String(loc.value.kbId || '') !== folderKbId) {
+          loc.value.kbId = folderKbId;
+          lhash = hashValue(loc.value);
+          report.repaired++;
+        }
+      }
 
+      // 联系人以电脑端为唯一权威（PC→手机单向）：不参与三方合并，也不产生冲突归档；
+      // 手机端本地旧的姓名/部门/备注/备注等字段一律按电脑端覆盖，电脑端删掉的联系人同步删除。
+      if (type === 'contact') {
+        if (r === undefined) {
+          if (loc.exists) {
+            pushTrash(trash, key, type, id, loc.value);
+            deleteLocalEntity(st, idx, type, id);
+            report.deletedApplied++;
+            report.archived++;
+          }
+          delete newBase[key];
+          return;
+        }
+        if (ch.data === undefined) {
+          if (lhash !== r) report.needsResync = true;
+          return;
+        }
+        if (lhash !== r) {
+          applyRemoteEntity(st, idx, type, id, ch.data);
+          if (loc.exists) report.updated++; else report.added++;
+        }
+        newBase[key] = r;
+        return;
+      }
       if (r === undefined) {
         // 远端没有这个实体（可能已被删除/未包含），交给删除逻辑；避免把新数据写回
         return;
@@ -1220,6 +1611,14 @@
       if (!loc.exists) {
         if (b === undefined) {
           if (ch.data === undefined) { report.needsResync = true; return; }
+          if (type === 'requirement') {
+            // 旧手机库给版本项目重建过另一套需求 ID：同项目同标题的旧副本直接让位给电脑需求，避免 22 条变 44 条
+            var rsp = id.indexOf(':');
+            var rpid = rsp >= 0 ? id.slice(0, rsp) : id;
+            var rrid = rsp >= 0 ? id.slice(rsp + 1) : id;
+            var rproj = idx.projects.get(rpid);
+            if (rproj && removeLegacyRequirementCopies(rproj, idx, rpid, rrid, ch.data, manifest) > 0) report.repaired++;
+          }
           applyRemoteEntity(st, idx, type, id, ch.data);
           newBase[key] = r;
           report.added++;
@@ -1235,13 +1634,40 @@
       }
       if (b === undefined) {
         if (lhash === r) { newBase[key] = r; return; }
-        // 首次对账/同键不同内容：保留手机版本 + 归档电脑版本
+        // 首次对账时若电脑版 updatedAt 更新（例如首次 v2 对账在电脑加完关联文档之后），直接跟电脑对齐，不再把旧手机对象永久冻结
+        if (ch.data !== undefined && remoteEntityNewer(loc.value, ch.data)) {
+          applyRemoteEntity(st, idx, type, id, ch.data);
+          newBase[key] = r;
+          report.updated++;
+          report.repaired++;
+          return;
+        }
+        // 首次对账/同键不同内容：保留手机版本 + 归档电脑版本；项目关联集合先补齐电脑新增项
+        if (type === 'project_meta' && mergeProjectMetaLinks(st, idx, id, ch.data)) {
+          report.updated++;
+          report.repaired++;
+        }
         pushConflict(conflicts, { at: Date.now(), key: key, type: type, id: id, reason: 'bootstrap_diff', remote: cloneJson(ch.data) });
         report.conflicts++;
         newBase[key] = r;
         return;
       }
-      if (r === b) return;
+      if (r === b) {
+        // 远端哈希未变但本地被旧版同步留在旧状态：完整快照携带了远端数据且电脑版更新时，一并修复
+        if (lhash !== r && ch.data !== undefined) {
+          if (remoteEntityNewer(loc.value, ch.data)) {
+            applyRemoteEntity(st, idx, type, id, ch.data);
+            newBase[key] = r;
+            report.updated++;
+            report.repaired++;
+          } else if (type === 'project_meta' && mergeProjectMetaLinks(st, idx, id, ch.data)) {
+            newBase[key] = r;
+            report.updated++;
+            report.repaired++;
+          }
+        }
+        return;
+      }
       if (lhash === b) {
         applyRemoteEntity(st, idx, type, id, ch.data);
         newBase[key] = r;
@@ -1249,18 +1675,42 @@
         return;
       }
       if (lhash === r) { newBase[key] = r; return; }
-      // 双方都改：保留手机 + 归档电脑冲突版本
+      // 双方都改：电脑版 updatedAt 更新则采用电脑版，否则保留手机 + 归档电脑冲突版本
+      if (ch.data !== undefined && remoteEntityNewer(loc.value, ch.data)) {
+        applyRemoteEntity(st, idx, type, id, ch.data);
+        newBase[key] = r;
+        report.updated++;
+        report.repaired++;
+        return;
+      }
+      if (type === 'project_meta' && ch.data !== undefined && mergeProjectMetaLinks(st, idx, id, ch.data)) {
+        report.updated++;
+        report.repaired++;
+      }
       pushConflict(conflicts, { at: Date.now(), key: key, type: type, id: id, reason: 'both_changed', remote: cloneJson(ch.data) });
       report.conflicts++;
       newBase[key] = r;
     });
 
     Object.keys(deletedKeys).forEach(function (key) {
-      if (handled[key]) return;
+      if (handled[key] || kbPreApplied[key]) return;
       var sp = key.indexOf(':');
       if (sp < 0) return;
       var type = key.slice(0, sp), id = key.slice(sp + 1);
       if (type === 'doc_meta' || type === 'doc_content' || type === 'doc_media') return;
+      if (type === 'kb_layout') { handled[key] = true; delete newBase[key]; return; }
+      if (type === 'contact') {
+        // 电脑端删除/清理掉的联系人：手机端无条件跟随删除
+        var cloc = getLocalEntity(st, idx, type, id);
+        if (cloc.exists) {
+          pushTrash(trash, key, type, id, cloc.value);
+          deleteLocalEntity(st, idx, type, id);
+          report.deletedApplied++;
+          report.archived++;
+        }
+        delete newBase[key];
+        return;
+      }
       handled[key] = true;
       var b = base[key];
       var loc = getLocalEntity(st, idx, type, id);
@@ -1279,6 +1729,49 @@
         delete newBase[key];
       }
     });
+
+    // 联系人单向同步兜底：电脑端 manifest 的联系人名单是唯一权威，清掉手机本地任何不在名单里的联系人/幽灵档案
+    var remoteContacts = {};
+    Object.keys(manifest).forEach(function (k) { if (k.indexOf('contact:') === 0) remoteContacts[k.slice(8)] = 1; });
+    Array.from(idx.contacts.keys()).forEach(function (nm) {
+      if (remoteContacts[nm]) return;
+      var hasLocal = (st.people || []).indexOf(nm) >= 0 || (st.peopleInfo && hasProp(st.peopleInfo, nm));
+      if (!hasLocal) { idx.contacts.delete(nm); return; }
+      pushTrash(trash, entityKey('contact', nm), 'contact', nm, { name: nm, info: st.peopleInfo && hasProp(st.peopleInfo, nm) ? cloneJson(st.peopleInfo[nm]) : null });
+      deleteLocalEntity(st, idx, 'contact', nm);
+      report.deletedApplied++;
+    });
+
+    // 清理旧手机库里遗留的「同项目同标题、但使用旧 ID」的重复需求副本（仅旧 ID 不在电脑 manifest 时才清）
+    var staleReqRemoved = cleanupStaleRequirementCopies(st, idx, manifest);
+    if (staleReqRemoved) report.repaired += staleReqRemoved;
+
+    // 电脑端下发的知识库结构：覆盖知识库/文件夹/笔记顺序与归属。
+    // 每次都按已保存的结构重新落位，手机端本地移动/排序在下次同步时也会回到电脑端结构。
+    var kbLayoutKey = entityKey('kb_layout', 'main');
+    var kbLayoutChange = changeMap[kbLayoutKey];
+    var kbLayoutHash = manifest[kbLayoutKey];
+    var hasRemoteLayoutData = !!(kbLayoutChange && kbLayoutChange.data !== undefined);
+    var kbLayoutVal = null;
+    if (hasRemoteLayoutData) {
+      kbLayoutVal = kbLayoutChange.data;
+    } else if (kbLayoutHash === undefined) {
+      kbLayoutVal = (sourceState.kbLayout !== undefined ? sourceState.kbLayout : st.kbLayout);
+    } else {
+      // 本次变更没有携带布局数据时，只有本地布局哈希与 manifest 完全一致才沿用；
+      // 否则绝不能把旧布局当成云端最新结构并冒领 base 哈希，需等待 OSS 侧从 kb-meta.json 补齐。
+      var localLayoutVal = sourceState.kbLayout !== undefined ? sourceState.kbLayout : st.kbLayout;
+      if (localLayoutVal && typeof localLayoutVal === 'object' && hashValue(localLayoutVal) === kbLayoutHash) kbLayoutVal = localLayoutVal;
+    }
+    if (kbLayoutVal && typeof kbLayoutVal === 'object') {
+      st.kbLayout = cloneJson(kbLayoutVal);
+      var layoutFixes = applyKbLayout(st, st.kbLayout);
+      if (layoutFixes) report.kbLayoutFixed = layoutFixes;
+      if (kbLayoutHash !== undefined && (hasRemoteLayoutData || hashValue(kbLayoutVal) === kbLayoutHash)) newBase[kbLayoutKey] = kbLayoutHash;
+    } else if (kbLayoutHash !== undefined) {
+      report.warnings = report.warnings || [];
+      report.warnings.push('知识库目录结构数据待补齐，本次未更新目录结构');
+    }
 
     /* ---------- 4. 首次对账：本地与远端哈希一致的实体补齐基线 ---------- */
     if (fillMatched) {
@@ -1325,6 +1818,32 @@
       var s = String(d.content || '');
       if (/\b(?:data-href|href)="data:application\//i.test(s)) report.needsResync = true;
     });
+
+    // 统计本次同步实际变化的项目关联集合（docIds/taskIds/eventIds），供同步日志确认修复是否生效
+    try {
+      var pmBefore = {};
+      ((sourceState.projectsData && sourceState.projectsData.projects) || []).forEach(function (p) {
+        if (!p) return;
+        pmBefore[String(p.id)] = JSON.stringify([p.docIds || [], p.taskIds || [], p.eventIds || []]);
+      });
+      ((st.projectsData && st.projectsData.projects) || []).forEach(function (p) {
+        if (!p) return;
+        var sig = JSON.stringify([p.docIds || [], p.taskIds || [], p.eventIds || []]);
+        if (pmBefore[String(p.id)] !== undefined && pmBefore[String(p.id)] !== sig) report.projectMetaFixed++;
+      });
+    } catch (e) { }
+
+    // 清理本轮同步后已解决的旧「电脑冲突版」副本（仅限骨架/图片已对齐且内容高度重合的无图冲突副本）
+    try {
+      var cleanedConflictIds = cleanupResolvedConflictDocs(st, idx, newBase, manifest, images);
+      if (cleanedConflictIds.length) {
+        var cleanedMap = {};
+        cleanedConflictIds.forEach(function (cid) { cleanedMap[cid] = 1; });
+        conflicts = conflicts.filter(function (rec) { return !(rec && rec.conflictDocId && cleanedMap[String(rec.conflictDocId)]); });
+        report.conflictDocsCleaned = cleanedConflictIds.length;
+        report.repaired += cleanedConflictIds.length;
+      }
+    } catch (e) { }
 
     return {
       state: st, base: newBase, pending: pending, mediaIndex: mediaIndex, trash: trash, conflicts: conflicts,
@@ -1458,7 +1977,9 @@
     var applyRes = null;
     var store = getStore();
     if (store && typeof store.applyStateWithInternal === 'function') {
-      applyRes = await store.applyStateWithInternal(result.state, extra, { backupName: backupName });
+      var allowEmptyDocs = {};
+      ((result.report && result.report.clearedDocIds) || []).forEach(function (id) { allowEmptyDocs[String(id)] = 1; });
+      applyRes = await store.applyStateWithInternal(result.state, extra, { backupName: backupName, protectNonEmpty: true, allowEmptyDocs: allowEmptyDocs });
     } else if (store && store.mode === 'native') {
       throw new Error('当前版本缺少 Store.applyStateWithInternal，已取消写入以保护本地数据');
     } else {
@@ -1562,6 +2083,9 @@
     opts = opts || {};
     if (!opts.force && cleanupAlreadyDone()) return { changed: false, done: true };
     if (!opts.force && isUserEditing()) return { changed: false, skipped: 'editing' };
+    // 必须等本地正文补水完成后再克隆 state：否则尚未水合的笔记正文是空串，
+    // 清理结果落盘时会把数据库里原本完好的正文覆盖成空（启动清理会误清空全部笔记）。
+    await waitLocalHydrated();
     try { if (typeof flushEditor === 'function') flushEditor(); } catch (e) { }
     var st = readState();
     if (!st) return { changed: false, skipped: 'no-state' };
@@ -1604,7 +2128,7 @@
     var store = getStore();
     var applyRes = null;
     if (store && typeof store.applyStateWithInternal === 'function') {
-      applyRes = await store.applyStateWithInternal(res.state, extra, { backupName: backupName });
+      applyRes = await store.applyStateWithInternal(res.state, extra, { backupName: backupName, protectNonEmpty: true });
     } else if (store && store.mode === 'native') {
       throw new Error('当前版本缺少 Store.applyStateWithInternal，已取消清理以保护本地数据');
     } else {
@@ -1675,7 +2199,18 @@
   }
 
   // 异步桥：请求在 Android 后台线程执行，JS 主线程不阻塞，拉取期间页面仍可滚动/阅读/编辑
+  // 新版原生壳把响应按 ~10 万字符分块回传（__mOssGetChunk），避免大对象一次性转义/跨桥导致 OOM；
+  // 旧壳只支持 __mOssGetResult 整串回调，保留兼容。
   var ossGetPending = {}, ossGetSeq = 0;
+  function resetOssTimer(id, p) {
+    if (p.timer) clearTimeout(p.timer);
+    p.timer = setTimeout(function () {
+      if (!ossGetPending[id]) return;
+      delete ossGetPending[id];
+      p.chunks = null;
+      try { p.reject(new Error('OSS 请求超时')); } catch (e) { }
+    }, p.wait);
+  }
   root.__mOssGetResult = function (id, raw) {
     var p = ossGetPending[id];
     if (!p) return;
@@ -1683,10 +2218,34 @@
     if (p.timer) clearTimeout(p.timer);
     try { p.resolve(ossParseRaw(raw)); } catch (e) { p.reject(e); }
   };
+  root.__mOssGetChunk = function (id, chunk, last, err) {
+    var p = ossGetPending[id];
+    if (!p || !p.chunks) return;
+    if (err) {
+      delete ossGetPending[id];
+      if (p.timer) clearTimeout(p.timer);
+      p.chunks = null;
+      try { p.reject(new Error(String(err))); } catch (e) { }
+      return;
+    }
+    if (chunk) p.chunks.push(String(chunk));
+    if (last) {
+      delete ossGetPending[id];
+      if (p.timer) clearTimeout(p.timer);
+      var parts = p.chunks;
+      p.chunks = null;
+      var raw = '';
+      try { raw = parts.join(''); parts = null; p.resolve(ossParseRaw(raw)); }
+      catch (e) { try { p.reject(e); } catch (e2) { } }
+    } else {
+      resetOssTimer(id, p);
+    }
+  };
   function nativeOssGetAsync(endpoint, bucket, key, ak, sk, timeoutMs) {
     var h = hostObj();
     if (!h || typeof h.ossGet !== 'function') return Promise.reject(new Error('OSS 同步需要在安卓 App 中使用（当前环境不支持原生网络）'));
-    if (typeof h.ossGetAsync !== 'function') {
+    var useChunked = typeof h.ossGetChunkedAsync === 'function';
+    if (!useChunked && typeof h.ossGetAsync !== 'function') {
       return new Promise(function (resolve, reject) {
         setTimeout(function () {
           try { resolve(nativeOssGet(endpoint, bucket, key, ak, sk, timeoutMs)); } catch (e) { reject(e); }
@@ -1695,17 +2254,37 @@
     }
     return new Promise(function (resolve, reject) {
       var id = 'og' + (++ossGetSeq) + '_' + Date.now();
-      var wait = Math.max(15000, (timeoutMs || 60000) + 8000);
-      var timer = setTimeout(function () {
-        if (!ossGetPending[id]) return;
+      var wait = Math.max(20000, (timeoutMs || 60000) + 15000);
+      var p = { resolve: resolve, reject: reject, timer: null, wait: wait, chunks: useChunked ? [] : null };
+      ossGetPending[id] = p;
+      resetOssTimer(id, p);
+      try {
+        if (useChunked) h.ossGetChunkedAsync(endpoint, bucket, key, ak, sk, timeoutMs || 60000, id);
+        else h.ossGetAsync(endpoint, bucket, key, ak, sk, timeoutMs || 60000, id);
+      } catch (e) {
         delete ossGetPending[id];
-        reject(new Error('OSS 请求超时'));
-      }, wait);
-      ossGetPending[id] = { resolve: resolve, reject: reject, timer: timer };
-      try { h.ossGetAsync(endpoint, bucket, key, ak, sk, timeoutMs || 60000, id); }
+        if (p.timer) clearTimeout(p.timer);
+        reject(new Error('OSS 请求失败：' + (e && e.message ? e.message : e)));
+      }
+    });
+  }
+  // 完整快照按手机端 base 与云端 manifest 的差异筛选后再由原生壳回传，只输出真正变化的实体；
+  // 避免把 70MB+ 快照整体读进 JS（旧版直接 ossGetJson 会 OOM/卡死）。
+  function nativeOssGetSnapshotFilteredAsync(endpoint, bucket, key, ak, sk, timeoutMs, neededKeys) {
+    var h = hostObj();
+    if (!h || typeof h.ossGetSnapshotFilteredAsync !== 'function') {
+      return Promise.reject(new Error('当前 App 版本较旧，无法安全同步云端完整快照，请安装新版 APK 后再试'));
+    }
+    return new Promise(function (resolve, reject) {
+      var id = 'os' + (++ossGetSeq) + '_' + Date.now();
+      var wait = Math.max(40000, (timeoutMs || 180000) + 30000);
+      var p = { resolve: resolve, reject: reject, timer: null, wait: wait, chunks: [] };
+      ossGetPending[id] = p;
+      resetOssTimer(id, p);
+      try { h.ossGetSnapshotFilteredAsync(endpoint, bucket, key, ak, sk, timeoutMs || 180000, id, JSON.stringify(neededKeys || {})); }
       catch (e) {
         delete ossGetPending[id];
-        clearTimeout(timer);
+        if (p.timer) clearTimeout(p.timer);
         reject(new Error('OSS 请求失败：' + (e && e.message ? e.message : e)));
       }
     });
@@ -1818,7 +2397,10 @@
       await new Promise(function (r) { setTimeout(r, 0); });
       local = buildLocalManifest(st);
     }
-    var body = JSON.stringify({ protocol: 2, base: bootstrap ? {} : base, local: local, bootstrap: bootstrap, images: images });
+    var needKbRepair = !meta || !meta.kbSyncV;
+    var bodyObj = { protocol: 2, base: bootstrap ? {} : base, local: local, bootstrap: bootstrap, images: images };
+    if (needKbRepair) bodyObj.withKbMeta = true;
+    var body = JSON.stringify(bodyObj);
     var url = target.base + '/api/v2/plan' + (target.token ? ('?token=' + encodeURIComponent(target.token)) : '');
     if (onStatus) onStatus('正在向电脑请求增量变更…');
     var text = await lanRequest('POST', url, body, 120000);
@@ -1871,6 +2453,7 @@
     var bootstrapSince = legacySyncAtForBootstrap(meta, base);
     if (opts.onStatus) opts.onStatus('正在连接电脑…');
     var plan = await fetchLanPlan(target, images, base, meta, opts.onStatus);
+    var kbRepairLan = !meta.kbSyncV && !!plan.kbMetaIncluded;
     if (opts.onStatus) opts.onStatus('正在合并增量数据…');
     await new Promise(function (r) { setTimeout(r, 0); });
     var st = captureStateForMerge();
@@ -1879,6 +2462,7 @@
       images: images, batchId: plan.batchId || String(Date.now()),
       trash: loadTrash(), conflicts: loadConflicts(), fillMatched: !!plan.__bootstrap,
       bootstrapSince: plan.__bootstrap ? bootstrapSince : 0,
+      kbRepair: kbRepairLan,
       mediaHtmlByDoc: {}
     });
     // 首次对账时如发现本地缺失电脑已有笔记，自动补一次 bootstrap 对账
@@ -1899,6 +2483,7 @@
       lastMode: 'lan',
       lastSyncAt: Date.now(),
       bootstrapDone: true,
+      kbSyncV: !!(meta.kbSyncV || plan.kbMetaIncluded),
       lastLanUrl: target.base
     });
     // LAN 不使用 seq / writerEpoch（每次按 base 基线对账）；保留原 OSS 游标不动，切换模式不互相污染
@@ -2016,6 +2601,139 @@
       });
     }
 
+    // 旧版对账可能把手机 project_meta 冻结在旧 docIds 上。完整快照解压后约 70MB，手机上拉取会卡死；
+    // 因此修复只从 OSS 拉一个几 KB 的 project-meta.json（六个项目的 project_meta），校验哈希与 manifest 一致后并入本次合并。
+    // 知识库设置与归属修复：旧版手机端没有 kb 实体，文档与文件夹会被强制归到「个人」。
+    // 电脑端上传时额外写入轻量 kb-meta.json（kb + folder + doc_meta），首次同步按 manifest 校验后只修 kbId。
+    var kbRepairOk = !!meta.kbSyncV;
+    var kbRepair = false;
+    if (!meta.kbSyncV) {
+      try {
+        var kbMeta = await ossGetJson(cfg, 'kb-meta.json', 30000);
+        if (kbMeta && kbMeta.writerEpoch && String(kbMeta.writerEpoch) !== remoteEpoch) kbMeta = null;
+        var kbList = (kbMeta && Array.isArray(kbMeta.changes)) ? kbMeta.changes : [];
+        var kbTotal = 0, kbMatched = 0;
+        Object.keys(cur.manifest || {}).forEach(function (mk) { if (mk.indexOf('kb:') === 0) kbTotal++; });
+        kbList.forEach(function (c) {
+          if (!c || !c.type || c.id == null || !c.data) return;
+          if (c.type !== 'kb' && c.type !== 'doc_meta' && c.type !== 'folder' && c.type !== 'kb_layout') return;
+          var kk = entityKey(c.type, String(c.id));
+          var rh = cur.manifest ? cur.manifest[kk] : undefined;
+          if (!rh || hashValue(c.data) !== rh) return;
+          changesAgg[kk] = { type: c.type, id: String(c.id), data: c.data };
+          if (c.type === 'kb') kbMatched++;
+        });
+        if (kbTotal > 0 && kbMatched >= kbTotal) { kbRepairOk = true; kbRepair = true; }
+      } catch (kbErr) { kbRepairOk = false; }
+    }
+    var repairFetchOk = !!meta.projectMetaLinksRepairDone;
+    if (!meta.projectMetaLinksRepairDone || !meta.projectMetaRepairDone) {
+      repairFetchOk = false;
+      try {
+        var pmRepair = await ossGetJson(cfg, 'project-meta.json', 30000);
+        if (pmRepair && pmRepair.writerEpoch && String(pmRepair.writerEpoch) !== remoteEpoch) pmRepair = null;
+        var pmList = (pmRepair && Array.isArray(pmRepair.changes)) ? pmRepair.changes : [];
+        var pmMatched = 0;
+        pmList.forEach(function (c) {
+          if (!c || c.type !== 'project_meta' || c.id == null || !c.data) return;
+          var pk = entityKey('project_meta', String(c.id));
+          var rh = cur.manifest ? cur.manifest[pk] : undefined;
+          if (!rh) return;
+          if (hashValue(c.data) !== rh) return;
+          if (!changesAgg[pk]) changesAgg[pk] = { type: 'project_meta', id: String(c.id), data: c.data };
+          pmMatched++;
+        });
+        repairFetchOk = pmMatched > 0;
+      } catch (repairErr) {
+        repairFetchOk = false;
+      }
+    }
+
+    // 旧版首次对账曾把空正文的错误本地状态写成基线，导致后续增量永远跳过这些笔记。
+    // 这里按 OSS 上的轻量正文修复包（分块 ≤ 约 2MB）只补手机端确实为空或缺失的笔记，避免拉 70MB 完整快照卡死。
+    var repairDocIds = {};
+    var docRepairFetchOk = false;
+    var repairIdForMeta = '';
+    if (!meta.docRepairDoneV) {
+      onStatus('正在检查手机笔记正文完整性…');
+      try {
+        var drIdx = await ossGetJson(cfg, 'doc-repair/index.json', 30000);
+        if (drIdx && drIdx.repairId && drIdx.docs && drIdx.chunks) {
+          repairIdForMeta = String(drIdx.repairId);
+          if (String(meta.docRepairDoneV || '') === repairIdForMeta) {
+            docRepairFetchOk = true;
+          } else {
+            var stRepair = readState();
+            var localDocMap = {};
+            ((stRepair && stRepair.docs) || []).forEach(function (d) { if (d && d.id != null) localDocMap[String(d.id)] = d; });
+            var neededChunks = {};
+            var neededDocIds = {};
+            var neededCount = 0;
+            Object.keys(drIdx.docs).forEach(function (docId) {
+              var info = drIdx.docs[docId] || {};
+              var rkC = entityKey('doc_content', docId), rkM = entityKey('doc_meta', docId);
+              var rhC = cur.manifest ? cur.manifest[rkC] : undefined;
+              if (!rhC || String(info.contentHash || '') !== String(rhC)) return; // 电脑端已更新：交给正常增量包
+              if (info.hasText === false) return;
+              var rhM = cur.manifest ? cur.manifest[rkM] : undefined;
+              if (rhM && info.metaHash && String(info.metaHash) !== String(rhM)) return;
+              var ld = localDocMap[docId];
+              if (ld && !ld.deleted) {
+                if (skeletonHasVisibleContent(ld.content)) return;
+                var dbHtml = '';
+                try { if (typeof Store !== 'undefined' && Store && typeof Store.readStoredDocContent === 'function') dbHtml = Store.readStoredDocContent(docId) || ''; } catch (e) { }
+                if (dbHtml && skeletonHasVisibleContent(dbHtml)) {
+                  ld.content = dbHtml;
+                  try { if (typeof Store !== 'undefined' && Store && typeof Store.rememberDocContent === 'function') Store.rememberDocContent(docId, dbHtml); } catch (e) { }
+                  return;
+                }
+              } else if (ld && ld.deleted) {
+                return;
+              }
+              neededDocIds[docId] = 1;
+              neededChunks[String(info.chunk)] = 1;
+              neededCount++;
+            });
+            if (neededCount === 0) {
+              docRepairFetchOk = true;
+            } else {
+              var chunkIds = Object.keys(neededChunks).sort();
+              var gotChunks = 0;
+              for (var dci = 0; dci < chunkIds.length; dci++) {
+                var cid = chunkIds[dci];
+                var cmeta = null;
+                for (var cj = 0; cj < drIdx.chunks.length; cj++) { if (String(drIdx.chunks[cj].id) === String(cid)) { cmeta = drIdx.chunks[cj]; break; } }
+                if (!cmeta || !cmeta.key) continue;
+                onStatus('正在恢复手机缺失的笔记正文 ' + (dci + 1) + '/' + chunkIds.length + '…');
+                var chunkObj = null;
+                try { chunkObj = await ossGetJson(cfg, cmeta.key, 120000); } catch (chunkErr) { chunkObj = null; }
+                if (!chunkObj || String(chunkObj.repairId || '') !== repairIdForMeta || !Array.isArray(chunkObj.changes)) continue;
+                chunkObj.changes.forEach(function (c) {
+                  if (!c || c.id == null) return;
+                  var cid2 = String(c.id);
+                  if (!neededDocIds[cid2]) return;
+                  var ck = entityKey(c.type, cid2);
+                  if (!changesAgg[ck]) changesAgg[ck] = { type: c.type, id: cid2, data: c.data };
+                });
+                gotChunks++;
+              }
+              var allHave = true;
+              Object.keys(neededDocIds).forEach(function (docId) {
+                if (!changesAgg[entityKey('doc_content', docId)] || !changesAgg[entityKey('doc_meta', docId)]) allHave = false;
+                else repairDocIds[docId] = 1;
+              });
+              docRepairFetchOk = allHave && gotChunks === chunkIds.length;
+            }
+          }
+        } else {
+          // OSS 上还没有正文修复包：继续正常同步即可，不因它阻塞
+          docRepairFetchOk = true;
+        }
+      } catch (drErr) {
+        docRepairFetchOk = false;
+      }
+    }
+
     // 决定增量路径：同 epoch 且连续 packs 可走增量；否则用快照
     var packs = Array.isArray(cur.packs) ? cur.packs.slice() : [];
     var packBySeq = {};
@@ -2024,6 +2742,27 @@
     if (contiguous && remoteSeq > localSeq) {
       for (var s = localSeq + 1; s <= remoteSeq; s++) { if (!packBySeq[s]) { contiguous = false; break; } }
     }
+    // 知识库结构自愈：云端 manifest 里的 kb_layout 与手机当前布局哈希不一致（或基线缺失），
+    // 但本次没有增量包携带布局时，从轻量 kb-meta.json 补齐，避免目录层级长期停在旧状态。
+    var kbLayoutKeyMain = 'kb_layout:main';
+    var manifestLayoutHash = cur.manifest ? cur.manifest[kbLayoutKeyMain] : undefined;
+    if (manifestLayoutHash && !changesAgg[kbLayoutKeyMain]) {
+      var liveForLayout = readState();
+      var liveLayoutHash = (liveForLayout && liveForLayout.kbLayout && typeof liveForLayout.kbLayout === 'object') ? hashValue(liveForLayout.kbLayout) : '';
+      if (liveLayoutHash !== manifestLayoutHash || base[kbLayoutKeyMain] !== manifestLayoutHash) {
+        try {
+          var kbMetaLayout = await ossGetJson(cfg, 'kb-meta.json', 30000);
+          if (kbMetaLayout && kbMetaLayout.writerEpoch && String(kbMetaLayout.writerEpoch) !== remoteEpoch) kbMetaLayout = null;
+          var kbMetaList = (kbMetaLayout && Array.isArray(kbMetaLayout.changes)) ? kbMetaLayout.changes : [];
+          for (var kmi = 0; kmi < kbMetaList.length; kmi++) {
+            var kmc = kbMetaList[kmi];
+            if (!kmc || kmc.type !== 'kb_layout' || String(kmc.id) !== 'main' || !kmc.data) continue;
+            if (hashValue(kmc.data) === manifestLayoutHash) changesAgg[kbLayoutKeyMain] = { type: 'kb_layout', id: 'main', data: kmc.data };
+            break;
+          }
+        } catch (layoutMetaErr) { /* 布局补齐失败不阻塞同步，下次再试 */ }
+      }
+    }
     if (contiguous && remoteSeq === localSeq) {
       // 无新包；只处理 pending 图片、历史项目元数据修复与基线状态
       var pendingApply0 = await preparePendingApply(cfg, pending, images, onStatus);
@@ -2031,17 +2770,27 @@
       var stNoop = captureStateForMerge();
       var baseStr0 = JSON.stringify(base), pendStr0 = JSON.stringify(pending);
       var confBefore = loadConflicts(), trashBefore = loadTrash();
+      var noopRepairChanges = Object.keys(changesAgg).map(function (k) { return changesAgg[k]; });
       var resNoop = mergeRemote({
-        state: stNoop, base: base, pending: pending, mediaIndex: mediaIndex, manifest: cur.manifest, changes: [], images: images,
-        pendingApply: pendingApply0, batchId: batchId, trash: trashBefore, conflicts: confBefore, fillMatched: false
+        state: stNoop, base: base, pending: pending, mediaIndex: mediaIndex, manifest: cur.manifest, changes: noopRepairChanges, images: images,
+        pendingApply: pendingApply0, batchId: batchId, trash: trashBefore, conflicts: confBefore, fillMatched: false, repairDocIds: repairDocIds,
+        kbRepair: kbRepair
       });
-      if (resNoop.report && resNoop.report.needsResync && !opts._retriedSnapshot) {
-        return await syncOSS(Object.assign({}, opts, { forceSnapshot: true, _retriedSnapshot: true }));
+      if (resNoop.report && resNoop.report.needsResync) {
+        resNoop.report.warnings = resNoop.report.warnings || [];
+        resNoop.report.warnings.push('部分云端实体缺失；已跳过完整快照重试，避免手机拉取大快照卡死');
       }
-      var metaNoop = Object.assign({}, meta, { lastMode: 'oss', lastSyncAt: Date.now(), writerEpoch: remoteEpoch, lastSeq: remoteSeq, snapshotSeq: cur.snapshot ? cur.snapshot.seq : meta.snapshotSeq });
+      var metaNoop = Object.assign({}, meta, {
+        lastMode: 'oss', lastSyncAt: Date.now(), writerEpoch: remoteEpoch, lastSeq: remoteSeq,
+        snapshotSeq: cur.snapshot ? cur.snapshot.seq : meta.snapshotSeq,
+        projectMetaRepairDone: !!(meta.projectMetaRepairDone || repairFetchOk),
+        projectMetaLinksRepairDone: !!(meta.projectMetaLinksRepairDone || repairFetchOk),
+        kbSyncV: !!(meta.kbSyncV || kbRepairOk),
+        docRepairDoneV: (docRepairFetchOk && repairIdForMeta) ? repairIdForMeta : meta.docRepairDoneV
+      });
       var rep0 = resNoop.report || {};
       var anyHtml = Object.keys(pendingApply0).some(function (k) { return pendingApply0[k] && typeof pendingApply0[k].html === 'string'; });
-      var changed0 = !!(rep0.added || rep0.updated || rep0.conflicts || rep0.deletedApplied || rep0.mediaApplied || rep0.repaired || rep0.needsResync) || anyHtml ||
+      var changed0 = !!(rep0.added || rep0.updated || rep0.conflicts || rep0.deletedApplied || rep0.mediaApplied || rep0.repaired || rep0.needsResync || rep0.kbLayoutFixed) || anyHtml ||
         JSON.stringify(resNoop.pending) !== pendStr0 || JSON.stringify(resNoop.base) !== baseStr0 ||
         JSON.stringify(resNoop.conflicts) !== JSON.stringify(confBefore) || JSON.stringify(resNoop.trash) !== JSON.stringify(trashBefore);
       if (!changed0) {
@@ -2066,9 +2815,24 @@
       }
       var snap = cur.snapshot;
       if (!snap || !snap.key) throw new Error('OSS 同步快照缺失，请在电脑端重新上传一次');
-      onStatus('正在下载云端快照…');
-      var snapObj = await ossGetJson(cfg, snap.key, 180000);
-      addChanges(snapObj.changes);
+      // 不再把完整快照整包读进 JS：先按手机基线 base 与云端 manifest 的哈希差异算出需要的实体，
+      // 由原生壳流式解析 gzip 快照，只回传发生变化的实体（通常几 MB），避免 76MB JSON 造成 Java OOM / JS 卡死。
+      var snapManifest = cur.manifest || {};
+      var snapNeedKeys = {};
+      Object.keys(snapManifest).forEach(function (k) {
+        if (base[k] !== snapManifest[k]) snapNeedKeys[k] = 1;
+      });
+      onStatus('正在读取云端快照中的变更…');
+      var snapText = await nativeOssGetSnapshotFilteredAsync(
+        cfg.oss.endpoint, cfg.oss.bucket, syncPrefixOf(cfg) + snap.key,
+        cfg.oss.accessKeyId, cfg.oss.accessKeySecret, 180000, snapNeedKeys
+      );
+      var snapChanges = null;
+      try { snapChanges = JSON.parse(snapText); } catch (e) { throw new Error('云端快照解析失败：' + (e && e.message ? e.message : e)); }
+      snapText = null; snapNeedKeys = null;
+      if (!Array.isArray(snapChanges)) throw new Error('云端快照格式异常');
+      addChanges(snapChanges);
+      snapChanges = null;
       usedSnapshot = true;
       var snapSeq = Number(snap.seq) || 0;
       if (snapSeq < remoteSeq) {
@@ -2103,12 +2867,16 @@
       state: st, base: base, pending: pending, mediaIndex: mediaIndex, manifest: cur.manifest, changes: changeList,
       images: images, mediaHtmlByDoc: mediaHtmlByDoc, pendingApply: pendingApply, batchId: batchId,
       trash: loadTrash(), conflicts: loadConflicts(), fillMatched: !sameEpoch,
-      bootstrapSince: (!sameEpoch && !Object.keys(base).length) ? ossBootstrapSince : 0
+      bootstrapSince: (!sameEpoch && !Object.keys(base).length) ? ossBootstrapSince : 0,
+      repairDocIds: repairDocIds,
+      kbRepair: kbRepair
     });
 
-    // 本地缺数据、历史项目占位待修复或需要重新对账时，强制完整快照一次（最多一次）
-    if (res.report.needsResync && !opts._retriedSnapshot) {
-      return await syncOSS(Object.assign({}, opts, { forceSnapshot: true, _retriedSnapshot: true }));
+    // 同一写者周期内不再自动回退到完整快照：完整快照解压约 70MB，手机端拉取会长时间卡死；
+    // 缺失实体先记录警告，必要时由电脑端重新生成小体积增量或等下次首次对账（epoch 变化）处理。
+    if (res.report.needsResync) {
+      res.report.warnings = res.report.warnings || [];
+      res.report.warnings.push('部分云端实体缺失；已跳过完整快照重试，避免手机拉取大快照卡死');
     }
 
     var newMeta = Object.assign({}, meta, {
@@ -2117,7 +2885,11 @@
       writerEpoch: remoteEpoch,
       lastSeq: remoteSeq,
       snapshotSeq: cur.snapshot ? Number(cur.snapshot.seq) || 0 : meta.snapshotSeq || 0,
-      bootstrapDone: true
+      bootstrapDone: true,
+      projectMetaRepairDone: !!(meta.projectMetaRepairDone || repairFetchOk),
+      projectMetaLinksRepairDone: !!(meta.projectMetaLinksRepairDone || repairFetchOk),
+      kbSyncV: !!(meta.kbSyncV || kbRepairOk),
+      docRepairDoneV: (docRepairFetchOk && repairIdForMeta) ? repairIdForMeta : meta.docRepairDoneV
     });
     var applyRes = await applyMergeResult(res, newMeta, Object.assign({}, opts, { mode: 'oss' }));
     var report = Object.assign({ mode: 'oss', images: images, at: Date.now(), batchId: batchId, seq: remoteSeq, source: opts.source || '', usedSnapshot: usedSnapshot, backupPath: applyRes.backupPath || '' }, res.report);
@@ -2217,11 +2989,82 @@
     var parts = [];
     if (rep.added) parts.push('新增 ' + rep.added);
     if (rep.updated) parts.push('更新 ' + rep.updated);
+    if (rep.projectMetaFixed) parts.push('项目关联修复 ' + rep.projectMetaFixed);
+    if (rep.kbLayoutFixed) parts.push('知识库结构修复 ' + rep.kbLayoutFixed);
     if (rep.conflicts) parts.push('冲突 ' + rep.conflicts + '（已保留手机版并生成电脑冲突版）');
     if (rep.deletedApplied) parts.push('移除/回收 ' + rep.deletedApplied);
     if (rep.skippedMedia) parts.push('跳过图片 ' + rep.skippedMedia + ' 篇');
     if (!parts.length) return '无新变化';
     return parts.join('，');
+  }
+
+  /* ---------- 同步诊断导出：只含版本/项目关联/同步元信息，不含 OSS 凭证与笔记正文 ---------- */
+  function buildSyncDiagnostic() {
+    var cfg = loadConfig();
+    var meta = loadMeta();
+    var base = loadBase(cfg.mode === 'oss' ? 'oss' : 'lan');
+    var conflicts = loadConflicts();
+    var logs = loadLogs();
+    var st = readState() || {};
+    var docs = st.docs || [];
+    var docsById = {};
+    docs.forEach(function (d) { if (d && d.id != null) docsById[String(d.id)] = d; });
+    var projects = ((st.projectsData && st.projectsData.projects) || []).map(function (p) {
+      if (!p) return null;
+      var pid = String(p.id);
+      var pm = cloneJson(p); delete pm.requirements; delete pm.milestones;
+      var localHash = hashValue(pm);
+      var key = entityKey('project_meta', pid);
+      var baseHash = hasProp(base, key) ? base[key] : null;
+      var docIds = Array.isArray(p.docIds) ? p.docIds.map(String) : [];
+      var missing = docIds.filter(function (id) { return !(docsById[id] && !docsById[id].deleted); });
+      var pconf = conflicts.filter(function (c) { return c && c.type === 'project_meta' && String(c.id) === pid; }).map(function (c) {
+        return {
+          at: c.at || 0,
+          reason: c.reason || '',
+          remoteName: c.remote && c.remote.name || '',
+          remoteUpdatedAt: c.remote && Number(c.remote.updatedAt) || 0,
+          remoteDocIdsCount: c.remote && Array.isArray(c.remote.docIds) ? c.remote.docIds.length : null,
+          remoteDocIds: c.remote && Array.isArray(c.remote.docIds) ? c.remote.docIds.map(String) : null
+        };
+      });
+      return {
+        id: pid, name: p.name || '', updatedAt: Number(p.updatedAt) || 0,
+        docIdsCount: docIds.length, docIds: docIds,
+        docsFound: docIds.length - missing.length, docsMissing: missing,
+        taskIdsCount: Array.isArray(p.taskIds) ? p.taskIds.length : 0,
+        eventIdsCount: Array.isArray(p.eventIds) ? p.eventIds.length : 0,
+        requirementsCount: Array.isArray(p.requirements) ? p.requirements.length : 0,
+        localMetaHash: localHash, baseHash: baseHash, hashMatchesBase: localHash === baseHash,
+        conflicts: pconf
+      };
+    }).filter(Boolean);
+    var app = '', web = '';
+    try { if (root.AndroidHost && typeof root.AndroidHost.getAppVersionInfo === 'function') app = String(root.AndroidHost.getAppVersionInfo() || ''); } catch (e) { }
+    try { if (root.AndroidHost && typeof root.AndroidHost.getWebBundleInfo === 'function') web = String(root.AndroidHost.getWebBundleInfo() || ''); } catch (e) { }
+    return {
+      schema: 'cloudcat-mobile-sync-diagnostic/1',
+      generatedAt: new Date().toISOString(),
+      appVersionInfo: app,
+      webBundleInfo: web,
+      locationHref: String(root.location && root.location.href || ''),
+      config: { mode: cfg.mode, images: cfg.images, autoPull: cfg.autoPull, wifiOnly: cfg.wifiOnly, syncPrefix: syncPrefixOf(cfg) },
+      meta: {
+        lastMode: meta.lastMode || '', lastSeq: Number(meta.lastSeq) || 0, snapshotSeq: Number(meta.snapshotSeq) || 0,
+        writerEpoch: meta.writerEpoch || '', bootstrapDone: !!meta.bootstrapDone, lastSyncAt: Number(meta.lastSyncAt) || 0,
+        projectMetaRepairDone: !!meta.projectMetaRepairDone, projectMetaLinksRepairDone: !!meta.projectMetaLinksRepairDone,
+        lastLanUrl: meta.lastLanUrl || ''
+      },
+      baseCount: Object.keys(base || {}).length,
+      docsCount: docs.length,
+      liveDocsCount: docs.filter(function (d) { return d && !d.deleted; }).length,
+      conflictsCount: conflicts.length,
+      projectMetaConflicts: conflicts.filter(function (c) { return c && c.type === 'project_meta'; }).map(function (c) {
+        return { id: c.id || '', reason: c.reason || '', remoteName: c.remote && c.remote.name || '', remoteUpdatedAt: c.remote && Number(c.remote.updatedAt) || 0, remoteDocIdsCount: c.remote && Array.isArray(c.remote.docIds) ? c.remote.docIds.length : null };
+      }),
+      projects: projects,
+      recentLogs: logs.slice(0, 20)
+    };
   }
 
   /* ---------- 供 UI 使用的同步状态摘要 ---------- */
@@ -2271,6 +3114,7 @@
     loadMediaIndex: loadMediaIndex,
     loadLogs: loadLogs,
     addSyncLog: addSyncLog,
+    buildSyncDiagnostic: buildSyncDiagnostic,
     ossReady: ossReady,
     syncPrefixOf: syncPrefixOf,
     parseLanTarget: parseLanTarget,

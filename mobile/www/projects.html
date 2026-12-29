@@ -104,6 +104,26 @@ a{color:inherit}
   display:flex;flex-direction:column;
   background:var(--side);border-right:1px solid var(--line);
 }
+.side-rail{
+  display:none;position:fixed;left:0;top:0;bottom:0;width:12px;z-index:60;
+  background:transparent;border:0;
+}
+#app.side-collapsed .side{display:none}
+#app.side-collapsed .side-rail{display:block}
+.side-rail-btn{
+  position:absolute;left:0;top:22px;width:10px;height:34px;padding:0;
+  border:1px solid var(--line);border-left:0;border-radius:0 8px 8px 0;
+  background:var(--panel);color:var(--muted);
+  box-shadow:0 1px 4px rgba(20,24,32,.06);
+  display:inline-flex;align-items:center;justify-content:center;overflow:hidden;
+  transition:width .16s cubic-bezier(.2,.7,.2,1),background .12s,color .12s,box-shadow .16s;
+}
+.side-rail-btn .ic{opacity:0;transform:translateX(-4px);margin-left:-2px;transition:opacity .12s ease,transform .16s ease}
+.side-rail:hover .side-rail-btn,.side-rail-btn:hover,.side-rail-btn:focus-visible{
+  width:28px;background:var(--panel);color:var(--ink);box-shadow:var(--shadow-1);
+}
+.side-rail:hover .side-rail-btn .ic,.side-rail-btn:hover .ic,.side-rail-btn:focus-visible .ic{opacity:1;transform:none}
+.side-rail-btn:active{transform:translateY(.5px)}
 .side-top{padding:30px 16px 10px}
 .side-title{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:650;letter-spacing:.01em}
 .side-title .badge{
@@ -139,6 +159,7 @@ a{color:inherit}
 }
 .btn-new:hover{background:var(--accent-strong)}
 .side-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.side-head-acts{display:flex;align-items:center;gap:2px;flex:0 0 auto}
 .side-search-btn{
   width:30px;height:30px;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
   border:1px solid transparent;border-radius:8px;background:transparent;color:var(--muted);
@@ -463,19 +484,22 @@ a{color:inherit}
 .field .fh{font-size:11px;color:var(--muted);line-height:1.45}
 .field input,.field select{width:100%}
 .field textarea{width:100%;height:70px;padding:8px 9px;resize:vertical;line-height:1.55}
-.req-role-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.req-role-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .req-role-item{display:flex;flex-direction:column;gap:5px;min-width:0}
 .req-role-item label{display:flex;align-items:center;gap:5px;font-size:11.5px;font-weight:500;color:var(--muted)}
 .req-role-item .rdot{width:6px;height:6px;border-radius:50%;flex:none}
 .req-role-item.product .rdot{background:#7c5cff}
 .req-role-item.dev .rdot{background:#2f6bff}
 .req-role-item.qa .rdot{background:#12a150}
+.req-role-item.biz .rdot{background:#d97706}
 .req-role-item.product{--role-accent:#7c5cff;--role-ring:rgba(124,92,255,.16)}
 .req-role-item.dev{--role-accent:#2f6bff;--role-ring:rgba(47,107,255,.15)}
 .req-role-item.qa{--role-accent:#12a150;--role-ring:rgba(18,161,80,.15)}
+.req-role-item.biz{--role-accent:#d97706;--role-ring:rgba(217,119,6,.16)}
 [data-theme="dark"] .req-role-item.product{--role-accent:#a58cff;--role-ring:rgba(165,140,255,.22)}
 [data-theme="dark"] .req-role-item.dev{--role-accent:#6b93ff;--role-ring:rgba(107,147,255,.22)}
 [data-theme="dark"] .req-role-item.qa{--role-accent:#43cf84;--role-ring:rgba(67,207,132,.20)}
+[data-theme="dark"] .req-role-item.biz{--role-accent:#f0b24a;--role-ring:rgba(240,178,74,.20)}
 .role-combo{position:relative;min-width:0}
 .role-combo-ic{position:absolute;left:8px;top:50%;transform:translateY(-50%);display:inline-flex;color:var(--muted-2);pointer-events:none}
 .role-combo .role-combo-input{width:100%;height:31px;padding:0 44px 0 27px;border:1px solid var(--line);border-radius:7px;background:var(--bg);font-size:12.5px;color:var(--ink);outline:0;transition:border-color .12s,box-shadow .12s}
@@ -787,7 +811,7 @@ a{color:inherit}
 .req-grp-head .gline{height:1px;flex:1;background:var(--line-soft);margin-left:4px}
 .req-grp-cards{display:flex;flex-direction:column;gap:8px;margin-top:7px}
 .req-grp-cards.hidden{display:none}
-.req-card{position:relative;background:linear-gradient(to left,var(--req-tint,rgba(148,163,184,.07)) 0,var(--req-tint,rgba(148,163,184,.07)) 8px,transparent 68px),var(--panel);border:1px solid var(--req-bd,var(--line));border-radius:11px;padding:13px 11px 11px 13px;transition:border-color .12s,box-shadow .12s,background .12s;z-index:1;overflow:hidden}
+.req-card{position:relative;background:linear-gradient(to left,var(--req-tint,rgba(148,163,184,.07)) 0,var(--req-tint,rgba(148,163,184,.07)) 8px,transparent 68px),var(--panel);border:1px solid var(--req-bd,var(--line));border-radius:11px;padding:13px 11px 11px 13px;transition:border-color .12s,box-shadow .12s,background .12s;z-index:1;overflow:visible}
 .req-card:hover{border-color:var(--req-bd-hover,var(--req-bd,var(--line)));box-shadow:0 3px 14px rgba(20,24,32,.06)}
 .req-card.menu-open{z-index:35;border-color:var(--accent-line)}
 /* 状态标识：整体使用状态色边框，仅右侧保留一小段极浅的同色过渡背景 */
@@ -826,13 +850,16 @@ a{color:inherit}
 .req-role.product{background:#f0eaff;color:#7c3aed}
 .req-role.dev{background:#e6efff;color:#2563eb}
 .req-role.qa{background:#e4f7ee;color:#0f8a5f}
+.req-role.biz{background:#ffefe2;color:#c2410c}
 [data-theme="dark"] .req-role.product{background:#2a2244;color:#b7a4ff}
 [data-theme="dark"] .req-role.dev{background:#22304d;color:#8ab4ff}
 [data-theme="dark"] .req-role.qa{background:#1d3328;color:#64d99e}
+[data-theme="dark"] .req-role.biz{background:#3a2a1e;color:#ffa76b}
 .req-role .rb{position:absolute;right:-4px;bottom:-4px;width:12px;height:12px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:7px;line-height:1;font-weight:700;letter-spacing:0;color:#fff;border:1.5px solid var(--panel);box-sizing:content-box}
 .req-role.product .rb{background:#7c3aed}
 .req-role.dev .rb{background:#2563eb}
 .req-role.qa .rb{background:#0f8a5f}
+.req-role.biz .rb{background:#d97706}
 .req-role:hover::after{opacity:1;transform:translateX(-50%) translateY(0)}
 .req-avatars{display:flex;align-items:center;margin-left:2px;padding-left:2px}
 .req-av{position:relative;display:inline-flex;width:22px;height:22px;border-radius:50%;align-items:center;justify-content:center;font-size:10.5px;font-weight:600;border:1.5px solid var(--panel);margin-left:-5px;flex:0 0 auto;cursor:default}
@@ -851,10 +878,11 @@ a{color:inherit}
 [data-theme="dark"] .req-av.e{background:#3a2030;color:#f07bb5}
 .req-av::after,.req-role::after{content:attr(data-name);position:absolute;left:50%;bottom:calc(100% + 7px);transform:translateX(-50%) translateY(3px);background:var(--ink);color:var(--panel);font-size:11px;line-height:1.3;font-weight:500;padding:4px 8px;border-radius:6px;white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis;pointer-events:none;opacity:0;transition:opacity .12s,transform .12s;box-shadow:0 6px 16px rgba(0,0,0,.18);z-index:60}
 .req-av:hover::after{opacity:1;transform:translateX(-50%) translateY(0)}
-.req-res{display:flex;align-items:center;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line-soft);flex-wrap:wrap}
-.res-chip{height:24px;max-width:min(260px,78%);padding:0 7px;border-radius:6px;background:var(--soft);color:var(--ink-2);display:inline-flex;align-items:center;gap:5px;font-size:11.5px;min-width:0;transition:background .12s,color .12s}
-.res-chip.doc-chip{max-width:min(280px,78%)}
-.res-chip.link-chip{max-width:min(170px,62%)}
+.req-res{display:flex;align-items:center;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line-soft);flex-wrap:nowrap;min-width:0;overflow:hidden}
+.res-chip{height:24px;flex:0 1 auto;max-width:min(260px,46%);padding:0 7px;border-radius:6px;background:var(--soft);color:var(--ink-2);display:inline-flex;align-items:center;gap:5px;font-size:11.5px;min-width:0;overflow:hidden;transition:background .12s,color .12s}
+.res-chip.doc-chip{max-width:min(280px,48%)}
+.res-chip.link-chip{max-width:min(180px,38%)}
+.req-res .res-chip:only-child{max-width:min(460px,100%)}
 .res-chip:hover{background:var(--accent-soft);color:var(--accent-strong)}
 .res-chip .ic{flex:0 0 auto;color:var(--muted)}
 .res-chip:hover .ic{color:var(--accent-strong)}
@@ -887,6 +915,33 @@ a{color:inherit}
 /* ============================================================
    Requirement pickers (people / PRD doc)
    ============================================================ */
+/* ---------- 需求表单：人员一行触发 + 多文档 / 多链接 ---------- */
+.req-people-row{display:flex;align-items:stretch;gap:6px}
+.req-people-row .req-people-trigger{flex:1;min-width:0;cursor:pointer;min-height:34px;transition:border-color .12s,background .12s}
+.req-people-row .req-people-trigger:hover{border-color:var(--accent-line);background:var(--soft)}
+.req-people-row .req-people-trigger:focus-visible{outline:0;border-color:var(--accent-line);box-shadow:0 0 0 2px var(--accent-soft)}
+.req-people-maint{width:34px;height:34px;flex:0 0 auto;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--muted);display:inline-flex;align-items:center;justify-content:center;transition:border-color .12s,background .12s,color .12s}
+.req-people-maint:hover{border-color:var(--accent-line);background:var(--soft);color:var(--accent-strong)}
+.req-people-maint.on{border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent-strong)}
+.req-people-extra{margin-top:5px}
+.req-people-extra[hidden]{display:none}
+.req-doc-list{display:flex;flex-direction:column;gap:4px;margin-bottom:5px}
+.req-doc-list:empty{display:none}
+.req-doc-row{display:flex;align-items:center;gap:7px;min-width:0;padding:5px 6px 5px 7px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.req-doc-row .rel-ic{width:25px;height:25px;border-radius:6px;flex:0 0 auto}
+.req-doc-row .rmain{flex:1;min-width:0}
+.req-doc-row .rtitle{font-size:12.5px;font-weight:550;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.req-doc-row .rmeta{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.req-doc-row .x-btn,.req-link-row .x-btn{width:24px;height:24px;flex:0 0 auto;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted);transition:background .12s,color .12s}
+.req-doc-row .x-btn:hover,.req-link-row .x-btn:hover{background:var(--danger-soft);color:var(--danger)}
+.req-add-inline{display:inline-flex;align-items:center;gap:5px;height:29px;padding:0 9px;border:1px dashed var(--line);border-radius:7px;background:var(--bg);font-size:12px;color:var(--ink-2);white-space:nowrap;transition:border-color .12s,background .12s,color .12s}
+.req-add-inline:hover{border-color:var(--accent);color:var(--accent-strong);background:var(--accent-soft)}
+.req-link-row{display:flex;align-items:center;gap:6px;min-width:0;margin-bottom:5px}
+.req-link-row .req-link-ico{width:24px;height:24px;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;background:var(--soft);color:var(--muted)}
+.req-link-row input{flex:1;min-width:0;height:31px;padding:0 8px;font-size:12.5px}
+#reqLinksList:empty{display:none}
+
+
 .modal-layer.subpick{z-index:130;background:rgba(18,24,38,.32)}
 .subpick .modal{width:min(520px,100%)}
 #subPickerSearch::-webkit-search-cancel-button{-webkit-appearance:none;display:none}
@@ -916,8 +971,194 @@ a{color:inherit}
 .req-picked .rmeta{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 .req-picked .rchg{font-size:11.5px;color:var(--accent-strong);white-space:nowrap}
 
+/* ===== 跨项目需求看板 ===== */
+.side-board{width:100%;margin-top:10px;height:34px;padding:0 9px;border:1px solid transparent;border-radius:8px;display:flex;align-items:center;gap:8px;color:var(--ink-2);font-size:12.5px;font-weight:550;text-align:left;transition:background .12s,border-color .12s,color .12s}
+.side-board:hover{background:var(--hover);color:var(--ink)}
+.side-board.on{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-strong)}
+.side-board .sb-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side-board .sb-badge{height:18px;min-width:18px;padding:0 6px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600;background:var(--panel);border:1px solid var(--line);color:var(--ink-2);font-variant-numeric:tabular-nums}
+.side-board.on .sb-badge{color:var(--accent-strong);border-color:var(--accent-line)}
+.rb-page{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--bg);overflow:hidden}
+.rb-top{flex:0 0 auto;display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:24px 30px 10px}
+.rb-title-wrap{min-width:0}
+.rb-title{margin:0;font-size:22px;line-height:1.25;font-weight:650;letter-spacing:-.02em;color:var(--ink)}
+.rb-sub{margin-top:6px;font-size:12.5px;color:var(--muted);line-height:1.5}
+.rb-sub b{color:var(--ink-2);font-weight:600}
+.rb-sub .sep{color:var(--line);margin:0 5px}
+.rb-top-acts{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.rb-new-btn{height:34px;padding:0 13px;border-radius:8px}
+.rb-toolbar{flex:0 0 auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0 30px 12px;position:relative;z-index:30}
+.rb-search{position:relative;display:flex;align-items:center;flex:0 1 280px;min-width:180px}
+.rb-search > .ic{position:absolute;left:10px;color:var(--muted);pointer-events:none}
+.rb-search input{width:100%;height:34px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font-size:12.5px;padding:0 29px 0 31px;outline:0;transition:border-color .12s,box-shadow .12s}
+.rb-search input::placeholder{color:var(--muted-2)}
+.rb-search input:focus{border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-soft)}
+.rb-search-clear{position:absolute;right:5px;width:23px;height:23px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted);transition:background .12s,color .12s}
+.rb-search-clear:hover{background:var(--hover);color:var(--ink)}
+.rb-search-clear[hidden]{display:none}
+.rb-filter{position:relative}
+.rb-filter-btn{height:34px;max-width:236px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink-2);font-size:12.5px;display:inline-flex;align-items:center;gap:5px;transition:border-color .12s,background .12s,color .12s}
+.rb-filter-btn:hover{border-color:var(--accent-line);color:var(--ink)}
+.rb-filter-btn.active{border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent-strong);font-weight:600}
+.rb-filter-btn .fb-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rb-filter-btn b{font-weight:600}
+.rb-filter-btn .chev{display:inline-flex;color:var(--muted);transition:transform .15s}
+.rb-filter-btn .rb-date-ico{display:inline-flex;color:var(--muted)}
+.rb-filter.open .rb-filter-btn{border-color:var(--accent-line)}
+.rb-filter.open .chev{transform:rotate(180deg)}
+.rb-pop{display:none;position:fixed;top:0;left:0;width:268px;max-width:calc(100vw - 20px);max-height:min(370px,calc(100vh - 20px));overflow-y:auto;background:var(--panel);border:1px solid var(--line);border-radius:11px;box-shadow:var(--shadow-2);padding:6px;z-index:70;box-sizing:border-box}
+.rb-filter.open .rb-pop{display:block}
+.rb-pop-item{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:7px;cursor:pointer;font-size:12.5px;color:var(--ink);user-select:none}
+.rb-pop-item:hover{background:var(--hover)}
+.rb-pop-item input{width:14px;height:14px;margin:0;accent-color:var(--accent);cursor:pointer;flex:0 0 auto}
+.rb-pop-dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto}
+.rb-pop-av{width:19px;height:19px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;background:var(--soft);color:#fff;font-size:9px;font-weight:700;line-height:1}
+.rb-pop-av.unset{color:var(--muted);background:var(--soft);border:1px solid var(--line-soft)}
+.rb-pop-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rb-pop-key{font-size:10px;color:var(--muted);flex:0 0 auto}
+.rb-pop-empty{font-size:12px;color:var(--muted);padding:10px 8px}
+.rb-pop-foot{display:flex;justify-content:space-between;gap:8px;margin-top:4px;padding:7px 5px 3px;border-top:1px solid var(--line-soft)}
+.rb-pop-link{border:0;background:none;color:var(--accent-strong);font-size:12px;padding:3px 5px;border-radius:5px}
+.rb-pop-link:hover{background:var(--accent-soft)}
+.rb-reset-btn{height:34px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:12px;display:inline-flex;align-items:center;gap:4px}
+.rb-reset-btn:hover{color:var(--ink);background:var(--hover)}
+.rb-reset-btn[hidden]{display:none}
+.rb-date-pop{width:296px;max-width:calc(100vw - 20px);padding:7px}
+.rb-presets{display:grid;grid-template-columns:1fr 1fr;gap:3px}
+.rb-preset{width:100%;display:flex;align-items:center;justify-content:space-between;gap:5px;padding:7px 8px;border-radius:7px;background:transparent;color:var(--ink);font-size:12px;text-align:left;white-space:nowrap}
+.rb-preset:hover{background:var(--hover)}
+.rb-preset.on{background:var(--accent-soft);color:var(--accent-strong);font-weight:600}
+.rb-preset .rb-check{opacity:0;display:inline-flex;flex:0 0 auto}
+.rb-preset.on .rb-check{opacity:1}
+.rb-custom{margin-top:7px;padding:8px 5px 2px;border-top:1px solid var(--line-soft)}
+.rb-custom.on .rb-custom-title{color:var(--accent-strong)}
+.rb-custom-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:11px;font-weight:600;color:var(--muted)}
+.rb-range{display:flex;flex-direction:column;gap:6px}
+.rb-range-row{display:flex;align-items:center;gap:7px}
+.rb-range-row > span{width:28px;flex:0 0 auto;font-size:11px;color:var(--muted)}
+.rb-range-row .date-field{flex:1;min-width:0}
+.rb-range-row .date-field input{height:31px;border:1px solid var(--line);border-radius:7px;background:var(--panel);font-size:12px;color:var(--ink);padding:0 26px 0 8px;outline:0;width:100%}
+.rb-range-row .date-field input:focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.rb-apply-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px}
+.rb-range-tip{font-size:10.5px;color:var(--muted);white-space:nowrap}
+.rb-apply{height:29px;padding:0 11px;border-radius:7px;border:0;background:var(--accent);color:#fff;font-size:11.5px;font-weight:600;flex:0 0 auto}
+.rb-apply:hover{background:var(--accent-strong)}
+.rb-wrap{flex:1;min-height:0;position:relative}
+.rb-board{height:100%;display:flex;align-items:stretch;gap:14px;overflow-x:auto;overflow-y:hidden;padding:2px 30px 16px}
+.rb-col{flex:0 0 clamp(254px, calc((100vw - 268px - 104px) / 4), 306px);min-width:0;display:flex;flex-direction:column;max-height:100%;border:1px solid var(--line-soft);border-radius:13px;background:rgba(148,163,184,.07);overflow:hidden;--rb-col:#94a3b8}
+.rb-col.overdue{--rb-col:#e5484d;background:rgba(229,72,77,.055);border-color:rgba(229,72,77,.18)}
+.rb-col.current{--rb-col:#3370ff;background:rgba(51,112,255,.05);border-color:rgba(51,112,255,.18)}
+.rb-col.future{--rb-col:#8b5cf6;background:rgba(124,92,255,.045);border-color:rgba(124,92,255,.16)}
+.rb-col.unset{--rb-col:#94a3b8;background:rgba(148,163,184,.055)}
+[data-theme="dark"] .rb-col{background:rgba(148,163,184,.06);border-color:var(--line-soft)}
+[data-theme="dark"] .rb-col.overdue{background:rgba(229,72,77,.09);border-color:rgba(229,72,77,.24)}
+[data-theme="dark"] .rb-col.current{background:rgba(91,140,255,.09);border-color:rgba(91,140,255,.25)}
+[data-theme="dark"] .rb-col.future{background:rgba(139,92,246,.075);border-color:rgba(139,92,246,.2)}
+.rb-col-head{flex:0 0 auto;padding:12px 12px 10px;border-bottom:1px solid var(--line-soft)}
+.rb-col-title{display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:700;color:var(--ink);min-width:0}
+.rb-col-dot{width:8px;height:8px;border-radius:50%;background:var(--rb-col);flex:0 0 auto;box-shadow:0 0 0 3px rgba(148,163,184,.16)}
+.rb-col.overdue .rb-col-dot{box-shadow:0 0 0 3px rgba(229,72,77,.15)}
+.rb-col.current .rb-col-dot{box-shadow:0 0 0 3px rgba(51,112,255,.15)}
+.rb-col.future .rb-col-dot{box-shadow:0 0 0 3px rgba(124,92,255,.14)}
+.rb-col-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rb-col-count{margin-left:auto;font-size:11.5px;font-weight:600;color:var(--ink-2);background:var(--panel);border:1px solid var(--line);padding:1px 7px;border-radius:99px;flex:0 0 auto;font-variant-numeric:tabular-nums}
+.rb-col-sub{margin-top:3px;padding-left:15px;font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rb-col-body{flex:1;min-height:0;overflow-y:auto;padding:10px 9px 12px;display:flex;flex-direction:column;gap:9px}
+.rb-col-empty{display:flex;align-items:center;justify-content:center;min-height:84px;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font-size:12px;background:var(--soft)}
+.rb-card{position:relative;flex:0 0 auto;border:1px solid var(--req-bd,var(--line));border-radius:11px;background:linear-gradient(to left,var(--req-tint,rgba(148,163,184,.07)) 0,var(--req-tint,rgba(148,163,184,.07)) 8px,transparent 66px),var(--panel);padding:10px 11px 8px 12px;cursor:pointer;outline:none;transition:border-color .13s,box-shadow .13s,transform .13s;z-index:1}
+.rb-card:hover{transform:translateY(-1px);border-color:var(--req-bd-hover,var(--req-bd,var(--line)));box-shadow:0 5px 16px rgba(15,23,42,.10)}
+.rb-card:focus-visible{box-shadow:0 0 0 2px var(--accent-line)}
+.rb-card.st-canceled{opacity:.78}
+.rb-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.rb-proj-tag{display:inline-flex;align-items:center;gap:5px;min-width:0;font-size:11px;font-weight:550;color:var(--ink-2)}
+.rb-proj-tag i{width:7px;height:7px;border-radius:50%;flex:0 0 auto}
+.rb-proj-tag span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rb-status-pill{display:inline-flex;align-items:center;gap:4px;height:21px;padding:0 7px;border-radius:99px;background:var(--st-bg);color:var(--st-ink);font-size:10.5px;font-weight:650;white-space:nowrap;flex:0 0 auto}
+.rb-status-pill i{width:5px;height:5px;border-radius:50%;background:var(--st-dot);flex:0 0 auto}
+.rb-card-title{margin:7px 0 7px;font-size:13px;line-height:1.45;font-weight:650;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;letter-spacing:.03px}
+.rb-card.st-canceled .rb-card-title{text-decoration:line-through;color:var(--muted)}
+.rb-meta{display:flex;align-items:center;gap:5px;min-width:0;min-height:20px;flex-wrap:nowrap}
+.rb-prio{font-size:10px;font-weight:700;padding:1px 5px;border-radius:5px;line-height:15px;flex:0 0 auto}
+.rb-prio.p0{background:#fff0ef;color:#d92d20}
+.rb-prio.p1{background:#fff5e8;color:#c76a08}
+.rb-prio.p2{background:#eef2f7;color:#64748b}
+.rb-prio.p3{background:#f1f5f9;color:#94a3b8}
+[data-theme="dark"] .rb-prio.p0{background:#3d1d1f;color:#ff8d8d}
+[data-theme="dark"] .rb-prio.p1{background:#392b17;color:#f3b35c}
+[data-theme="dark"] .rb-prio.p2{background:#26313f;color:#a8b4c5}
+[data-theme="dark"] .rb-prio.p3{background:#222c39;color:#7f8ea2}
+.rb-code{font-size:10.5px;color:var(--muted);font-weight:500;flex:0 0 auto;letter-spacing:.1px}
+.rb-owners{display:inline-flex;align-items:center;min-width:0;margin-left:2px;overflow:hidden}
+.rb-av{width:19px;height:19px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;color:#fff;border:1.5px solid var(--panel);margin-left:-5px;flex:0 0 auto;line-height:1}
+.rb-owners > :first-child{margin-left:0}
+.rb-role-av{background:var(--role-color,#64748b)}
+.rb-role-product{--role-color:#7c5cff}
+.rb-role-dev{--role-color:#3370ff}
+.rb-role-qa{--role-color:#12a150}
+.rb-role-biz{--role-color:#d97706}
+.rb-more-av{width:19px;height:19px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:8.5px;font-weight:700;color:var(--muted);background:var(--soft);border:1.5px solid var(--panel);margin-left:-5px;flex:0 0 auto}
+.rb-res-group{margin-left:auto;display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}
+.rb-res-ico{display:inline-flex;align-items:center;gap:2px;font-size:10.5px;color:var(--muted)}
+.rb-res-ico b{font-weight:600}
+.rb-card-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:8px}
+.rb-date-pill{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 7px;border-radius:6px;background:var(--soft);border:1px solid var(--line-soft);color:var(--ink-2);font-size:10.5px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rb-date-pill.overdue{background:var(--danger-soft);color:var(--danger);border-color:transparent;font-weight:650}
+.rb-date-pill.warn{background:var(--warn-soft);color:var(--warn);border-color:transparent}
+.rb-date-pill.soon{background:var(--accent-soft);color:var(--accent-strong);border-color:transparent}
+.rb-date-pill.done{background:var(--green-soft);color:var(--green);border-color:transparent}
+.rb-date-pill.unset{color:var(--muted);border-style:dashed}
+.rb-open-proj{width:24px;height:24px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted);flex:0 0 auto;transition:background .12s,color .12s}
+.rb-open-proj:hover{background:var(--hover);color:var(--accent-strong)}
+.rb-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--muted);padding:20px;text-align:center}
+.rb-empty .rb-empty-ico{width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:var(--panel);border:1px solid var(--line);color:var(--muted)}
+.rb-empty b{font-size:14px;color:var(--ink-2);font-weight:600}
+.rb-empty span{font-size:12px}
+.rb-empty .btn{margin-top:2px}
+.req-modal-sub{margin-top:3px;display:flex;align-items:center;gap:5px;font-size:12px;font-weight:400;color:var(--muted)}
+.req-modal-sub i{width:7px;height:7px;border-radius:50%;display:inline-block;flex:0 0 auto}
+
+/* ---------- 需求查看态弹窗 ---------- */
+.req-view-hd-acts{display:flex;align-items:center;gap:2px;flex:0 0 auto}
+.btn.icon.req-view-edit{color:var(--accent-strong)}
+.btn.icon.req-view-edit:hover{background:var(--accent-soft);color:var(--accent-strong)}
+.req-view-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:2px 0 12px;border-bottom:1px solid var(--line-soft);margin-bottom:12px}
+.req-view-title{font-size:16px;font-weight:650;line-height:1.5;color:var(--ink);word-break:break-word;min-width:0}
+.req-view-badges{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:7px}
+.req-view-badges .rb-status-pill{height:22px;font-size:11px;padding:0 8px}
+.req-view-badges .rb-prio{font-size:10.5px;line-height:17px;padding:1px 6px}
+.req-view-badges .rb-code{font-size:11px}
+.req-view-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 18px}
+.req-view-item{min-width:0}
+.req-view-item.span2{grid-column:1/-1}
+.req-view-label{font-size:11.5px;font-weight:550;color:var(--muted);margin-bottom:4px}
+.req-view-val{font-size:13px;color:var(--ink);line-height:1.55;word-break:break-word}
+.req-view-val.empty{color:var(--muted-2)}
+.req-view-roles{display:flex;flex-wrap:wrap;gap:6px}
+.req-view-role{display:inline-flex;align-items:center;gap:5px;height:27px;padding:0 9px;border-radius:8px;background:var(--soft);border:1px solid var(--line-soft);font-size:12px;color:var(--ink-2)}
+.req-view-role i{width:7px;height:7px;border-radius:50%;flex:0 0 auto}
+.req-view-role b{font-weight:600;color:var(--ink)}
+.req-view-role.product i{background:#7c5cff}.req-view-role.dev i{background:#2f6bff}.req-view-role.qa i{background:#12a150}.req-view-role.biz i{background:#d97706}
+.req-view-people{display:flex;flex-wrap:wrap;gap:5px}
+.req-view-person{display:inline-flex;align-items:center;gap:5px;height:25px;padding:0 8px 0 4px;border-radius:99px;background:var(--accent-soft);color:var(--accent-strong);font-size:12px;font-weight:500}
+.req-view-person .av.sm{width:18px;height:18px;font-size:9px}
+.req-view-res{display:flex;flex-direction:column;gap:5px}
+.req-view-res-item{display:flex;align-items:center;gap:7px;min-width:0;width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-size:12.5px;text-align:left;cursor:pointer;transition:border-color .12s,background .12s}
+.req-view-res-item:hover{border-color:var(--accent-line);background:var(--soft);color:var(--accent-strong)}
+.req-view-res-item .rel-ic{width:23px;height:23px;border-radius:6px;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center}
+.req-view-res-item .rel-ic.doc{background:var(--accent-soft);color:var(--accent-strong)}
+.req-view-res-item .rel-ic.link{background:var(--soft);color:var(--muted)}
+.req-view-res-item .rt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.req-view-res-item .rx{flex:0 0 auto;color:var(--muted-2);display:inline-flex}
+.req-view-desc{padding:9px 10px;border:1px solid var(--line-soft);border-radius:8px;background:var(--bg);font-size:13px;line-height:1.7;color:var(--ink-2);white-space:pre-wrap;word-break:break-word;max-height:170px;overflow:auto}
+.req-view-desc.empty{color:var(--muted-2)}
+@media (max-width:680px){.req-view-grid{grid-template-columns:1fr}}
+
 @media (max-width:960px){
   .side{width:236px;flex-basis:236px}
+  .rb-top{padding:20px 20px 8px}
+  .rb-toolbar{padding:0 20px 10px}
+  .rb-board{padding:2px 20px 14px;gap:10px}
+  .rb-col{flex-basis:272px}
   .detail{padding:22px 22px 54px}
   .ov-grid{grid-template-columns:1fr}
   .ov-stats{border-left:0;padding-left:0;width:100%;justify-content:space-between}
@@ -927,19 +1168,27 @@ a{color:inherit}
 }
 @media (max-width:680px){
   .side{display:none}
+  .side-rail{display:none !important}
   .detail{padding:18px 14px 50px}
   .dh{flex-direction:column}
   .dh-acts{width:100%}
   .meta-prog{margin-left:0;width:100%}
   .form-grid{grid-template-columns:1fr}
   .ov-stat + .ov-stat{border-left:0}
+  .rb-top{padding:16px 14px 8px}
+  .rb-toolbar{padding:0 14px 10px}
+  .rb-board{padding:2px 14px 12px}
+  .rb-col{flex-basis:258px}
 }
 </style>
 <link rel="stylesheet" href="mobile-projects.css">
 </head>
 <body>
 <div id="app">
-  <aside class="side">
+  <aside class="side-rail" id="sideRail" aria-label="项目侧边栏已收起">
+    <button type="button" class="side-rail-btn" data-act="toggle-side" title="展开项目侧边栏" aria-label="展开项目侧边栏" aria-expanded="false" aria-controls="sideBar"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 6l6 6-6 6M5 6l6 6-6 6"/></svg></button>
+  </aside>
+  <aside class="side" id="sideBar">
     <div class="side-top" id="sideTop"></div>
     <div class="side-filters" id="sideFilters"></div>
     <div class="proj-list" id="projList"></div>
@@ -964,6 +1213,7 @@ a{color:inherit}
    ============================================================ */
 const STORE_KEY = 'yunmao.projects.v1';
 const THEME_KEY = 'yunmao.projects.theme';
+const SIDE_COLLAPSED_KEY = 'yunmao.projects.sideCollapsed';
 const COLORS = ['#3370ff','#12a150','#d97706','#e5484d','#7c5cfc','#0ea5b7','#db2777','#64748b'];
 const STATUS = {
   planning: { label: '规划中' },
@@ -988,9 +1238,10 @@ const PRIORITY = {
 const PRI_KEYS = Object.keys(PRIORITY);
 const ROLES = ['负责人','成员','项目经理','产品','研发','测试','设计','运维','实施','其他'];
 const REQ_MAIN_ROLE_DEFS = [
-  { key: 'product', label: '产品主R', short: '产', cls: 'product' },
-  { key: 'dev', label: '研发主R', short: '研', cls: 'dev' },
-  { key: 'qa', label: '测试主R', short: '测', cls: 'qa' }
+  { key: 'product', label: '产品负责人', short: '产', cls: 'product' },
+  { key: 'dev', label: '研发负责人', short: '研', cls: 'dev' },
+  { key: 'qa', label: '测试负责人', short: '测', cls: 'qa' },
+  { key: 'biz', label: '业务负责人', short: '业', cls: 'biz' }
 ];
 function reqMainRolesOf(r){
   const raw = (r && r.mainRoles && typeof r.mainRoles === 'object') ? r.mainRoles : {};
@@ -1002,6 +1253,25 @@ function reqMainRoleNames(r){
   const roles = reqMainRolesOf(r);
   return REQ_MAIN_ROLE_DEFS.map(function(def){ return roles[def.key]; }).filter(Boolean);
 }
+function reqDocIdsOf(r){
+  if (!r) return [];
+  const raw = Array.isArray(r.docIds) ? r.docIds.slice() : [];
+  if (r.docId) raw.push(r.docId);
+  return uniq(raw.map(function(x){ return String(x == null ? '' : x).trim(); }).filter(Boolean));
+}
+function reqLinksOf(r){
+  if (!r) return [];
+  let raw = [];
+  if (Array.isArray(r.links)) raw = raw.concat(r.links);
+  else if (typeof r.links === 'string' && r.links.trim()) raw = raw.concat(r.links.split(/[\n\r]+/));
+  if (r.link) raw = raw.concat([r.link]);
+  const out = [];
+  raw.forEach(function(x){
+    const v = normalizeReqLink(x);
+    if (v && out.indexOf(v) === -1) out.push(v);
+  });
+  return out;
+}
 const REQ_STATUS = {
   backlog:   { label: '待评审' },
   planned:   { label: '已排期' },
@@ -1012,6 +1282,20 @@ const REQ_STATUS = {
 };
 const REQ_STATUS_KEYS = Object.keys(REQ_STATUS);
 const REQ_STATUS_ORDER = { developing: 0, testing: 1, planned: 2, backlog: 3, released: 4, canceled: 5 };
+const REQ_STATUS_DOT = { backlog: '#94a3b8', planned: '#0ea5e9', developing: '#d97706', testing: '#7c5cff', released: '#12a150', canceled: '#94a3b8' };
+const BOARD_DEFAULT_STATUSES = ['backlog', 'planned', 'developing', 'testing'];
+const BOARD_DATE_PRESETS = [
+  { key: 'all', label: '全部日期', short: '全部' },
+  { key: 'unset', label: '未设置日期', short: '未设置' },
+  { key: 'overdue', label: '已逾期' },
+  { key: 'today', label: '今日', short: '今日' },
+  { key: 'yesterday', label: '昨日', short: '昨日' },
+  { key: 'tomorrow', label: '明天', short: '明天' },
+  { key: 'next7', label: '未来 7 天' },
+  { key: 'next30', label: '未来 30 天' },
+  { key: 'thisMonth', label: '本月' },
+  { key: 'nextMonth', label: '下月' }
+];
 const TEMPLATES = {
   blank:    { name: '空白项目', desc: '默认生成基础里程碑，可继续调整', prefix: 'PRJ', ms: [['项目启动',0],['方案确认',.30],['核心交付完成',.80],['项目验收',1]] },
   agile:    { name: '研发迭代', desc: '需求 → 开发 → 测试 → 发布', prefix: 'DEV', ms: [['需求评审',.10],['开发完成',.55],['测试通过',.80],['正式发布',1]] },
@@ -1029,6 +1313,7 @@ const ICONS = {
   copy: '<rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5.5 15.5H5A1.5 1.5 0 0 1 3.5 14V5.5A1.5 1.5 0 0 1 5 4h8.5A1.5 1.5 0 0 1 15 5.5V6"/>',
   doc: '<path d="M6 3.8h8l4 4V20H6z"/><path d="M14 3.8V8h4M9 12h6M9 15.5h6"/>',
   users: '<circle cx="9" cy="8" r="3.1"/><path d="M3.5 19c0-3 2.4-5 5.5-5s5.5 2 5.5 5M16 5.2a3 3 0 0 1 0 5.8M17 14.2c2 .5 3.5 2.1 3.5 4.3"/>',
+  userPlus: '<circle cx="10" cy="8" r="3.1"/><path d="M4 19c0-3 2.7-5 6-5 1.2 0 2.3.3 3.2.7M18 14v5M15.5 16.5h5"/>',
   task: '<rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path d="M7.5 9l1.8 1.8L12 8M7.5 15.5l1.8 1.8L12 14.5M15 9h3M15 15.5h3"/>',
   calendar: '<rect x="3.5" y="4.5" width="17" height="16" rx="2"/><path d="M3.5 9.5h17M8 3v3M16 3v3"/>',
   clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
@@ -1045,7 +1330,12 @@ const ICONS = {
   list: '<path d="M8 6h12M8 12h12M8 18h9M4.2 6h.1M4.2 12h.1M4.2 18h.1"/>',
   upload: '<path d="M12 15V4M8 8l4-4 4 4M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14"/>',
   down: '<path d="M12 4v11M8 11l4 4 4-4M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14"/>',
-  sort: '<path d="M8 19V5M5 8l3-3 3 3M16 5v14M13 16l3 3 3-3"/>'
+  sort: '<path d="M8 19V5M5 8l3-3 3 3M16 5v14M13 16l3 3 3-3"/>',
+  board: '<rect x="3" y="4" width="7" height="16" rx="1.6"/><rect x="14" y="4" width="7" height="10" rx="1.6"/><path d="M14 18h7"/>',
+  arrowUpRight: '<path d="M7 17L17 7M9 7h8v8"/>',
+  reset: '<path d="M4.5 11a7.5 7.5 0 1 1 2.2 6"/><path d="M4.5 5.5V11H10"/>',
+  chevronsLeft: '<path d="M11 6l-6 6 6 6M19 6l-6 6 6 6"/>',
+  chevronsRight: '<path d="M13 6l6 6-6 6M5 6l6 6-6 6"/>'
 };
 function ic(name, size){
   const s = size || 16;
@@ -1252,9 +1542,11 @@ function normalizeReqLink(raw){
    ============================================================ */
 let embedded = false;
 try { embedded = document.documentElement.classList.contains('is-embed'); } catch (e) { }
+let sideCollapsed = false;
 let data = normalizeData(null);
 let catalog = { docs: [], people: [], tasks: [], events: [] };
 let uiTransient = { addingTask: false, addingEvent: false, addingMilestone: false, addingMember: false };
+let boardState = null;
 let modalState = null;
 let toastTimer = null;
 let booted = false;
@@ -1287,6 +1579,8 @@ function normalizeData(raw){
   };
 }
 function normalizeReq(r){
+  const docIds = reqDocIdsOf(r);
+  const links = reqLinksOf(r);
   return {
     id: String(r.id || uid('r')),
     title: String(r.title || '').slice(0, 120),
@@ -1295,8 +1589,10 @@ function normalizeReq(r){
     priority: PRI_KEYS.indexOf(r.priority) !== -1 ? r.priority : 'P2',
     people: uniq((r.people || []).map(function(x){ return String(x || '').trim(); }).filter(Boolean)),
     mainRoles: reqMainRolesOf(r),
-    docId: String(r.docId || ''),
-    link: String(r.link || ''),
+    docIds: docIds,
+    docId: docIds[0] || '',
+    links: links,
+    link: links[0] || '',
     startDate: String(r.startDate || ''),
     endDate: String(r.endDate || ''),
     expectedLaunchDate: String(r.expectedLaunchDate || r.launchDate || ''),
@@ -1527,14 +1823,40 @@ function ensureSelection(forceFirst){
   }
 }
 
+function applySideCollapsed(){
+  const app = $('#app');
+  if (app) app.classList.toggle('side-collapsed', sideCollapsed);
+  const side = $('#sideBar');
+  if (side) side.setAttribute('aria-hidden', sideCollapsed ? 'true' : 'false');
+  const collapseBtn = $('.side-collapse-btn');
+  if (collapseBtn) collapseBtn.setAttribute('aria-expanded', sideCollapsed ? 'false' : 'true');
+}
+function setSideCollapsed(v){
+  sideCollapsed = !!v;
+  try { localStorage.setItem(SIDE_COLLAPSED_KEY, sideCollapsed ? '1' : '0'); } catch (e) { }
+  applySideCollapsed();
+}
+function initSideCollapsed(){
+  try { sideCollapsed = localStorage.getItem(SIDE_COLLAPSED_KEY) === '1'; } catch (e) { }
+  applySideCollapsed();
+}
 function renderSide(){
+  const bs = getBoardState();
+  const onBoard = !!bs.active;
+  const boardSingleId = onBoard ? boardSingleProjectId() : '';
   $('#sideTop').innerHTML =
     '<div class="side-head">' +
       '<div class="side-title">' + ic('briefcase', 18) + '项目 <span class="badge" id="sideCount">' + (data.projects || []).length + '</span></div>' +
-      '<button type="button" class="side-search-btn" data-act="open-search" title="全局搜索（⌘K）" aria-label="全局搜索项目、编号、需求与待办">' + ic('search', 16) + '</button>' +
+      '<div class="side-head-acts">' +
+        '<button type="button" class="side-search-btn" data-act="open-search" title="全局搜索（⌘K）" aria-label="全局搜索项目、编号、需求与待办">' + ic('search', 16) + '</button>' +
+        '<button type="button" class="side-search-btn side-collapse-btn" data-act="toggle-side" title="收起项目侧边栏" aria-label="收起项目侧边栏" aria-expanded="' + (sideCollapsed ? 'false' : 'true') + '" aria-controls="sideBar">' + ic('chevronsLeft', 16) + '</button>' +
+      '</div>' +
     '</div>' +
     '<div class="side-sub">聚合笔记、人员、待办与日程</div>' +
-    '<button class="btn-new" data-act="new-project">' + ic('plus', 15) + '新建项目</button>';
+    '<button class="btn-new" data-act="new-project">' + ic('plus', 15) + '新建项目</button>' +
+    '<button type="button" class="side-board' + (onBoard && !boardSingleId ? ' on' : '') + '" data-act="open-board" title="按预计上线日期查看所有项目的需求">' +
+      ic('board', 16) + '<span class="sb-label">需求看板</span><span class="sb-badge" title="未完成需求数">' + boardUnfinishedCount() + '</span>' +
+    '</button>';
   renderFilters();
   renderProjectList();
 }
@@ -1557,7 +1879,10 @@ function projectItemHTML(p){
   const pr = taskProgress(p);
   const dl = deadlineInfo(p);
   const isDone = p.status === 'done';
-  return '<div class="p-item ' + (p.id === data.ui.selectedId ? 'on' : '') + '" data-act="select" data-id="' + esc(p.id) + '" style="--pc:' + esc(p.color) + '">' +
+  const onBoard = !!(boardState && boardState.active);
+  const singleBoardId = onBoard ? boardSingleProjectId() : '';
+  const isOn = onBoard ? (!!singleBoardId && p.id === singleBoardId) : (p.id === data.ui.selectedId);
+  return '<div class="p-item ' + (isOn ? 'on' : '') + '" data-act="select" data-id="' + esc(p.id) + '" style="--pc:' + esc(p.color) + '">' +
     '<span class="p-bar" style="background:' + esc(p.color) + '"></span>' +
     '<div class="p-item-top">' +
       '<span class="p-key" style="color:' + esc(p.color) + '">' + esc(p.key) + '</span>' +
@@ -1585,6 +1910,582 @@ function renderProjectList(){
     return;
   }
   box.innerHTML = vis.map(projectItemHTML).join('');
+}
+
+/* ============================================================
+   C1.5 跨项目需求看板（按预计上线日期分列）
+   ============================================================ */
+function getBoardState(){
+  if (!boardState) boardState = { active: false, q: '', projects: null, products: null, statuses: BOARD_DEFAULT_STATUSES.slice(), date: { mode: 'all', start: '', end: '' }, pop: '' };
+  if (!Array.isArray(boardState.statuses)) boardState.statuses = BOARD_DEFAULT_STATUSES.slice();
+  if (!Object.prototype.hasOwnProperty.call(boardState, 'products')) boardState.products = null;
+  if (!boardState.date || typeof boardState.date !== 'object') boardState.date = { mode: 'all', start: '', end: '' };
+  return boardState;
+}
+function isBoardMode(){ return !!(boardState && boardState.active); }
+function leaveBoard(){ if (boardState) { boardState.active = false; boardState.pop = ''; } }
+function boardAllProjects(){ return data.projects || []; }
+function boardSelectedProjectIds(){
+  const bs = getBoardState();
+  const all = boardAllProjects().map(function(p){ return p.id; });
+  if (!Array.isArray(bs.projects)) return all;
+  return all.filter(function(id){ return bs.projects.indexOf(id) !== -1; });
+}
+function boardSingleProjectId(){
+  const ids = boardSelectedProjectIds();
+  return ids.length === 1 ? ids[0] : '';
+}
+function boardUnfinishedCount(){
+  let n = 0;
+  boardAllProjects().forEach(function(p){
+    (p.requirements || []).forEach(function(r){
+      if (BOARD_DEFAULT_STATUSES.indexOf(r.status) !== -1) n++;
+    });
+  });
+  return n;
+}
+function rbPriorityRank(pr){ const i = PRI_KEYS.indexOf(pr); return i === -1 ? 9 : i; }
+function rbDateInfo(r){
+  const exp = r && r.expectedLaunchDate ? String(r.expectedLaunchDate) : '';
+  if (!exp) return { exp: '', text: '未设置预计上线', cls: 'unset', diff: null };
+  const diff = diffDays(todayStr(), exp);
+  if (diff === null) return { exp: '', text: '未设置预计上线', cls: 'unset', diff: null };
+  const st = r.status;
+  if (st === 'released') return { exp: exp, text: '已上线 · ' + shortDay(exp), cls: 'done', diff: diff };
+  if (st === 'canceled') return { exp: exp, text: '已取消 · ' + shortDay(exp), cls: '', diff: diff };
+  if (diff < 0) return { exp: exp, text: '已逾期 ' + Math.abs(diff) + ' 天', cls: 'overdue', diff: diff };
+  if (diff === 0) return { exp: exp, text: '今天上线', cls: 'warn', diff: diff };
+  if (diff === 1) return { exp: exp, text: '明天上线', cls: 'warn', diff: diff };
+  if (diff <= 3) return { exp: exp, text: '还有 ' + diff + ' 天', cls: 'warn', diff: diff };
+  if (diff <= 7) return { exp: exp, text: '还有 ' + diff + ' 天', cls: 'soon', diff: diff };
+  return { exp: exp, text: '预计 ' + shortDay(exp), cls: '', diff: diff };
+}
+function rbDateInfoTitle(r){
+  const exp = r && r.expectedLaunchDate ? String(r.expectedLaunchDate) : '';
+  const d = parseDay(exp);
+  if (!d) return '未设置预计上线日期';
+  const wd = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()];
+  const di = rbDateInfo(r);
+  let suffix = '';
+  if (di.diff !== null && r.status !== 'released' && r.status !== 'canceled') {
+    if (di.diff < 0) suffix = '（已逾期 ' + Math.abs(di.diff) + ' 天）';
+    else if (di.diff === 0) suffix = '（今天）';
+    else suffix = '（还有 ' + di.diff + ' 天）';
+  }
+  return '预计上线：' + exp + ' ' + wd + suffix;
+}
+function rbNextMonthKey(){
+  const d = todayDate();
+  const nd = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+  return nd.getFullYear() + '-' + pad2(nd.getMonth() + 1);
+}
+function rbDateModeMatches(mode, r){
+  const exp = r && r.expectedLaunchDate ? String(r.expectedLaunchDate).trim() : '';
+  const today = todayStr();
+  if (mode === 'all') return true;
+  if (mode === 'unset') return !exp;
+  if (!exp) return false;
+  if (mode === 'overdue') {
+    const diff = diffDays(today, exp);
+    return r.status !== 'released' && r.status !== 'canceled' && diff !== null && diff < 0;
+  }
+  if (mode === 'today') return exp === today;
+  if (mode === 'yesterday') return exp === fmtDay(addDays(today, -1));
+  if (mode === 'tomorrow') return exp === fmtDay(addDays(today, 1));
+  if (mode === 'next7') { const diff = diffDays(today, exp); return diff !== null && diff >= 0 && diff <= 7; }
+  if (mode === 'next30') { const diff = diffDays(today, exp); return diff !== null && diff >= 0 && diff <= 30; }
+  if (mode === 'thisMonth') return exp.slice(0, 7) === today.slice(0, 7);
+  if (mode === 'nextMonth') return exp.slice(0, 7) === rbNextMonthKey();
+  return true;
+}
+function rbMatchesDate(r){
+  const f = getBoardState().date || { mode: 'all' };
+  if (f.mode === 'all') return true;
+  if (f.mode === 'custom') {
+    const exp = r && r.expectedLaunchDate ? String(r.expectedLaunchDate).trim() : '';
+    if (!exp) return false;
+    if (f.start && exp < f.start) return false;
+    if (f.end && exp > f.end) return false;
+    return true;
+  }
+  return rbDateModeMatches(f.mode, r);
+}
+function rbDateFilterLabel(){
+  const f = getBoardState().date || { mode: 'all' };
+  if (f.mode === 'custom') {
+    if (f.start && f.end) return f.start === f.end ? f.start.slice(5) : f.start.slice(5) + '~' + f.end.slice(5);
+    if (f.start) return f.start.slice(5) + ' 起';
+    if (f.end) return '至 ' + f.end.slice(5);
+    return '自定义';
+  }
+  const def = BOARD_DATE_PRESETS.find(function(x){ return x.key === f.mode; }) || BOARD_DATE_PRESETS[0];
+  return def.short || def.label;
+}
+const RB_PRODUCT_UNSET = '__unset__';
+function rbProductOptions(){
+  const map = {};
+  rbAllRequirements().forEach(function(it){
+    const raw = it.r && it.r.mainRoles && it.r.mainRoles.product ? String(it.r.mainRoles.product).trim() : '';
+    const key = raw || RB_PRODUCT_UNSET;
+    if (!map[key]) map[key] = { key: key, name: raw || '未设置', count: 0, unset: !raw };
+    map[key].count++;
+  });
+  const named = Object.keys(map).filter(function(k){ return !map[k].unset; }).map(function(k){ return map[k]; });
+  named.sort(function(a, b){ return a.name.localeCompare(b.name, 'zh-Hans-CN'); });
+  if (map[RB_PRODUCT_UNSET]) named.push(map[RB_PRODUCT_UNSET]);
+  return named;
+}
+function rbSelectedProductKeys(){
+  const allKeys = rbProductOptions().map(function(o){ return o.key; });
+  const bs = getBoardState();
+  if (!Array.isArray(bs.products)) return allKeys;
+  return allKeys.filter(function(k){ return bs.products.indexOf(k) !== -1; });
+}
+function rbProductFilterState(){
+  const bs = getBoardState();
+  const allKeys = rbProductOptions().map(function(o){ return o.key; });
+  if (!Array.isArray(bs.products)) return { label: '全部', active: false };
+  const sel = rbSelectedProductKeys();
+  if (!sel.length) return { label: '未选择', active: true };
+  if (sel.length === allKeys.length) return { label: '全部', active: false };
+  if (sel.length === 1) {
+    const k = sel[0];
+    return { label: k === RB_PRODUCT_UNSET ? '未设置' : k, active: true };
+  }
+  return { label: sel.length + ' 项', active: true };
+}
+function rbMatchesProduct(r){
+  const bs = getBoardState();
+  if (!Array.isArray(bs.products)) return true;
+  const raw = r && r.mainRoles && r.mainRoles.product ? String(r.mainRoles.product).trim() : '';
+  const key = raw || RB_PRODUCT_UNSET;
+  return bs.products.indexOf(key) !== -1;
+}
+function rbIsDefaultStatuses(){
+  const cur = getBoardState().statuses || [];
+  return cur.length === BOARD_DEFAULT_STATUSES.length && BOARD_DEFAULT_STATUSES.every(function(k){ return cur.indexOf(k) !== -1; });
+}
+function rbIsDirty(){
+  const bs = getBoardState();
+  if (String(bs.q || '').trim()) return true;
+  const allIds = boardAllProjects().map(function(p){ return p.id; });
+  if (bs.projects !== null) {
+    const sel = boardSelectedProjectIds();
+    if (sel.length !== allIds.length) return true;
+  }
+  if (Array.isArray(bs.products)) {
+    const keys = rbProductOptions().map(function(o){ return o.key; });
+    if (rbSelectedProductKeys().length !== keys.length) return true;
+  }
+  if (!rbIsDefaultStatuses()) return true;
+  return !!(bs.date && bs.date.mode && bs.date.mode !== 'all');
+}
+function rbAllRequirements(){
+  const out = [];
+  boardAllProjects().forEach(function(p, pi){
+    (p.requirements || []).forEach(function(r, i){
+      out.push({ p: p, r: r, code: 'REQ-' + pad2(i + 1), projIndex: pi, reqIndex: i });
+    });
+  });
+  return out;
+}
+function rbSearchHay(it){
+  const p = it.p, r = it.r;
+  const roleLabels = REQ_MAIN_ROLE_DEFS.map(function(d){
+    const v = r.mainRoles && r.mainRoles[d.key] ? r.mainRoles[d.key] : '';
+    return v ? v + ' ' + d.label : '';
+  });
+  const docTitles = reqDocIdsOf(r).map(function(id){ const d = docById(id); return d ? (d.title || '') : ''; });
+  return [r.title, it.code, p.name, p.key, r.desc, (r.people || []).join(' '), reqMainRoleNames(r).join(' '), roleLabels.join(' '),
+    (REQ_STATUS[r.status] || REQ_STATUS.backlog).label, r.expectedLaunchDate || '', docTitles.join(' '), reqLinksOf(r).join(' ')].join(' ').toLowerCase();
+}
+function rbFilteredData(){
+  const bs = getBoardState();
+  const q = String(bs.q || '').trim().toLowerCase();
+  const sel = boardSelectedProjectIds();
+  const items = rbAllRequirements().filter(function(it){
+    if (sel.indexOf(it.p.id) === -1) return false;
+    if (!rbMatchesProduct(it.r)) return false;
+    if ((bs.statuses || []).indexOf(it.r.status) === -1) return false;
+    if (!rbMatchesDate(it.r)) return false;
+    if (q && rbSearchHay(it).indexOf(q) === -1) return false;
+    return true;
+  });
+  return { items: items, all: rbAllRequirements() };
+}
+function rbSummaryHTML(res){
+  const all = res.all || rbAllRequirements();
+  const unfinished = all.filter(function(it){ return BOARD_DEFAULT_STATUSES.indexOf(it.r.status) !== -1; }).length;
+  if (!rbIsDirty()) {
+    return '<b>全部项目</b> · 未完成 <b>' + unfinished + '</b> 条（共 ' + all.length + ' 条）';
+  }
+  return '当前筛选 <b>' + res.items.length + '</b> 条 · 全部项目共 ' + all.length + ' 条<span class="sep">|</span>未完成 <b>' + unfinished + '</b> 条';
+}
+function rbCompareByDate(a, b){
+  const da = a.r.expectedLaunchDate || '', db = b.r.expectedLaunchDate || '';
+  if (da !== db) return da < db ? -1 : 1;
+  const pd = rbPriorityRank(a.r.priority) - rbPriorityRank(b.r.priority);
+  if (pd) return pd;
+  const cd = a.code.localeCompare(b.code);
+  if (cd) return cd;
+  return a.projIndex - b.projIndex;
+}
+function rbCompareUnset(a, b){
+  const pd = rbPriorityRank(a.r.priority) - rbPriorityRank(b.r.priority);
+  if (pd) return pd;
+  const pi = a.projIndex - b.projIndex;
+  if (pi) return pi;
+  return a.code.localeCompare(b.code);
+}
+function rbBuildColumns(items){
+  const today = todayStr();
+  const curMonth = today.slice(0, 7);
+  const overdue = [], unset = [], byMonth = {};
+  items.forEach(function(it){
+    const exp = it.r.expectedLaunchDate ? String(it.r.expectedLaunchDate) : '';
+    const diff = exp ? diffDays(today, exp) : null;
+    if (!exp || diff === null) { unset.push(it); return; }
+    if (diff < 0 && it.r.status !== 'released' && it.r.status !== 'canceled') { overdue.push(it); return; }
+    const key = exp.slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(key)) { unset.push(it); return; }
+    (byMonth[key] || (byMonth[key] = [])).push(it);
+  });
+  overdue.sort(rbCompareByDate);
+  unset.sort(rbCompareUnset);
+  Object.keys(byMonth).forEach(function(k){ byMonth[k].sort(rbCompareByDate); });
+  const monthKeys = Object.keys(byMonth).sort();
+  if (monthKeys.indexOf(curMonth) === -1) monthKeys.push(curMonth);
+  monthKeys.sort();
+  const cols = [];
+  cols.push({ key: 'overdue', kind: 'overdue', title: '已逾期', sub: '预计上线日期已过且尚未上线', items: overdue, empty: '没有逾期需求' });
+  monthKeys.forEach(function(k){
+    const d = new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, 1);
+    const isCur = k === curMonth;
+    const isPast = k < curMonth;
+    cols.push({
+      key: k, kind: isCur ? 'current' : (isPast ? 'past' : 'future'),
+      title: d.getFullYear() + '年' + (d.getMonth() + 1) + '月',
+      sub: isCur ? '本月 / 当前有预计上线日期的需求' : (isPast ? '历史月份' : '后续计划'),
+      items: byMonth[k] || [], empty: isCur ? '本月暂无预计上线需求' : '暂无需求'
+    });
+  });
+  cols.push({ key: 'unset', kind: 'unset', title: '未设置预计上线', sub: '尚未填写预计上线日期', items: unset, empty: '暂无待排期需求' });
+  return cols;
+}
+function rbColumnTitleFor(r){
+  const exp = r && r.expectedLaunchDate ? String(r.expectedLaunchDate) : '';
+  const diff = exp ? diffDays(todayStr(), exp) : null;
+  if (!exp || diff === null) return '未设置预计上线';
+  if (diff < 0 && r.status !== 'released' && r.status !== 'canceled') return '已逾期';
+  const d = parseDay(exp);
+  return d ? d.getFullYear() + '年' + (d.getMonth() + 1) + '月' : '未设置预计上线';
+}
+function rbOwnersHTML(r){
+  const roles = reqMainRolesOf(r);
+  const activeRoles = REQ_MAIN_ROLE_DEFS.filter(function(def){ return !!roles[def.key]; });
+  if (activeRoles.length) {
+    const tip = activeRoles.map(function(def){ return def.label + '：' + roles[def.key]; }).join('；');
+    return '<span class="rb-owners" title="' + esc(tip) + '" aria-label="' + esc(tip) + '">' +
+      activeRoles.map(function(def){
+        return '<span class="rb-av rb-role-av rb-role-' + def.key + '" title="' + esc(def.label + '：' + roles[def.key]) + '">' + esc(def.short) + '</span>';
+      }).join('') + '</span>';
+  }
+  const people = (r.people || []).filter(Boolean);
+  if (!people.length) return '';
+  const shown = people.slice(0, 3);
+  const rest = people.length - shown.length;
+  const tip = '参与人员：' + people.join('、');
+  return '<span class="rb-owners" title="' + esc(tip) + '" aria-label="' + esc(tip) + '">' +
+    shown.map(function(n){
+      return '<span class="rb-av" style="background:' + avatarColor(n) + '" title="' + esc(n) + '">' + esc(avatarText(n)) + '</span>';
+    }).join('') +
+    (rest > 0 ? '<span class="rb-more-av" title="' + esc(people.slice(3).join('、')) + '">+' + rest + '</span>' : '') +
+    '</span>';
+}
+function rbResourcesHTML(r){
+  const docIds = reqDocIdsOf(r);
+  const links = reqLinksOf(r);
+  let out = '';
+  if (docIds.length) {
+    const titles = docIds.map(function(id){ const d = docById(id); return d ? (d.title || '无标题文档') : '已失效文档'; });
+    out += '<span class="rb-res-ico" title="PRD 文档：' + esc(titles.join('\n')) + '" aria-label="PRD 文档 ' + docIds.length + ' 个">' +
+      ic('doc', 13) + '<b>' + docIds.length + '</b></span>';
+  }
+  if (links.length) {
+    out += '<span class="rb-res-ico" title="需求链接：' + esc(links.join('\n')) + '" aria-label="需求链接 ' + links.length + ' 条">' +
+      ic('link', 13) + '<b>' + links.length + '</b></span>';
+  }
+  return out ? '<span class="rb-res-group">' + out + '</span>' : '';
+}
+function rbCardHTML(it){
+  const p = it.p, r = it.r;
+  const st = REQ_STATUS[r.status] ? r.status : 'backlog';
+  const pr = PRIORITY[r.priority] ? r.priority : 'P2';
+  const di = rbDateInfo(r);
+  const res = rbResourcesHTML(r);
+  return '<article class="rb-card st-' + st + '" data-act="rb-open-req" data-id="' + esc(r.id) + '" data-pid="' + esc(p.id) + '" tabindex="0" role="button" aria-label="查看需求：' + esc(r.title || '未命名需求') + '">' +
+    '<div class="rb-card-top">' +
+      '<span class="rb-proj-tag" title="' + esc(p.name) + '"><i style="background:' + esc(p.color || '#3370ff') + '"></i><span>' + esc(p.name) + '</span></span>' +
+      '<span class="rb-status-pill" title="需求状态：' + esc(REQ_STATUS[st].label) + '"><i></i>' + esc(REQ_STATUS[st].label) + '</span>' +
+    '</div>' +
+    '<div class="rb-card-title" title="' + esc(r.title || '未命名需求') + '">' + esc(r.title || '未命名需求') + '</div>' +
+    '<div class="rb-meta">' +
+      '<span class="rb-prio ' + pr.toLowerCase() + '" title="优先级：' + esc(PRIORITY[pr].label) + '">' + esc(pr) + '</span>' +
+      '<span class="rb-code" title="需求编号">' + esc(it.code) + '</span>' +
+      rbOwnersHTML(r) + res +
+    '</div>' +
+    '<div class="rb-card-foot">' +
+      '<span class="rb-date-pill ' + di.cls + '" title="' + esc(rbDateInfoTitle(r)) + '">' + ic('calendar', 12) + esc(di.text) + '</span>' +
+      '<button type="button" class="rb-open-proj" data-act="rb-open-project" data-pid="' + esc(p.id) + '" data-req-id="' + esc(r.id) + '" title="打开所属项目" aria-label="打开所属项目「' + esc(p.name) + '」">' + ic('arrowUpRight', 14) + '</button>' +
+    '</div>' +
+  '</article>';
+}
+function rbColumnsHTML(items){
+  const cols = rbBuildColumns(items);
+  return '<div class="rb-board" id="rbBoard">' + cols.map(function(col){
+    return '<section class="rb-col ' + col.kind + '" data-col-key="' + esc(col.key) + '">' +
+      '<div class="rb-col-head">' +
+        '<div class="rb-col-title"><i class="rb-col-dot"></i><span class="rb-col-name">' + esc(col.title) + '</span><span class="rb-col-count">' + col.items.length + '</span></div>' +
+        '<div class="rb-col-sub">' + esc(col.sub) + '</div>' +
+      '</div>' +
+      '<div class="rb-col-body">' +
+        (col.items.length ? col.items.map(rbCardHTML).join('') : '<div class="rb-col-empty">' + esc(col.empty) + '</div>') +
+      '</div>' +
+    '</section>';
+  }).join('') + '</div>';
+}
+function rbBoardContentHTML(res){
+  if (!res.items.length) {
+    const noProjects = !boardAllProjects().length;
+    return '<div class="rb-empty">' +
+      '<div class="rb-empty-ico">' + ic(noProjects ? 'briefcase' : 'board', 23) + '</div>' +
+      '<b>' + (noProjects ? '还没有项目' : '没有符合条件的需求') + '</b>' +
+      '<span>' + (noProjects ? '先新建一个项目，再添加需求并设置预计上线日期' : '可以调整搜索关键词、项目、产品负责人、状态或上线日期筛选') + '</span>' +
+      (noProjects
+        ? '<button type="button" class="btn pri" data-act="new-project">' + ic('plus', 14) + '新建项目</button>'
+        : '<button type="button" class="btn" data-act="rb-reset">' + ic('reset', 13) + '重置全部筛选</button>') +
+    '</div>';
+  }
+  return rbColumnsHTML(res.items);
+}
+function rbProjPopupHTML(){
+  const selected = boardSelectedProjectIds();
+  const list = boardAllProjects();
+  if (!list.length) return '<div class="rb-pop-empty">暂无项目</div>';
+  return list.map(function(p){
+    return '<label class="rb-pop-item"><input type="checkbox" data-rb-proj="' + esc(p.id) + '"' + (selected.indexOf(p.id) !== -1 ? ' checked' : '') + '>' +
+      '<i class="rb-pop-dot" style="background:' + esc(p.color || '#3370ff') + '"></i>' +
+      '<span class="rb-pop-name" title="' + esc(p.name) + '">' + esc(p.name) + '</span>' +
+      '<span class="rb-pop-key">' + esc(p.key) + '</span></label>';
+  }).join('') +
+  '<div class="rb-pop-foot"><button type="button" class="rb-pop-link" data-act="rb-proj-all">全选</button><button type="button" class="rb-pop-link" data-act="rb-proj-none">清空</button></div>';
+}
+function rbStatusPopupHTML(){
+  const cur = getBoardState().statuses || [];
+  return REQ_STATUS_KEYS.map(function(k){
+    return '<label class="rb-pop-item"><input type="checkbox" data-rb-status="' + k + '"' + (cur.indexOf(k) !== -1 ? ' checked' : '') + '>' +
+      '<i class="rb-pop-dot" style="background:' + REQ_STATUS_DOT[k] + '"></i>' +
+      '<span class="rb-pop-name">' + esc(REQ_STATUS[k].label) + '</span></label>';
+  }).join('') +
+  '<div class="rb-pop-foot"><button type="button" class="rb-pop-link" data-act="rb-status-all">全选</button><button type="button" class="rb-pop-link" data-act="rb-status-clear">清空</button></div>';
+}
+function rbProductPopupHTML(){
+  const opts = rbProductOptions();
+  if (!opts.length) return '<div class="rb-pop-empty">暂无产品负责人</div>';
+  const sel = rbSelectedProductKeys();
+  return opts.map(function(o){
+    const av = o.unset
+      ? '<span class="rb-pop-av unset">' + ic('users', 12) + '</span>'
+      : '<span class="rb-pop-av" style="background:' + avatarColor(o.name) + '">' + esc(avatarText(o.name)) + '</span>';
+    return '<label class="rb-pop-item"><input type="checkbox" data-rb-product="' + esc(o.key) + '"' + (sel.indexOf(o.key) !== -1 ? ' checked' : '') + '>' +
+      av + '<span class="rb-pop-name">' + esc(o.name) + '</span><span class="rb-pop-key">' + o.count + '</span></label>';
+  }).join('') +
+  '<div class="rb-pop-foot"><button type="button" class="rb-pop-link" data-act="rb-product-all">全选</button><button type="button" class="rb-pop-link" data-act="rb-product-none">清空</button></div>';
+}
+function rbDatePopupHTML(){
+  const f = getBoardState().date || { mode: 'all', start: '', end: '' };
+  const isCustom = f.mode === 'custom';
+  const presets = BOARD_DATE_PRESETS.map(function(d){
+    return '<button type="button" class="rb-preset' + (!isCustom && f.mode === d.key ? ' on' : '') + '" data-act="rb-date-preset" data-mode="' + d.key + '">' +
+      '<span>' + esc(d.label) + '</span><span class="rb-check">' + ic('check', 12) + '</span></button>';
+  }).join('');
+  return '<div class="rb-presets">' + presets + '</div>' +
+    '<div class="rb-custom' + (isCustom ? ' on' : '') + '">' +
+      '<div class="rb-custom-title"><span>自定义上线日期范围</span>' + (isCustom ? '<span>已应用</span>' : '') + '</div>' +
+      '<div class="rb-range">' +
+        '<div class="rb-range-row"><span>开始</span>' + dateFieldHTML({ id: 'rbDateStart', name: 'rbDateStart', value: isCustom ? (f.start || '') : '' }) + '</div>' +
+        '<div class="rb-range-row"><span>结束</span>' + dateFieldHTML({ id: 'rbDateEnd', name: 'rbDateEnd', value: isCustom ? (f.end || '') : '' }) + '</div>' +
+      '</div>' +
+      '<div class="rb-apply-row"><span class="rb-range-tip">留空表示不限</span><button type="button" class="rb-apply" data-act="rb-date-apply">应用</button></div>' +
+    '</div>';
+}
+function rbToolbarHTML(){
+  const bs = getBoardState();
+  const sel = boardSelectedProjectIds();
+  const allCount = boardAllProjects().length;
+  let projLabel = '全部';
+  let projActive = false;
+  if (bs.projects !== null) {
+    if (!sel.length) { projLabel = '未选择'; projActive = true; }
+    else if (sel.length === 1) { const p = projectById(sel[0]); projLabel = p ? p.name : '1 个项目'; projActive = sel.length !== allCount; }
+    else if (sel.length !== allCount) { projLabel = sel.length + ' 个项目'; projActive = true; }
+  }
+  const st = bs.statuses || [];
+  let statusLabel = '已选 ' + st.length + ' 项';
+  let statusActive = true;
+  if (!st.length) statusLabel = '未选择';
+  else if (rbIsDefaultStatuses()) { statusLabel = '未完成'; statusActive = false; }
+  else if (st.length === REQ_STATUS_KEYS.length) { statusLabel = '全部状态'; statusActive = false; }
+  else if (st.length === 1) statusLabel = REQ_STATUS[st[0]].label;
+  const prod = rbProductFilterState();
+  const dateActive = !!(bs.date && bs.date.mode && bs.date.mode !== 'all');
+  const pop = bs.pop || '';
+  const panel = function(kind, key, cls){
+    return '<div class="rb-filter' + (pop === key ? ' open' : '') + '" data-rb-filter="' + key + '">' +
+      '<button type="button" class="rb-filter-btn' + (cls.active ? ' active' : '') + '" data-act="rb-filter-toggle" data-filter="' + key + '" aria-haspopup="true" aria-expanded="' + (pop === key ? 'true' : 'false') + '">' +
+        (cls.ico || '') + '<span class="fb-label">' + cls.label + '：<b>' + esc(cls.value) + '</b></span><span class="chev">' + ic('chev', 13) + '</span>' +
+      '</button>' +
+      (pop === key ? '<div class="rb-pop' + (cls.popCls || '') + '" data-rb-pop="' + key + '">' + cls.content + '</div>' : '') +
+    '</div>';
+  };
+  return '<div class="rb-search">' + ic('search', 14) +
+      '<input type="text" id="rbSearch" value="' + esc(bs.q || '') + '" placeholder="搜索需求 / 项目 / 负责人…" autocomplete="off" aria-label="搜索需求">' +
+      '<button type="button" class="rb-search-clear" id="rbSearchClear" data-act="rb-search-clear" title="清空搜索" aria-label="清空搜索"' + (bs.q ? '' : ' hidden') + '>' + ic('x', 12) + '</button>' +
+    '</div>' +
+    panel('proj', 'proj', { label: '项目', value: projLabel, active: projActive, content: rbProjPopupHTML() }) +
+    panel('product', 'product', { label: '产品负责人', value: prod.label, active: prod.active, content: rbProductPopupHTML() }) +
+    panel('status', 'status', { label: '状态', value: statusLabel, active: statusActive, content: rbStatusPopupHTML() }) +
+    panel('date', 'date', { label: '上线日期', value: rbDateFilterLabel(), active: dateActive, ico: '<span class="rb-date-ico">' + ic('calendar', 13) + '</span>', content: rbDatePopupHTML(), popCls: ' rb-date-pop' }) +
+    '<button type="button" class="rb-reset-btn" id="rbResetBtn" data-act="rb-reset"' + (rbIsDirty() ? '' : ' hidden') + '>' + ic('reset', 13) + '重置筛选</button>';
+}
+function renderReqBoardPage(){
+  const res = rbFilteredData();
+  return '<div class="rb-page">' +
+    '<div class="rb-top">' +
+      '<div class="rb-title-wrap">' +
+        '<h2 class="rb-title">需求看板</h2>' +
+        '<div class="rb-sub" id="rbSummary">' + rbSummaryHTML(res) + '</div>' +
+      '</div>' +
+      '<div class="rb-top-acts">' +
+        '<button type="button" class="btn pri rb-new-btn" data-act="rb-new-req">' + ic('plus', 14) + '新建需求</button>' +
+      '</div>' +
+    '</div>' +
+    '<div class="rb-toolbar" id="rbToolbar">' + rbToolbarHTML() + '</div>' +
+    '<div class="rb-wrap" id="rbBoardWrap">' + rbBoardContentHTML(res) + '</div>' +
+  '</div>';
+}
+function syncBoardFilterOpenUI(){
+  const bs = getBoardState();
+  $$('.rb-filter').forEach(function(w){
+    const on = w.dataset.rbFilter === bs.pop;
+    w.classList.toggle('open', on);
+    const btn = w.querySelector('.rb-filter-btn');
+    if (btn) btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+  });
+  if (bs.pop) positionBoardPopups();
+}
+/* 筛选弹层用 fixed 定位并夹在视口内：避免靠右的上线日期弹层被 .rb-page 的 overflow:hidden 裁掉 */
+function positionBoardPopups(){
+  const open = $$('.rb-filter.open').map(function(w){
+    return { btn: w.querySelector('.rb-filter-btn'), pop: w.querySelector('.rb-pop') };
+  }).filter(function(x){ return x.btn && x.pop; });
+  if (!open.length) return;
+  const de = document.documentElement;
+  const vv = window.visualViewport;
+  const iw = window.innerWidth || de.clientWidth || 1200;
+  const ih = window.innerHeight || de.clientHeight || 800;
+  const cw = de.clientWidth || iw;
+  const ch = de.clientHeight || ih;
+  // 同时兼顾窗口可视区与布局视口（缩放 / WKWebView 场景下也不会超出右/下边界）
+  const vw = Math.max(220, Math.floor(Math.min(iw, cw, vv && vv.width ? vv.width : iw)));
+  const vh = Math.max(180, Math.floor(Math.min(ih, ch, vv && vv.height ? vv.height : ih)));
+  const gap = 6, margin = 10;
+  open.forEach(function(x){
+    const r = x.btn.getBoundingClientRect();
+    const pop = x.pop;
+    // 先按视口上限解除旧的内联高度，测得内容的自然高度
+    pop.style.maxHeight = Math.max(80, Math.min(370, vh - margin * 2)) + 'px';
+    const naturalH = Math.min(370, Math.max(60, Math.ceil(pop.scrollHeight || pop.offsetHeight || 300)));
+    const fallbackW = pop.classList.contains('rb-date-pop') ? 296 : 268;
+    const pw = Math.min(vw - margin * 2, Math.max(120, Math.ceil(pop.getBoundingClientRect().width || pop.offsetWidth || fallbackW)));
+    // 水平：优先与按钮左对齐；右侧放不下改与按钮右对齐；再夹在视口安全边距内
+    let left = r.left;
+    if (left + pw > vw - margin) left = r.right - pw;
+    left = Math.max(margin, Math.min(left, Math.max(margin, vw - pw - margin)));
+    // 垂直：优先向下展开；下方空间不足且上方更宽裕时向上翻转
+    const below = vh - r.bottom - gap - margin;
+    const above = r.top - gap - margin;
+    const fitsBelow = naturalH <= below;
+    const fitsAbove = naturalH <= above;
+    let openUp = false;
+    if (!fitsBelow) {
+      if (fitsAbove) openUp = true;
+      else openUp = above > below;
+    }
+    const avail = Math.max(60, openUp ? above : below);
+    const maxH = Math.max(60, Math.min(370, naturalH, avail));
+    let top = openUp ? (r.top - gap - maxH) : (r.bottom + gap);
+    top = Math.max(margin, Math.min(top, Math.max(margin, vh - margin - maxH)));
+    pop.style.left = Math.round(left) + 'px';
+    pop.style.top = Math.round(top) + 'px';
+    pop.style.maxHeight = Math.round(maxH) + 'px';
+  });
+}
+function updateBoardResultsOnly(){
+  const wrap = $('#rbBoardWrap');
+  if (!wrap) return;
+  const bs = getBoardState();
+  const prevBoard = wrap.querySelector('.rb-board');
+  const scrollLeft = prevBoard ? prevBoard.scrollLeft : 0;
+  const res = rbFilteredData();
+  wrap.innerHTML = rbBoardContentHTML(res);
+  const nextBoard = wrap.querySelector('.rb-board');
+  if (nextBoard && scrollLeft) nextBoard.scrollLeft = scrollLeft;
+  const sum = $('#rbSummary');
+  if (sum) sum.innerHTML = rbSummaryHTML(res);
+  const reset = $('#rbResetBtn');
+  if (reset) reset.hidden = !rbIsDirty();
+  const clear = $('#rbSearchClear');
+  if (clear) clear.hidden = !String(bs.q || '');
+}
+function defaultBoardNewProjectId(){
+  const sel = boardSelectedProjectIds();
+  if (sel.length === 1) return sel[0];
+  if (data.ui.selectedId && (!sel.length || sel.indexOf(data.ui.selectedId) !== -1)) return data.ui.selectedId;
+  if (sel.length) return sel[0];
+  const first = boardAllProjects()[0];
+  return first ? first.id : '';
+}
+function openReqProjectView(pid, reqId){
+  const p = projectById(pid);
+  if (!p) { toast('所属项目已不存在'); return; }
+  closeDatePicker();
+  closeModal();
+  leaveBoard();
+  data.ui.selectedId = p.id;
+  data.ui.filter = 'all';
+  data.ui.search = '';
+  data.ui.tab = 'reqs';
+  uiTransient = {
+    addingTask: false, addingEvent: false, addingMilestone: false, addingMember: false,
+    reqFilter: 'all', reqMoreFilters: [], reqSearch: '', reqSearchOpen: false, reqCollapsed: {},
+    reqStatusMenu: '', reqMoreMenu: '', reqMoreOpen: false, reqGroupOpen: false, reqSortOpen: false
+  };
+  commit();
+  if (reqId) {
+    flashSearchHit(function(){
+      return $$('.req-card').find(function(el){ return el.dataset.id === reqId; });
+    });
+  }
+}
+function resetBoardFilters(){
+  const bs = getBoardState();
+  bs.q = '';
+  bs.projects = null;
+  bs.products = null;
+  bs.statuses = BOARD_DEFAULT_STATUSES.slice();
+  bs.date = { mode: 'all', start: '', end: '' };
+  bs.pop = '';
 }
 
 /* ============================================================
@@ -1793,6 +2694,7 @@ function flashSearchHit(finder){
 function openSearchResult(idx){
   const it = searchState.items[idx];
   if (!it) return;
+  leaveBoard();
   if (it.type === 'project') {
     const p = projectById(it.id);
     if (!p) { toast('项目已不存在'); return; }
@@ -1847,9 +2749,55 @@ function render(){
   renderSide();
   renderWork();
 }
+function postReqHeadVisibility(hidden){
+  try {
+    if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'm-rb-head-visibility', hidden: !!hidden }, '*');
+  } catch (e) { }
+}
+function bindReqBoardHeadHide(){
+  const work = $('#work');
+  const page = work && work.querySelector('.rb-page');
+  if (!page) { postReqHeadVisibility(false); return; }
+  postReqHeadVisibility(false);
+  const wrap = page.querySelector('.rb-wrap');
+  if (!wrap) return;
+  let lastTop = Math.max(0, wrap.scrollTop || 0);
+  let acc = 0;
+  let raf = 0;
+  const isMobile = function(){ return (window.innerWidth || document.documentElement.clientWidth || 1200) <= 900; };
+  const setHidden = function(hide){
+    const on = !!hide && isMobile();
+    if (page.classList.contains('rb-head-hidden') === on) return;
+    page.classList.toggle('rb-head-hidden', on);
+    postReqHeadVisibility(on);
+  };
+  wrap.addEventListener('scroll', function(){
+    if (!isMobile()) { setHidden(false); return; }
+    if (raf) return;
+    raf = requestAnimationFrame(function(){
+      raf = 0;
+      const top = Math.max(0, wrap.scrollTop || 0);
+      const d = top - lastTop;
+      if (Math.abs(d) < 1) return;
+      lastTop = top;
+      if (top <= 8) { acc = 0; setHidden(false); return; }
+      if (page.querySelector('.rb-filter.open')) { acc = 0; setHidden(false); return; }
+      acc += d;
+      if (acc <= -12) { acc = 0; setHidden(false); return; }
+      if (acc >= 18) { acc = 0; setHidden(true); }
+    });
+  }, { passive: true });
+}
 function renderWork(){
   const work = $('#work');
   if (!work) return;
+  if (isBoardMode()) {
+    work.innerHTML = renderReqBoardPage();
+    bindReqBoardHeadHide();
+    positionBoardPopups();
+    return;
+  }
+  postReqHeadVisibility(false);
   if (!(data.projects || []).length) {
     work.innerHTML = renderEmptyPage();
     return;
@@ -2268,7 +3216,7 @@ function reqMainRolesHTML(r){
     full.push(label);
     return '<span class="req-role ' + def.cls + '" data-role="' + def.key + '" data-name="' + esc(label) + '" aria-label="' + esc(label) + '">' + esc(avatarText(name)) + '<i class="rb" aria-hidden="true">' + esc(def.short) + '</i></span>';
   }).join('');
-  return pins ? '<span class="req-roles" aria-label="主R：' + esc(full.join('，')) + '"><span class="req-roles-tag">主R</span>' + pins + '</span>' : '';
+  return pins ? '<span class="req-roles" aria-label="负责人：' + esc(full.join('，')) + '"><span class="req-roles-tag">负责人</span>' + pins + '</span>' : '';
 }
 function reqMetaHTML(r){
   const prKey = PRIORITY[r.priority] ? r.priority : 'P2';
@@ -2300,17 +3248,19 @@ function reqMetaHTML(r){
 }
 function reqResourcesHTML(r){
   let html = '';
-  const doc = r.docId ? docById(r.docId) : null;
-  if (doc) {
-    const docTitle = doc.title || '无标题文档';
-    html += '<button type="button" class="res-chip doc-chip" data-act="open-doc" data-id="' + esc(doc.id) + '" title="' + esc('笔记：' + docTitle) + '">' + ic('doc', 13) + '<span class="t">' + esc(docTitle) + '</span></button>';
-  } else if (r.docId) {
-    html += '<span class="res-chip invalid doc-chip" title="PRD 文档已失效">' + ic('doc', 13) + '<span class="t">PRD 文档已失效</span></span>';
-  }
-  if (r.link) {
-    const linkTxt = reqLinkDisplay(r.link);
-    html += '<button type="button" class="res-chip link-chip" data-act="open-link" data-url="' + esc(r.link) + '" title="' + esc('打开链接：' + r.link) + '">' + ic('link', 13) + '<span class="t">' + esc(linkTxt) + '</span></button>';
-  }
+  reqDocIdsOf(r).forEach(function(id){
+    const doc = docById(id);
+    if (doc) {
+      const docTitle = doc.title || '无标题文档';
+      html += '<button type="button" class="res-chip doc-chip" data-act="open-doc" data-id="' + esc(doc.id) + '" title="' + esc('文档：' + docTitle) + '">' + ic('doc', 13) + '<span class="t">' + esc(docTitle) + '</span></button>';
+    } else {
+      html += '<span class="res-chip invalid doc-chip" title="PRD 文档已失效">' + ic('doc', 13) + '<span class="t">PRD 文档已失效</span></span>';
+    }
+  });
+  reqLinksOf(r).forEach(function(url){
+    const linkTxt = reqLinkDisplay(url);
+    html += '<button type="button" class="res-chip link-chip" data-act="open-link" data-url="' + esc(url) + '" title="' + esc('链接：' + url) + '">' + ic('link', 13) + '<span class="t">' + esc(linkTxt) + '</span></button>';
+  });
   return html ? '<div class="req-res">' + html + '</div>' : '';
 }
 function reqCardHTML(r, no){
@@ -2504,16 +3454,17 @@ function copyPlainText(text, okMsg){
 const REQ_IMPORT_EXAMPLE = {
   requirements: [
     {
-      title: '示例需求 · 批量导入优化',
+      title: '【示例】单据 OCR 识别——在途需求',
       status: 'released',
       priority: 'P1',
-      people: ['林知夏', '陈一诺'],
+      people: ['林知夏', '顾清和'],
       productOwner: '林知夏',
       devOwner: '周予安',
       qaOwner: '苏明远',
-      docTitle: '',
-      link: 'https://example.com/prd/bulk-import',
-      desc: '补充示例需求说明与验收标准',
+      bizOwner: '顾清和',
+      docTitles: [],
+      links: ['https://example.com/docs/ocr-prd'],
+      desc: '补充示例：单据 OCR 识别与关键字段校验能力',
       startDate: '2026-11-10',
       endDate: '2026-11-24',
       expectedLaunchDate: '2026-11-24',
@@ -2540,17 +3491,21 @@ const REQ_IMPORT_FIELD_MAP = {
   priority: 'priority', '优先级': 'priority',
   people: 'people', '人员': 'people', '参与人': 'people', '参与人员': 'people', '负责人': 'people',
   productowner: 'productOwner', productmain: 'productOwner', '产品主r': 'productOwner', '产品负责人': 'productOwner',
-  devowner: 'devOwner', devmain: 'devOwner', '研发主r': 'devOwner',
-  qaowner: 'qaOwner', qamain: 'qaOwner', '测试主r': 'qaOwner',
+  devowner: 'devOwner', devmain: 'devOwner', '研发主r': 'devOwner', '研发负责人': 'devOwner',
+  qaowner: 'qaOwner', qamain: 'qaOwner', '测试主r': 'qaOwner', '测试负责人': 'qaOwner',
+  bizowner: 'bizOwner', businessowner: 'bizOwner', bizmain: 'bizOwner', businessmain: 'bizOwner', '业务主r': 'bizOwner', '业务负责人': 'bizOwner',
   desc: 'desc', description: 'desc', '描述': 'desc', '需求说明': 'desc', '说明': 'desc',
   link: 'link', url: 'link', '链接': 'link', '需求链接': 'link',
+  links: 'links', '链接列表': 'links', '需求链接列表': 'links',
   startdate: 'startDate', '开始时间': 'startDate', '实际开始时间': 'startDate', '开始日期': 'startDate',
   enddate: 'endDate', '结束时间': 'endDate', '实际结束时间': 'endDate', '结束日期': 'endDate',
   expectedlaunchdate: 'expectedLaunchDate', launchdate: 'expectedLaunchDate',
   '预计上线日期': 'expectedLaunchDate', '预计上线时间': 'expectedLaunchDate', '预计上线': 'expectedLaunchDate',
   createdat: 'createdAt', '创建时间': 'createdAt', '创建日期': 'createdAt',
   docid: 'docId', '文档id': 'docId', '笔记id': 'docId',
-  doctitle: 'docTitle', '文档': 'docTitle', '文档标题': 'docTitle', '笔记': 'docTitle', '笔记标题': 'docTitle', 'prd文档': 'docTitle', 'prd': 'docTitle'
+  docids: 'docIds', '文档id列表': 'docIds', '笔记id列表': 'docIds',
+  doctitle: 'docTitle', '文档': 'docTitle', '文档标题': 'docTitle', '笔记': 'docTitle', '笔记标题': 'docTitle', 'prd文档': 'docTitle', 'prd': 'docTitle',
+  doctitles: 'docTitles', '文档标题列表': 'docTitles', 'prd文档列表': 'docTitles'
 };
 function reqImportExampleText(){
   return JSON.stringify(REQ_IMPORT_EXAMPLE, null, 2);
@@ -2691,27 +3646,40 @@ function parseReqImport(text, p){
     people = uniq(people.map(function(x){ return x.slice(0, 30); }));
     const rawRoles = (o.mainRoles && typeof o.mainRoles === 'object' && !Array.isArray(o.mainRoles)) ? o.mainRoles : {};
     const mainRoles = {};
+    const ownerField = { product: 'productOwner', dev: 'devOwner', qa: 'qaOwner', biz: 'bizOwner' };
     REQ_MAIN_ROLE_DEFS.forEach(function(def){
-      const v = o[def.key === 'product' ? 'productOwner' : (def.key === 'dev' ? 'devOwner' : 'qaOwner')];
+      const v = o[ownerField[def.key]];
       const picked = v != null && String(v).trim() ? v : rawRoles[def.key];
       mainRoles[def.key] = String(picked == null ? '' : picked).trim().slice(0, 30);
     });
-    let docId = '';
-    if (o.docId != null && String(o.docId).trim()) {
-      const d = docById(String(o.docId).trim());
-      if (!d) { errors.push('第 ' + no + ' 条：docId「' + o.docId + '」未匹配到云猫笔记中的文档'); return; }
-      docId = d.id;
-    } else if (o.docTitle != null && String(o.docTitle).trim()) {
-      const t = String(o.docTitle).trim();
+    const toList = function(v){
+      if (Array.isArray(v)) return v.map(function(x){ return String(x == null ? '' : x).trim(); }).filter(Boolean);
+      if (v == null) return [];
+      const s = String(v).trim();
+      if (!s) return [];
+      return s.split(/[\n\r,，;；]+/).map(function(x){ return x.trim(); }).filter(Boolean);
+    };
+    const docIdList = [];
+    const rawDocIds = toList(o.docIds).concat(o.docId && String(o.docId).trim() ? [String(o.docId).trim()] : []);
+    for (let di = 0; di < rawDocIds.length; di++) {
+      const idVal = rawDocIds[di];
+      const d = docById(idVal);
+      if (!d) { errors.push('第 ' + no + ' 条：docId「' + idVal + '」未匹配到云猫笔记中的文档'); return; }
+      if (docIdList.indexOf(d.id) === -1) docIdList.push(d.id);
+    }
+    const rawDocTitles = toList(o.docTitles).concat(o.docTitle && String(o.docTitle).trim() ? [String(o.docTitle).trim()] : []);
+    for (let ti = 0; ti < rawDocTitles.length; ti++) {
+      const t = rawDocTitles[ti];
       const d = docs.find(function(x){ return String((x && x.title) || '').trim() === t; });
       if (!d) { errors.push('第 ' + no + ' 条：docTitle「' + t + '」未匹配到云猫笔记中的文档'); return; }
-      docId = d.id;
+      if (docIdList.indexOf(d.id) === -1) docIdList.push(d.id);
     }
-    let link = '';
-    if (o.link != null && String(o.link).trim()) {
-      const l = normalizeReqLink(String(o.link));
-      if (l === null) { errors.push('第 ' + no + ' 条：link 不是有效的 http/https 链接'); return; }
-      link = l;
+    const linkList = [];
+    const rawLinks = toList(o.links).concat(o.link != null && String(o.link).trim() ? [String(o.link).trim()] : []);
+    for (let li = 0; li < rawLinks.length; li++) {
+      const l = normalizeReqLink(rawLinks[li]);
+      if (l === null) { errors.push('第 ' + no + ' 条：link 不是有效的 http/https 链接（' + rawLinks[li] + '）'); return; }
+      if (l && linkList.indexOf(l) === -1) linkList.push(l);
     }
     const sd = reqImportDate(o.startDate);
     if (sd === null) { errors.push('第 ' + no + ' 条：startDate 日期格式无效（应为 YYYY-MM-DD）'); return; }
@@ -2729,7 +3697,8 @@ function parseReqImport(text, p){
     items.push({
       title: title.slice(0, 120),
       desc: String(o.desc == null ? '' : o.desc).trim().slice(0, 800),
-      status: status, priority: priority, people: people, mainRoles: mainRoles, docId: docId, link: link,
+      status: status, priority: priority, people: people, mainRoles: mainRoles,
+      docIds: docIdList, docId: docIdList[0] || '', links: linkList, link: linkList[0] || '',
       startDate: sd, endDate: ed, expectedLaunchDate: ld, createdAt: createdAt
     });
   });
@@ -2905,6 +3874,7 @@ function renderEventsTab(p){
    E. Mutations / forms
    ============================================================ */
 function setTab(tab){
+  leaveBoard();
   data.ui.tab = tab;
   uiTransient.addingTask = false;
   uiTransient.addingEvent = false;
@@ -2943,6 +3913,7 @@ function createProjectFromForm(fd, templateKey, color){
     createdAt: now, updatedAt: now
   };
   data.projects.unshift(p);
+  leaveBoard();
   data.ui.selectedId = p.id;
   data.ui.filter = 'all';
   data.ui.search = '';
@@ -3156,32 +4127,58 @@ function openMilestoneModal(ms){
   renderModal();
   focusSoon('#msEditTitle');
 }
-function openReqModal(existing){
+function reqModalProject(){
+  if (modalState && modalState.projectId) return projectById(modalState.projectId) || null;
+  return currentProject();
+}
+function openReqModal(existing, opts){
+  opts = opts || {};
+  const boardModal = opts.board !== undefined ? !!opts.board : isBoardMode();
+  let projectId = opts.projectId || '';
+  if (!projectId) {
+    if (existing) {
+      const owner = (data.projects || []).find(function(pp){
+        return (pp.requirements || []).some(function(rr){ return rr.id === existing.id; });
+      });
+      projectId = owner ? owner.id : data.ui.selectedId;
+    } else {
+      projectId = boardModal ? defaultBoardNewProjectId() : data.ui.selectedId;
+    }
+  }
+  if (!projectId || !projectById(projectId)) { toast('请先新建项目'); return; }
+  const existingLinks = existing ? reqLinksOf(existing) : [];
+  const viewOnly = !!(existing && opts.view === true);
   modalState = {
     type: 'req',
+    board: boardModal,
+    projectId: projectId,
     editingId: existing ? existing.id : '',
+    viewOnly: viewOnly,
     people: existing ? (existing.people || []).slice() : [],
-    docId: existing ? (existing.docId || '') : '',
-    roles: existing ? reqMainRolesOf(existing) : { product: '', dev: '', qa: '' }
+    docIds: existing ? reqDocIdsOf(existing) : [],
+    links: existingLinks.length ? existingLinks : [''],
+    roles: existing ? reqMainRolesOf(existing) : reqMainRolesOf({})
   };
   renderModal();
-  focusSoon('#reqTitle');
+  if (viewOnly) focusSoon('[data-act="req-enter-edit"]');
+  else focusSoon('#reqTitle');
 }
 function openReqImportModal(){
   modalState = { type: 'req-import' };
   renderModal();
 }
 /* 需求中关联的文档与人员自动同步到项目（只增不减，避免误删项目中已有的关联） */
-function syncReqRefsToProject(p, docId, people){
+function syncReqRefsToProject(p, docIds, people){
   var out = { addedDocs: 0, addedMembers: 0 };
   if (!p) return out;
-  if (docId && docById(docId)) {
+  (Array.isArray(docIds) ? docIds : (docIds ? [docIds] : [])).forEach(function(docId){
+    if (!docId || !docById(docId)) return;
     p.docIds = Array.isArray(p.docIds) ? p.docIds : [];
     if (p.docIds.indexOf(docId) === -1) {
       p.docIds.push(docId);
       out.addedDocs++;
     }
-  }
+  });
   p.members = Array.isArray(p.members) ? p.members : [];
   (Array.isArray(people) ? people : []).forEach(function(raw){
     var name = String(raw || '').trim().slice(0, 30);
@@ -3197,29 +4194,45 @@ function syncReqRefsToProject(p, docId, people){
 }
 function saveReqFromForm(form, p){
   const fd = new FormData(form);
+  const pickedPid = String(fd.get('projectId') || '').trim();
+  if (pickedPid) {
+    const pickedProject = projectById(pickedPid);
+    if (!pickedProject) { toast('所属项目已不存在'); return; }
+    p = pickedProject;
+  }
+  if (!p) { toast('所属项目不存在'); return; }
   const title = String(fd.get('title') || '').trim();
   if (!title) { toast('请填写需求名称'); return; }
   const sd = String(fd.get('startDate') || '').trim();
   const ed = String(fd.get('endDate') || '').trim();
   const launchDate = String(fd.get('expectedLaunchDate') || '').trim();
   if (sd && ed && ed < sd) { toast('实际结束日期不能早于开始日期'); return; }
-  const link = normalizeReqLink(fd.get('link'));
-  if (link === null) { toast('请输入有效的需求链接（http/https）'); return; }
+  const linkInputs = $$('.req-link-input', form);
+  const rawLinks = linkInputs.length ? linkInputs.map(function(inp){ return String(inp.value || '').trim(); }).filter(Boolean)
+    : ((modalState && Array.isArray(modalState.links)) ? modalState.links.slice() : []);
+  const links = [];
+  for (let i = 0; i < rawLinks.length; i++) {
+    const l = normalizeReqLink(rawLinks[i]);
+    if (l === null) { toast('第 ' + (i + 1) + ' 个需求链接无效，请输入 http/https 链接'); return; }
+    if (l && links.indexOf(l) === -1) links.push(l);
+  }
   const extraPeople = String(fd.get('peopleExtra') || '').split(/[,，、;；]+/).map(function(x){ return x.trim(); }).filter(Boolean);
   const pickedPeople = (modalState && Array.isArray(modalState.people)) ? modalState.people.map(String) : [];
-  const mainRoles = {
-    product: String(fd.get('role_product') || '').trim().slice(0, 30),
-    dev: String(fd.get('role_dev') || '').trim().slice(0, 30),
-    qa: String(fd.get('role_qa') || '').trim().slice(0, 30)
-  };
+  const mainRoles = {};
+  REQ_MAIN_ROLE_DEFS.forEach(function(def){
+    mainRoles[def.key] = String(fd.get('role_' + def.key) || '').trim().slice(0, 30);
+  });
   const people = uniq(pickedPeople.concat(extraPeople).map(function(x){ return x.slice(0, 30); }));
   const status = REQ_STATUS_KEYS.indexOf(String(fd.get('status'))) !== -1 ? String(fd.get('status')) : 'backlog';
   const priority = PRI_KEYS.indexOf(String(fd.get('priority'))) !== -1 ? String(fd.get('priority')) : 'P2';
-  const docId = (modalState && typeof modalState.docId === 'string') ? modalState.docId : '';
+  const docIds = uniq(((modalState && Array.isArray(modalState.docIds)) ? modalState.docIds : []).map(function(x){ return String(x || '').trim(); }).filter(Boolean));
+  const docId = docIds[0] || '';
+  const link = links[0] || '';
   const desc = String(fd.get('desc') || '').trim().slice(0, 800);
   const existing = modalState && modalState.editingId ? (p.requirements || []).find(function(r){ return r.id === modalState.editingId; }) : null;
+  let existingSaved = null;
   const now = Date.now();
-  const synced = syncReqRefsToProject(p, docId, people);
+  const synced = syncReqRefsToProject(p, docIds, people);
   if (existing) {
     existing.title = title.slice(0, 120);
     existing.desc = desc;
@@ -3227,7 +4240,9 @@ function saveReqFromForm(form, p){
     existing.priority = priority;
     existing.people = people;
     existing.mainRoles = mainRoles;
+    existing.docIds = docIds;
     existing.docId = docId;
+    existing.links = links;
     existing.link = link;
     existing.startDate = sd;
     existing.endDate = ed;
@@ -3235,15 +4250,24 @@ function saveReqFromForm(form, p){
     existing.updatedAt = now;
   } else {
     p.requirements = p.requirements || [];
-    p.requirements.push({
+    existingSaved = {
       id: uid('r'), title: title.slice(0, 120), desc: desc, status: status, priority: priority,
-      people: people, mainRoles: mainRoles, docId: docId, link: link, startDate: sd, endDate: ed, expectedLaunchDate: launchDate,
+      people: people, mainRoles: mainRoles, docIds: docIds, docId: docId, links: links, link: link, startDate: sd, endDate: ed, expectedLaunchDate: launchDate,
       createdAt: now, updatedAt: now
-    });
+    };
+    p.requirements.push(existingSaved);
   }
   p.updatedAt = now;
+  const savedReq = existing || existingSaved;
+  const fromBoard = isBoardMode();
   closeModal();
   commit();
+  if (fromBoard) {
+    const visible = rbFilteredData().items.some(function(it){ return it.p.id === p.id && it.r.id === savedReq.id; });
+    const colTitle = rbColumnTitleFor(savedReq);
+    toast((existing ? '已保存' : '已创建需求') + (visible ? '，位于「' + colTitle + '」' : '，当前筛选条件下暂不展示'));
+    return;
+  }
   var extra = [];
   if (synced.addedDocs) extra.push('已同步 ' + synced.addedDocs + ' 篇文档到项目');
   if (synced.addedMembers) extra.push('已同步 ' + synced.addedMembers + ' 位人员到项目');
@@ -3303,7 +4327,7 @@ function projectModalHTML(){
       '<form data-form="project" id="projectForm" novalidate>' +
         '<div class="modal-bd"><div class="form-grid">' +
           '<div class="field span2"><label for="pfName">项目名称 <span style="color:var(--danger)">*</span></label>' +
-            '<input id="pfName" name="name" value="' + esc(p.name) + '" placeholder="如：云猫笔记 v1.1 发布" maxlength="100" required autocomplete="off"></div>' +
+            '<input id="pfName" name="name" value="' + esc(p.name) + '" placeholder="如：云猫笔记 V4.4 发布" maxlength="100" required autocomplete="off"></div>' +
           '<div class="field"><label for="pfKey">项目编号 / 标识</label>' +
             '<input id="pfKey" name="key" value="' + esc(p.key) + '" placeholder="留空自动生成，如 PRJ-01" maxlength="12" autocomplete="off">' +
             '<div class="fh">2–12 位大写字母、数字、短横线，便于快速识别项目。</div></div>' +
@@ -3336,7 +4360,7 @@ function projectModalHTML(){
 }
 function reqPeopleBoxHTML(){
   const people = (modalState && modalState.people) || [];
-  if (!people.length) return '<span class="picked-ph">暂未选择人员</span>';
+  if (!people.length) return '<span class="picked-ph">点击选择人员</span>';
   return people.map(function(n){
     return '<span class="pick-chip">' + av(n, 'sm') + '<span>' + esc(n) + '</span>' +
       '<button type="button" data-act="req-remove-person" data-name="' + esc(n) + '" aria-label="移除' + esc(n) + '">' + ic('x', 10) + '</button></span>';
@@ -3349,23 +4373,52 @@ function renderReqPeopleUI(){
   if (cnt) cnt.textContent = (modalState && modalState.people && modalState.people.length) ? ('已选 ' + modalState.people.length + ' 人') : '';
 }
 function reqDocBoxHTML(){
-  const docId = modalState && modalState.docId;
-  if (!docId) {
-    return '<button type="button" class="picked-btn" data-act="req-pick-doc">' + ic('search', 14) + '搜索并选择 PRD 文档…</button>';
-  }
-  const d = (catalog.docs || []).find(function(x){ return x.id === docId; });
-  const meta = d
-    ? [(d.folder || ''), '点击更换'].filter(Boolean).join(' · ')
-    : '原文档已不存在，请重新选择';
-  return '<div class="picked-row">' +
-    '<div class="req-picked" data-act="req-pick-doc" title="点击更换 PRD 文档">' +
+  const ids = (modalState && Array.isArray(modalState.docIds)) ? modalState.docIds : [];
+  const rows = ids.map(function(id){
+    const d = (catalog.docs || []).find(function(x){ return x.id === id; });
+    const title = d ? (d.title || '无标题文档') : '已失效的笔记';
+    const meta = d ? (d.folder || '') : '原文档已不存在，可移除或重新添加';
+    return '<div class="req-doc-row" data-doc-id="' + esc(id) + '">' +
       '<span class="rel-ic doc">' + ic('doc', 14) + '</span>' +
-      '<div class="rmain"><div class="rtitle">' + esc(d ? (d.title || '无标题文档') : '已失效的笔记') + '</div>' +
-        '<div class="rmeta">' + esc(meta) + '</div></div>' +
-      '<span class="rchg">更换</span>' +
-    '</div>' +
-    '<button type="button" class="x-btn" data-act="req-clear-doc" title="取消关联 PRD 文档">' + ic('x', 14) + '</button>' +
+      '<div class="rmain"><div class="rtitle" title="' + esc(title) + '">' + esc(title) + '</div>' +
+        (meta ? '<div class="rmeta">' + esc(meta) + '</div>' : '') + '</div>' +
+      '<button type="button" class="x-btn" data-act="req-remove-doc" data-id="' + esc(id) + '" title="移除 PRD 文档" aria-label="移除 PRD 文档">' + ic('x', 14) + '</button>' +
+    '</div>';
+  }).join('');
+  return '<div class="req-doc-list" id="reqDocList">' + rows + '</div>' +
+    '<button type="button" class="req-add-inline" data-act="req-pick-doc">' + ic(ids.length ? 'plus' : 'doc', 13) + (ids.length ? '添加 PRD 文档' : '选择 PRD 文档') + '</button>';
+}
+function renderReqDocUI(){
+  const box = $('#reqDocBox');
+  if (box) box.innerHTML = reqDocBoxHTML();
+}
+function reqLinkRowHTML(val){
+  return '<div class="req-link-row">' +
+    '<span class="req-link-ico">' + ic('link', 13) + '</span>' +
+    '<input class="req-link-input" type="text" value="' + esc(val || '') + '" placeholder="https://… 外部 PRD / 需求单链接" maxlength="400" autocomplete="off">' +
+    '<button type="button" class="x-btn" data-act="req-remove-link" title="移除链接" aria-label="移除链接">' + ic('x', 14) + '</button>' +
   '</div>';
+}
+function reqLinksBoxHTML(){
+  let list = (modalState && Array.isArray(modalState.links)) ? modalState.links.slice() : [];
+  if (!list.length) list = [''];
+  return '<div id="reqLinksList">' + list.map(reqLinkRowHTML).join('') + '</div>' +
+    '<button type="button" class="req-add-inline" data-act="req-add-link">' + ic('plus', 13) + '添加链接</button>';
+}
+function syncReqLinksFromDOM(){
+  if (!modalState || modalState.type !== 'req') return;
+  const rows = $$('#reqLinksList .req-link-input');
+  if (rows.length) modalState.links = rows.map(function(inp){ return inp.value; });
+}
+function renderReqLinksUI(focusLast){
+  const box = $('#reqLinksBox');
+  if (!box) return;
+  box.innerHTML = reqLinksBoxHTML();
+  if (focusLast) {
+    const rows = $$('.req-link-input', box);
+    const last = rows[rows.length - 1];
+    if (last) last.focus();
+  }
 }
 
 /* ---------- Layered sub picker (people / PRD doc) ---------- */
@@ -3515,7 +4568,6 @@ function openReqPeoplePicker(p){
   });
 }
 function openReqDocPicker(){
-  const p = currentProject();
   const docs = (catalog.docs || []).map(function(d){
     return {
       id: d.id, title: d.title || '无标题文档',
@@ -3523,25 +4575,26 @@ function openReqDocPicker(){
       icon: 'doc'
     };
   });
-  const cur = modalState && modalState.docId;
-  if (cur && !docs.some(function(d){ return d.id === cur; })) {
-    docs.unshift({ id: cur, title: '已失效的笔记', meta: '原文档已不存在，可取消关联或重新选择', icon: 'doc' });
-  }
+  const cur = (modalState && Array.isArray(modalState.docIds)) ? modalState.docIds.slice() : [];
+  cur.forEach(function(id){
+    if (!docs.some(function(d){ return d.id === id; })) {
+      docs.unshift({ id: id, title: '已失效的笔记', meta: '原文档已不存在，可取消关联或重新选择', icon: 'doc' });
+    }
+  });
   openSubPicker({
     kind: 'doc',
     title: '选择 PRD 文档',
-    sub: '从云猫笔记中选择一篇文档作为需求 PRD，支持搜索',
+    sub: '从云猫笔记中选择文档作为需求 PRD，可多选，支持搜索',
     placeholder: '搜索文档标题 / 文件夹…',
     unit: '篇',
-    single: true,
+    single: false,
     items: docs,
-    selected: cur ? [cur] : [],
+    selected: cur,
     empty: '云猫笔记里还没有文档，可先去笔记中创建',
     onOk: function(ids){
       if (!modalState || modalState.type !== 'req') return;
-      modalState.docId = ids[0] || '';
-      const box = $('#reqDocBox');
-      if (box) box.innerHTML = reqDocBoxHTML();
+      modalState.docIds = ids.slice();
+      renderReqDocUI();
     }
   });
 }
@@ -3605,7 +4658,7 @@ function reqMainRolesFormHTML(r, p){
       '</div>' +
     '</div>';
   }).join('');
-  return '<div class="field span2"><label>主R</label><div class="req-role-grid" id="reqRoleGrid">' + cols + '</div></div>';
+  return '<div class="field span2"><label>负责人</label><div class="req-role-grid" id="reqRoleGrid">' + cols + '</div></div>';
 }
 let roleComboState = null;
 function closeRoleCombo(restore){
@@ -3710,25 +4763,43 @@ function selectRoleComboValue(key, name){
   if (clr) clr.hidden = !val;
 }
 function reqModalHTML(){
-  const p = currentProject();
+  const p = reqModalProject();
   if (!p) return '';
   const existing = modalState.editingId ? (p.requirements || []).find(function(x){ return x.id === modalState.editingId; }) : null;
+  const reqCode = existing ? 'REQ-' + pad2((p.requirements || []).indexOf(existing) + 1) : '';
+  const isBoardModal = !!(modalState && modalState.board);
+  if (existing && modalState.viewOnly) return reqViewModalHTML(existing, p, reqCode, isBoardModal);
   const r = existing || {
-    title: '', desc: '', status: 'backlog', priority: 'P2', people: [], mainRoles: {}, docId: '', link: '', startDate: '', endDate: '', expectedLaunchDate: ''
+    title: '', desc: '', status: 'backlog', priority: 'P2', people: [], mainRoles: {}, docIds: [], docId: '', links: [], link: '', startDate: '', endDate: '', expectedLaunchDate: ''
   };
   if (!modalState.roles) modalState.roles = reqMainRolesOf(r);
+  if (!Array.isArray(modalState.docIds)) modalState.docIds = reqDocIdsOf(r);
+  if (!Array.isArray(modalState.links)) modalState.links = reqLinksOf(r);
+  if (!modalState.links.length) modalState.links = [''];
   const pickedPeople = modalState.people || [];
   const peopleBox = reqPeopleBoxHTML();
   const docBox = reqDocBoxHTML();
+  const linksBox = reqLinksBoxHTML();
+  const projectField = (!existing && isBoardModal)
+    ? '<div class="field span2"><label for="reqProjectSelect">所属项目</label><select id="reqProjectSelect" name="projectId">' +
+        (data.projects || []).map(function(pp){
+          return '<option value="' + esc(pp.id) + '"' + (pp.id === p.id ? ' selected' : '') + '>' + esc(pp.name) + '（' + esc(pp.key) + '）</option>';
+        }).join('') + '</select></div>'
+    : '';
+  const openProjectBtn = (existing && isBoardModal)
+    ? '<button class="btn ft-left" type="button" data-act="req-open-project" data-pid="' + esc(p.id) + '" data-req-id="' + esc(existing.id) + '">' + ic('arrowUpRight', 13) + '打开所属项目</button>'
+    : '';
   return '<div class="modal-layer" id="modalLayer">' +
     '<div class="modal wide" role="dialog" aria-modal="true" aria-label="' + (existing ? '编辑需求' : '新建需求') + '">' +
       '<div class="modal-hd"><div><h3>' + (existing ? '编辑需求' : '新建需求') + '</h3>' +
+        (existing ? '<div class="req-modal-sub"><i style="background:' + esc(p.color || '#3370ff') + '"></i><span>' + esc(p.name) + ' · ' + esc(reqCode) + '</span></div>' : '') +
         '</div>' +
         '<button class="btn icon" type="button" data-act="close-modal" aria-label="关闭">' + ic('x', 16) + '</button></div>' +
       '<form data-form="req" id="reqForm" novalidate>' +
         '<div class="modal-bd"><div class="form-grid">' +
           '<div class="field span2"><label for="reqTitle">需求名称 <span style="color:var(--danger)">*</span></label>' +
             '<input id="reqTitle" name="title" value="' + esc(r.title) + '" placeholder="如：需求管理与里程碑联动" maxlength="120" required autocomplete="off"></div>' +
+          projectField +
           '<div class="field"><label for="reqStatus">需求状态</label><select id="reqStatus" name="status">' +
             REQ_STATUS_KEYS.map(function(k){ return '<option value="' + k + '"' + (r.status === k ? ' selected' : '') + '>' + REQ_STATUS[k].label + '</option>'; }).join('') + '</select></div>' +
           '<div class="field"><label for="reqPrio">优先级</label><select id="reqPrio" name="priority">' +
@@ -3738,21 +4809,80 @@ function reqModalHTML(){
           '<div class="field"><label for="reqLaunch">预计上线日期</label>' + dateFieldHTML({ id: 'reqLaunch', name: 'expectedLaunchDate', value: r.expectedLaunchDate }) + '</div>' +
           reqMainRolesFormHTML(r, p) +
           '<div class="field span2"><label>人员<span id="reqPeopleCount" style="font-weight:400;color:var(--muted);margin-left:5px">' + (pickedPeople.length ? '已选 ' + pickedPeople.length + ' 人' : '') + '</span></label>' +
-            '<div class="picked-box" id="reqPeopleBox">' + peopleBox + '</div>' +
-            '<div class="picked-row" style="margin-top:1px">' +
-              '<button class="btn sm" type="button" data-act="req-pick-people">' + ic('users', 13) + '选择人员</button>' +
+            '<div class="req-people-row">' +
+              '<div class="picked-box req-people-trigger" id="reqPeopleBox" data-act="req-pick-people" role="button" tabindex="0" title="点击选择人员" aria-label="选择人员">' + peopleBox + '</div>' +
+              '<button class="req-people-maint" type="button" id="reqPeopleMaintBtn" data-act="req-toggle-people-extra" title="快速维护人员" aria-label="快速维护人员" aria-expanded="false">' + ic('userPlus', 16) + '</button>' +
             '</div>' +
-            '<input name="peopleExtra" placeholder="其他人员（可选），多个用逗号分隔" maxlength="120" autocomplete="off" style="margin-top:2px">' +
+            '<div class="req-people-extra" id="reqPeopleExtraWrap" hidden>' +
+              '<input name="peopleExtra" placeholder="其他人员（可选），多个用逗号分隔" maxlength="120" autocomplete="off">' +
+            '</div>' +
           '</div>' +
           '<div class="field"><label>PRD 文档</label><div id="reqDocBox">' + docBox + '</div></div>' +
-          '<div class="field"><label for="reqLink">需求链接</label>' +
-            '<input id="reqLink" name="link" value="' + esc(r.link) + '" placeholder="https://… 外部 PRD / 需求单链接" maxlength="400" autocomplete="off"></div>' +
+          '<div class="field"><label>需求链接</label><div id="reqLinksBox">' + linksBox + '</div></div>' +
           '<div class="field span2"><label for="reqDesc">需求说明</label>' +
             '<textarea id="reqDesc" name="desc" placeholder="背景、目标、验收标准…" maxlength="800">' + esc(r.desc) + '</textarea></div>' +
         '</div></div>' +
-        '<div class="modal-ft"><button class="btn" type="button" data-act="close-modal">取消</button>' +
+        '<div class="modal-ft">' + openProjectBtn + '<button class="btn" type="button" data-act="close-modal">取消</button>' +
           '<button class="btn pri" type="submit">' + (existing ? '保存修改' : '创建需求') + '</button></div>' +
       '</form>' +
+    '</div>' +
+  '</div>';
+}
+function reqViewModalHTML(r, p, reqCode, isBoardModal){
+  const st = REQ_STATUS[r.status] ? r.status : 'backlog';
+  const pr = PRIORITY[r.priority] ? r.priority : 'P2';
+  const roles = reqMainRolesOf(r);
+  const people = (r.people || []).map(function(x){ return String(x || '').trim(); }).filter(Boolean);
+  const docIds = reqDocIdsOf(r);
+  const links = reqLinksOf(r);
+  const roleHTML = REQ_MAIN_ROLE_DEFS.filter(function(def){ return !!roles[def.key]; }).map(function(def){
+    return '<span class="req-view-role ' + def.cls + '"><i></i>' + esc(def.label) + ' <b>' + esc(roles[def.key]) + '</b></span>';
+  }).join('');
+  const peopleHTML = people.map(function(n){
+    return '<span class="req-view-person">' + av(n, 'sm') + '<span>' + esc(n) + '</span></span>';
+  }).join('');
+  const docHTML = docIds.map(function(id){
+    const d = docById(id);
+    const title = d ? (d.title || '无标题文档') : '已失效的笔记';
+    return '<button type="button" class="req-view-res-item' + (d ? '' : ' is-dead') + '"' + (d ? ' data-act="open-doc" data-id="' + esc(id) + '"' : ' disabled') + ' title="' + esc(title) + '">' +
+      '<span class="rel-ic doc">' + ic('doc', 14) + '</span><span class="rt">' + esc(title) + '</span>' + (d ? '<span class="rx">' + ic('external', 12) + '</span>' : '') + '</button>';
+  }).join('');
+  const linkHTML = links.map(function(url){
+    return '<button type="button" class="req-view-res-item" data-act="open-link" data-url="' + esc(url) + '" title="' + esc(url) + '">' +
+      '<span class="rel-ic link">' + ic('link', 14) + '</span><span class="rt">' + esc(url) + '</span><span class="rx">' + ic('external', 12) + '</span></button>';
+  }).join('');
+  const dateRange = (r.startDate || r.endDate) ? ((r.startDate || '未填写') + ' ～ ' + (r.endDate || '未填写')) : '';
+  return '<div class="modal-layer" id="modalLayer">' +
+    '<div class="modal wide st-' + st + '" role="dialog" aria-modal="true" aria-label="查看需求">' +
+      '<div class="modal-hd"><div><h3>需求详情</h3>' +
+        '<div class="req-modal-sub"><i style="background:' + esc(p.color || '#3370ff') + '"></i><span>' + esc(p.name) + (reqCode ? ' · ' + esc(reqCode) : '') + '</span></div>' +
+        '</div>' +
+        '<div class="req-view-hd-acts">' +
+          '<button class="btn icon req-view-edit" type="button" data-act="req-enter-edit" title="修改需求" aria-label="修改需求">' + ic('edit', 16) + '</button>' +
+          '<button class="btn icon" type="button" data-act="close-modal" title="关闭" aria-label="关闭">' + ic('x', 16) + '</button>' +
+        '</div></div>' +
+      '<div class="modal-bd">' +
+        '<div class="req-view-head"><div>' +
+          '<div class="req-view-title">' + esc(r.title || '未命名需求') + '</div>' +
+          '<div class="req-view-badges"><span class="rb-status-pill"><i></i>' + esc(REQ_STATUS[st].label) + '</span>' +
+            '<span class="rb-prio ' + pr.toLowerCase() + '">' + esc(pr) + '</span>' +
+            (reqCode ? '<span class="rb-code">' + esc(reqCode) + '</span>' : '') +
+          '</div>' +
+        '</div></div>' +
+        '<div class="req-view-grid">' +
+          '<div class="req-view-item"><div class="req-view-label">预计上线日期</div><div class="req-view-val' + (r.expectedLaunchDate ? '' : ' empty') + '">' + esc(r.expectedLaunchDate || '未设置') + '</div></div>' +
+          '<div class="req-view-item"><div class="req-view-label">实际起止时间</div><div class="req-view-val' + (dateRange ? '' : ' empty') + '">' + esc(dateRange || '未设置') + '</div></div>' +
+          '<div class="req-view-item span2"><div class="req-view-label">负责人</div>' +
+            (roleHTML ? '<div class="req-view-roles">' + roleHTML + '</div>' : '<div class="req-view-val empty">未指定负责人</div>') + '</div>' +
+          '<div class="req-view-item span2"><div class="req-view-label">人员' + (people.length ? '（' + people.length + ' 人）' : '') + '</div>' +
+            (peopleHTML ? '<div class="req-view-people">' + peopleHTML + '</div>' : '<div class="req-view-val empty">未添加人员</div>') + '</div>' +
+          '<div class="req-view-item span2"><div class="req-view-label">PRD 文档' + (docIds.length ? '（' + docIds.length + ' 个）' : '') + '</div>' +
+            (docHTML ? '<div class="req-view-res">' + docHTML + '</div>' : '<div class="req-view-val empty">未关联 PRD 文档</div>') + '</div>' +
+          '<div class="req-view-item span2"><div class="req-view-label">需求链接' + (links.length ? '（' + links.length + ' 条）' : '') + '</div>' +
+            (linkHTML ? '<div class="req-view-res">' + linkHTML + '</div>' : '<div class="req-view-val empty">未添加需求链接</div>') + '</div>' +
+          '<div class="req-view-item span2"><div class="req-view-label">需求说明</div><div class="req-view-desc' + (r.desc ? '' : ' empty') + '">' + (r.desc ? esc(r.desc) : '暂无需求说明') + '</div></div>' +
+        '</div>' +
+      '</div>' +
     '</div>' +
   '</div>';
 }
@@ -3774,7 +4904,7 @@ function reqImportModalHTML(){
             '<label class="btn sm import-file-btn">' + ic('upload', 12) + '选择文件<input type="file" id="reqImportFile" accept=".json,.csv,.tsv,.txt,application/json,text/csv" hidden></label></div>' +
           '<textarea id="reqImportText" class="import-text" placeholder="粘贴 JSON 数组 / { &quot;requirements&quot;: [...] } 或带表头的 CSV / TSV…" spellcheck="false"></textarea>' +
           '<div class="import-error" id="reqImportError" hidden></div>' +
-          '<div class="import-tip">字段说明：title 必填；status 支持 backlog / planned / developing / testing / released / canceled 或中文状态；priority 支持 P0–P3；people 可为数组或逗号分隔；productOwner / devOwner / qaOwner 可选，分别对应产品主R / 研发主R / 测试主R（姓名，也支持表头「产品主R / 研发主R / 测试主R」）；docTitle 可选，填写云猫笔记中已有文档的完整标题即可关联；日期格式 YYYY-MM-DD。CSV 使用首行表头即可识别。</div>' +
+          '<div class="import-tip">字段说明：title 必填；status 支持 backlog / planned / developing / testing / released / canceled 或中文状态；priority 支持 P0–P3；people 可为数组或逗号分隔；productOwner / devOwner / qaOwner / bizOwner 可选，分别对应产品负责人 / 研发负责人 / 测试负责人 / 业务负责人（也支持中文表头）；docTitles / docIds、links 支持数组或分号/换行分隔多个，旧的 docTitle / link 单值写法仍兼容；日期格式 YYYY-MM-DD。CSV 使用首行表头即可识别。</div>' +
         '</div>' +
         '<div class="modal-ft"><span class="ft-left" style="font-size:12px;color:var(--muted)">导入后会追加到当前项目，不会覆盖已有需求</span>' +
           '<button class="btn" type="button" data-act="close-modal">取消</button>' +
@@ -3888,14 +5018,14 @@ function createSample(){
   const events = catalog.events || [];
   const people = (catalog.people || []).map(function(x){ return x.name; });
   const n1 = people[0] || '林知夏';
-  const n2 = people[1] || '周予安';
-  const n3 = people[2] || '陈一诺';
-  const n4 = people[3] || '苏明远';
+  const n2 = people[1] || '陈默';
+  const n3 = people[2] || '苏禾';
+  const n4 = people[3] || '周遥';
   const now = Date.now();
   const ds = fmtDay(addDays(todayStr(), -12));
   const de = fmtDay(addDays(todayStr(), 18));
   const d1 = {
-    id: uid('p'), key: autoKey('DEMO'), name: '示例项目 · 项目模块上线',
+    id: uid('p'), key: autoKey('YMN'), name: '云猫笔记 V4.4 · 项目模块上线',
     desc: '在笔记工作台内串联需求文档、人员、任务待办与日程节点，跑通 IT 项目从立项到验收的轻量闭环。',
     color: '#3370ff', status: 'active', health: 'on_track', priority: 'P1', owner: n1,
     startDate: ds, endDate: de,
@@ -3917,8 +5047,8 @@ function createSample(){
     createdAt: now - 86400000 * 12, updatedAt: now
   };
   const d2 = {
-    id: uid('p'), key: autoKey('IMP'), name: '示例项目 · 团队协作试点',
-    desc: '面向示例团队的环境部署、数据迁移与验收演练，重点关注上线窗口与培训交接。',
+    id: uid('p'), key: autoKey('IMP'), name: '客户上线实施 · 华东试点',
+    desc: '面向试点客户的环境部署、数据迁移与 UAT 验收，重点关注上线窗口与培训交接。',
     color: '#d97706', status: 'active', health: 'at_risk', priority: 'P0', owner: n2,
     startDate: fmtDay(addDays(todayStr(), -20)), endDate: fmtDay(addDays(todayStr(), 7)),
     members: [{ name: n2, role: '负责人' }, { name: n1, role: '项目经理' }, { name: n3, role: '实施' }],
@@ -3926,8 +5056,8 @@ function createSample(){
     taskIds: tasks.slice(3, 6).map(function(t){ return t.id; }),
     eventIds: events.slice(2, 4).map(function(e){ return e.id; }),
     requirements: [
-      { id: uid('r'), title: '示例环境部署', desc: '完成示例环境的初始化、数据迁移与账号配置。', status: 'released', priority: 'P1', people: [n2, n3], docId: (docs[2] || {}).id || '', link: '', startDate: fmtDay(addDays(todayStr(), -20)), endDate: fmtDay(addDays(todayStr(), -5)), expectedLaunchDate: fmtDay(addDays(todayStr(), -5)), createdAt: now - 86400000 * 20, updatedAt: now - 86400000 * 5 },
-      { id: uid('r'), title: '验收问题闭环', desc: '收集试用反馈并跟踪问题修复，输出验收报告。', status: 'developing', priority: 'P0', people: [n1, n2], docId: '', link: 'https://example.com/prd/uat-issues', startDate: fmtDay(addDays(todayStr(), -4)), endDate: fmtDay(addDays(todayStr(), 2)), expectedLaunchDate: fmtDay(addDays(todayStr(), 3)), createdAt: now - 86400000 * 4, updatedAt: now }
+      { id: uid('r'), title: '试点客户环境部署', desc: '完成华东试点客户的环境初始化、数据迁移与账号配置。', status: 'released', priority: 'P1', people: [n2, n3], docId: (docs[2] || {}).id || '', link: '', startDate: fmtDay(addDays(todayStr(), -20)), endDate: fmtDay(addDays(todayStr(), -5)), expectedLaunchDate: fmtDay(addDays(todayStr(), -5)), createdAt: now - 86400000 * 20, updatedAt: now - 86400000 * 5 },
+      { id: uid('r'), title: 'UAT 验收问题闭环', desc: '收集试点用户 UAT 反馈并跟踪问题修复，输出验收报告。', status: 'developing', priority: 'P0', people: [n1, n2], docId: '', link: 'https://example.com/prd/uat-issues', startDate: fmtDay(addDays(todayStr(), -4)), endDate: fmtDay(addDays(todayStr(), 2)), expectedLaunchDate: fmtDay(addDays(todayStr(), 3)), createdAt: now - 86400000 * 4, updatedAt: now }
     ],
     milestones: [
       { id: uid('m'), title: '项目启动会', date: fmtDay(addDays(todayStr(), -19)), done: true },
@@ -3938,6 +5068,7 @@ function createSample(){
     createdAt: now - 86400000 * 20, updatedAt: now - 3600000
   };
   data.projects.unshift(d1, d2);
+  leaveBoard();
   data.ui.selectedId = d1.id;
   data.ui.filter = 'all';
   data.ui.search = '';
@@ -4009,6 +5140,10 @@ function bindEvents(){
       return;
     }
     if (dpState && !e.target.closest('#dpPop')) closeDatePicker();
+    if (boardState && boardState.active && boardState.pop && e.target && !e.target.closest('.rb-filter') && !e.target.closest('#dpPop')) {
+      boardState.pop = '';
+      syncBoardFilterOpenUI();
+    }
     const colorBtn = e.target.closest('[data-color]');
     if (colorBtn) {
       modalState.color = colorBtn.dataset.color;
@@ -4036,7 +5171,18 @@ function bindEvents(){
     if (!el) return;
     const act = el.dataset.act;
     const p = currentProject();
+    if (act === 'open-board') {
+      const bs = getBoardState();
+      bs.active = true;
+      bs.projects = null;
+      bs.pop = '';
+      data.ui.filter = 'all';
+      closeDatePicker();
+      render();
+      return;
+    }
     if (act === 'open-search') { openGlobalSearch(); return; }
+    if (act === 'toggle-side') { e.preventDefault(); setSideCollapsed(!sideCollapsed); return; }
     if (act === 'new-project') { openProjectModal(null); return; }
     if (act === 'edit-project') { if (p) openProjectModal(p); return; }
     if (act === 'del-project' || act === 'ask-delete-project') { askDeleteProject(); return; }
@@ -4044,6 +5190,7 @@ function bindEvents(){
     if (act === 'select') {
       const id = el.dataset.id;
       if (projectById(id)) {
+        if (isBoardMode()) leaveBoard();
         data.ui.selectedId = id;
         data.ui.tab = 'overview';
         uiTransient = { addingTask:false, addingEvent:false, addingMilestone:false, addingMember:false };
@@ -4052,10 +5199,15 @@ function bindEvents(){
       return;
     }
     if (act === 'filter') {
-      data.ui.filter = el.dataset.filter;
-      ensureSelection(true);
-      uiTransient = { addingTask:false, addingEvent:false, addingMilestone:false, addingMember:false };
-      commit();
+      if (!isBoardMode()) {
+        data.ui.filter = el.dataset.filter;
+        ensureSelection(true);
+        uiTransient = { addingTask:false, addingEvent:false, addingMilestone:false, addingMember:false };
+        commit();
+      } else {
+        data.ui.filter = el.dataset.filter;
+        renderSide();
+      }
       return;
     }
     if (act === 'reset-filter') {
@@ -4066,6 +5218,101 @@ function bindEvents(){
     if (act === 'goto-ms') {
       const box = $('#ovMilestones');
       if (box) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    if (act === 'rb-filter-toggle') {
+      const bs = getBoardState();
+      const f = el.dataset.filter || '';
+      bs.pop = bs.pop === f ? '' : f;
+      renderWork();
+      return;
+    }
+    if (act === 'rb-search-clear') {
+      const bs = getBoardState();
+      bs.q = '';
+      bs.pop = '';
+      renderWork();
+      focusSoon('#rbSearch');
+      return;
+    }
+    if (act === 'rb-reset') {
+      closeDatePicker();
+      resetBoardFilters();
+      render();
+      return;
+    }
+    if (act === 'rb-new-req') {
+      getBoardState().pop = '';
+      openReqModal(null, { board: true });
+      return;
+    }
+    if (act === 'rb-open-req') {
+      const pp = projectById(el.dataset.pid);
+      const rr = pp && (pp.requirements || []).find(function(x){ return x.id === el.dataset.id; });
+      if (!pp || !rr) { toast('需求已不存在'); return; }
+      openReqModal(rr, { board: true, projectId: pp.id, view: true });
+      return;
+    }
+    if (act === 'req-enter-edit') {
+      if (!modalState || modalState.type !== 'req' || !modalState.viewOnly) return;
+      modalState.viewOnly = false;
+      renderModal();
+      focusSoon('#reqTitle');
+      return;
+    }
+    if (act === 'rb-open-project' || act === 'req-open-project') {
+      openReqProjectView(el.dataset.pid, el.dataset.reqId || '');
+      return;
+    }
+    if (act === 'rb-proj-all') {
+      getBoardState().projects = null;
+      render();
+      return;
+    }
+    if (act === 'rb-proj-none') {
+      getBoardState().projects = [];
+      render();
+      return;
+    }
+    if (act === 'rb-product-all') {
+      getBoardState().products = null;
+      render();
+      return;
+    }
+    if (act === 'rb-product-none') {
+      getBoardState().products = [];
+      render();
+      return;
+    }
+    if (act === 'rb-status-all') {
+      getBoardState().statuses = REQ_STATUS_KEYS.slice();
+      render();
+      return;
+    }
+    if (act === 'rb-status-clear') {
+      getBoardState().statuses = [];
+      render();
+      return;
+    }
+    if (act === 'rb-date-preset') {
+      const bs = getBoardState();
+      closeDatePicker();
+      bs.date = { mode: el.dataset.mode || 'all', start: '', end: '' };
+      bs.pop = '';
+      render();
+      return;
+    }
+    if (act === 'rb-date-apply') {
+      const bs = getBoardState();
+      const sIn = $('#rbDateStart'), eIn = $('#rbDateEnd');
+      const start = sIn ? String(sIn.value || '').trim() : '';
+      const end = eIn ? String(eIn.value || '').trim() : '';
+      if (!start && !end) { toast('请至少填写开始或结束日期'); return; }
+      if (start && end && start > end) { toast('开始日期不能晚于结束日期'); return; }
+      closeDatePicker();
+      bs.date = { mode: 'custom', start: start, end: end };
+      bs.pop = '';
+      render();
       return;
     }
     if (!p) return;
@@ -4095,19 +5342,47 @@ function bindEvents(){
       if (m) openMilestoneModal(m);
       return;
     }
-    if (act === 'req-pick-people') { openReqPeoplePicker(p); return; }
+    if (act === 'req-pick-people') { openReqPeoplePicker(reqModalProject() || p); return; }
     if (act === 'req-pick-doc') { openReqDocPicker(); return; }
+    if (act === 'req-toggle-people-extra') {
+      const wrap = $('#reqPeopleExtraWrap');
+      const btn = $('#reqPeopleMaintBtn');
+      if (!wrap) return;
+      const open = wrap.hidden;
+      wrap.hidden = !open;
+      if (btn) { btn.classList.toggle('on', open); btn.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+      if (open) { const inp = $('input[name="peopleExtra"]', wrap); if (inp) inp.focus(); }
+      return;
+    }
     if (act === 'req-remove-person') {
       if (!modalState || modalState.type !== 'req') return;
       modalState.people = (modalState.people || []).filter(function(n){ return n !== el.dataset.name; });
       renderReqPeopleUI();
       return;
     }
-    if (act === 'req-clear-doc') {
+    if (act === 'req-remove-doc') {
       if (!modalState || modalState.type !== 'req') return;
-      modalState.docId = '';
-      const box = $('#reqDocBox');
-      if (box) box.innerHTML = reqDocBoxHTML();
+      const id = el.dataset.id || '';
+      modalState.docIds = (modalState.docIds || []).filter(function(x){ return x !== id; });
+      renderReqDocUI();
+      return;
+    }
+    if (act === 'req-add-link') {
+      if (!modalState || modalState.type !== 'req') return;
+      syncReqLinksFromDOM();
+      modalState.links = (modalState.links || []).concat(['']);
+      renderReqLinksUI(true);
+      return;
+    }
+    if (act === 'req-remove-link') {
+      if (!modalState || modalState.type !== 'req') return;
+      syncReqLinksFromDOM();
+      const row = el.closest('.req-link-row');
+      const rows = $$('#reqLinksList .req-link-row');
+      const idx = rows.indexOf(row);
+      if (idx !== -1) (modalState.links || []).splice(idx, 1);
+      if (!modalState.links || !modalState.links.length) modalState.links = [''];
+      renderReqLinksUI(false);
       return;
     }
     if (act === 'add-req') { openReqModal(null); return; }
@@ -4357,6 +5632,46 @@ function bindEvents(){
       fr.readAsText(f);
       return;
     }
+    if (e.target && e.target.id === 'reqProjectSelect') {
+      if (modalState && modalState.type === 'req') modalState.projectId = e.target.value;
+      return;
+    }
+    if (e.target && e.target.matches && e.target.matches('[data-rb-proj]')) {
+      const bs = getBoardState();
+      const allIds = boardAllProjects().map(function(pp){ return pp.id; });
+      const cur = boardSelectedProjectIds();
+      const id = e.target.dataset.rbProj;
+      const next = allIds.filter(function(pid){
+        if (pid === id) return !!e.target.checked;
+        return cur.indexOf(pid) !== -1;
+      });
+      bs.projects = next.length === allIds.length ? null : next;
+      render();
+      return;
+    }
+    if (e.target && e.target.matches && e.target.matches('[data-rb-product]')) {
+      const bs = getBoardState();
+      const allKeys = rbProductOptions().map(function(o){ return o.key; });
+      const cur = rbSelectedProductKeys();
+      const k = e.target.dataset.rbProduct;
+      const next = allKeys.filter(function(key){
+        if (key === k) return !!e.target.checked;
+        return cur.indexOf(key) !== -1;
+      });
+      bs.products = next.length === allKeys.length ? null : next;
+      render();
+      return;
+    }
+    if (e.target && e.target.matches && e.target.matches('[data-rb-status]')) {
+      const bs = getBoardState();
+      const k = e.target.dataset.rbStatus;
+      let cur = (bs.statuses || []).slice();
+      if (e.target.checked) { if (cur.indexOf(k) === -1) cur.push(k); }
+      else cur = cur.filter(function(x){ return x !== k; });
+      bs.statuses = REQ_STATUS_KEYS.filter(function(x){ return cur.indexOf(x) !== -1; });
+      render();
+      return;
+    }
     const chipOpt = e.target.closest('.chip-opt');
     if (chipOpt && e.target.matches('input[type=checkbox]')) {
       chipOpt.classList.toggle('on', !!e.target.checked);
@@ -4422,6 +5737,11 @@ function bindEvents(){
       searchState.query = e.target.value;
       searchState.index = 0;
       updateSearchResults();
+      return;
+    }
+    if (e.target && e.target.id === 'rbSearch') {
+      getBoardState().q = e.target.value;
+      updateBoardResultsOnly();
       return;
     }
     if (e.target && e.target.id === 'reqSearch') {
@@ -4505,7 +5825,7 @@ function bindEvents(){
       closeModal(); commit(); toast('里程碑已更新');
       return;
     }
-    if (kind === 'req') { if (p) saveReqFromForm(form, p); return; }
+    if (kind === 'req') { saveReqFromForm(form, reqModalProject() || p); return; }
     if (kind === 'req-import') {
       if (!p || !modalState || modalState.type !== 'req-import') return;
       const ta = $('#reqImportText');
@@ -4525,11 +5845,12 @@ function bindEvents(){
       res.items.forEach(function(it, idx){
         p.requirements.push({
           id: uid('r'), title: it.title, desc: it.desc, status: it.status, priority: it.priority,
-          people: it.people, mainRoles: it.mainRoles || {}, docId: it.docId, link: it.link,
+          people: it.people, mainRoles: it.mainRoles || {},
+          docIds: it.docIds || [], docId: it.docId || '', links: it.links || [], link: it.link || '',
           startDate: it.startDate, endDate: it.endDate, expectedLaunchDate: it.expectedLaunchDate,
           createdAt: it.createdAt || now + idx, updatedAt: now
         });
-        const synced = syncReqRefsToProject(p, it.docId, it.people);
+        const synced = syncReqRefsToProject(p, it.docIds || it.docId, it.people);
         addedDocs += synced.addedDocs;
         addedMembers += synced.addedMembers;
       });
@@ -4570,6 +5891,17 @@ function bindEvents(){
   });
 
   document.addEventListener('keydown', function(e){
+    if (e.target && e.target.classList && e.target.classList.contains('rb-card') && (e.key === 'Enter' || e.key === ' ') && !e.isComposing) {
+      e.preventDefault();
+      e.target.click();
+      return;
+    }
+    if (e.target && e.target.id === 'reqPeopleBox' && (e.key === 'Enter' || e.key === ' ') && !e.isComposing) {
+      e.preventDefault();
+      const pp = reqModalProject() || currentProject();
+      if (pp) openReqPeoplePicker(pp);
+      return;
+    }
     const roleKeyInp = e.target && e.target.closest ? e.target.closest('[data-role-input]') : null;
     if (roleKeyInp && modalState && modalState.type === 'req') {
       const rk = roleKeyInp.dataset.roleInput;
@@ -4626,6 +5958,12 @@ function bindEvents(){
     if (e.key === 'Escape') {
       if (subPickerState) { e.preventDefault(); closeSubPicker(); return; }
       if (dpState) { e.preventDefault(); closeDatePicker(); return; }
+      if (boardState && boardState.active && boardState.pop) {
+        e.preventDefault();
+        boardState.pop = '';
+        syncBoardFilterOpenUI();
+        return;
+      }
       if (!modalState && (uiTransient.reqStatusMenu || uiTransient.reqMoreMenu || uiTransient.reqMoreOpen)) {
         e.preventDefault();
         clearReqMenus(currentProject());
@@ -4633,6 +5971,9 @@ function bindEvents(){
       }
       if (modalState) { e.preventDefault(); closeModal(); }
     }
+  });
+  window.addEventListener('resize', function(){
+    if (boardState && boardState.active && boardState.pop) positionBoardPopups();
   });
 }
 
@@ -4672,7 +6013,7 @@ window.ProjectsModule = {
     return function(){ document.removeEventListener('projects:change', fn); };
   },
   openProject: function(id){
-    if (projectById(id)) { data.ui.selectedId = id; data.ui.tab = 'overview'; commit(); return true; }
+    if (projectById(id)) { leaveBoard(); data.ui.selectedId = id; data.ui.tab = 'overview'; commit(); return true; }
     return false;
   },
   selectTab: function(tab){ setTab(tab); },
@@ -4686,6 +6027,7 @@ function boot(){
     data = normalizeData(readLocal());
   }
   booted = true;
+  initSideCollapsed();
   bindEvents();
   render();
   if (embedded && data.ui.selectedId) ensureSelection();

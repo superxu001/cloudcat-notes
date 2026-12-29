@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <key>NSCalendarsUsageDescription</key>
+  <string>用于「系统日历提醒」：把云猫笔记里的待办和笔记提醒写入专属日历「云猫笔记提醒」，应用退出后也能由 macOS 日历按时弹出原生提醒。</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>用于「系统日历提醒」：把云猫笔记里的待办和笔记提醒写入专属日历「云猫笔记提醒」，并在提醒完成或删除后同步清理这些日历事件；不会读取或修改你的其它日程。</string>
   <key>NSLocalNetworkUsageDescription</key>
   <string>用于「手机同步」：在电脑上启动局域网只读同步服务，让同一 Wi-Fi 下的手机扫描二维码，把电脑上的笔记、日程、待办、项目等数据同步到手机。</string>
 </dict>

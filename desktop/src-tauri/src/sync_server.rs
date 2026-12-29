@@ -287,8 +287,9 @@ fn handle_connection(
             .and_then(|v| serde_json::from_value(v).ok());
         let bootstrap = body.get("bootstrap").and_then(|v| v.as_bool()).unwrap_or(false);
         let images = body.get("images").and_then(|v| v.as_bool()).unwrap_or(true);
+        let with_kb_meta = body.get("withKbMeta").and_then(|v| v.as_bool()).unwrap_or(false);
         wait_not_saving(saving);
-        match crate::sync_v2::build_lan_plan(db_path, data_dir, &base, local.as_ref(), bootstrap, images) {
+        match crate::sync_v2::build_lan_plan(db_path, data_dir, &base, local.as_ref(), bootstrap, images, with_kb_meta) {
             Ok(plan) => {
                 let bytes = serde_json::to_vec(&plan).unwrap_or_default();
                 write_snapshot_response(stream, &bytes, accept_gzip);
@@ -513,7 +514,7 @@ fn process_value(v: &mut Value, data_dir: &Path, include_images: bool, cache: &m
     }
 }
 
-fn mime_for_path(path: &Path) -> &'static str {
+pub(crate) fn mime_for_path(path: &Path) -> &'static str {
     let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("").to_ascii_lowercase();
     match ext.as_str() {
         "png" => "image/png",
@@ -528,7 +529,14 @@ fn mime_for_path(path: &Path) -> &'static str {
     }
 }
 
+/// 同步素材（图片/附件）大小上限：超过 20MB 的素材默认不参与同步，避免媒体对象膨胀。
+pub(crate) const MAX_SYNC_ASSET_BYTES: u64 = 20 * 1024 * 1024;
+
 fn asset_data_url(path: &Path) -> String {
+    match std::fs::metadata(path) {
+        Ok(meta) if meta.len() > MAX_SYNC_ASSET_BYTES => return String::new(),
+        _ => {}
+    }
     match std::fs::read(path) {
         Ok(bytes) => {
             let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
@@ -538,7 +546,46 @@ fn asset_data_url(path: &Path) -> String {
     }
 }
 
+/// 把 asset://localhost/... 的原始路径解析成磁盘上的本地文件路径（兼容旧格式与带空格路径）。
+pub(crate) fn resolve_asset_path(raw_path: &str, data_dir: &Path) -> Option<PathBuf> {
+    let decoded = urlencoding::decode(raw_path)
+        .map(|c| c.into_owned())
+        .unwrap_or_else(|_| raw_path.to_string());
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if decoded.starts_with('/') {
+        candidates.push(PathBuf::from(&decoded));
+    } else {
+        // 兼容单斜杠旧格式：asset://localhost/Users/... → /Users/...
+        candidates.push(PathBuf::from(format!("/{}", decoded)));
+        candidates.push(data_dir.join(&decoded));
+        candidates.push(data_dir.join("assets").join(&decoded));
+    }
+    // 兼容旧数据：asset://localhost//Users/... 或仅文件名
+    candidates.push(data_dir.join("assets").join(raw_path.trim_start_matches('/')));
+    candidates.into_iter().find(|p| p.is_file())
+}
+
 pub(crate) fn inline_assets(input: &str, data_dir: &Path, cache: &mut HashMap<String, String>) -> String {
+    inline_assets_inner(input, data_dir, cache, None)
+}
+
+/// OSS 同步专用：对已上传到 OSS 的图片，用同名图片的签名 URL（走 OSS 图片处理压缩）替换本地 asset 链接；
+/// 其余素材仍按原逻辑内联，并统一过滤超过 20MB 的附件/图片。
+pub(crate) fn inline_assets_with_urls(
+    input: &str,
+    data_dir: &Path,
+    cache: &mut HashMap<String, String>,
+    urls: &HashMap<String, String>,
+) -> String {
+    inline_assets_inner(input, data_dir, cache, Some(urls))
+}
+
+fn inline_assets_inner(
+    input: &str,
+    data_dir: &Path,
+    cache: &mut HashMap<String, String>,
+    urls: Option<&HashMap<String, String>>,
+) -> String {
     const PREFIX: &str = "asset://localhost/";
     let mut out = String::with_capacity(input.len());
     let mut rest = input;
@@ -549,34 +596,29 @@ pub(crate) fn inline_assets(input: &str, data_dir: &Path, cache: &mut HashMap<St
             .find(|c| matches!(c, '"' | '\'' | '<' | '>' | '&' | ')' | '\n' | '\r' | '\t'))
             .unwrap_or(after.len());
         let raw_path = &after[..end];
-        let data_url = if let Some(v) = cache.get(raw_path) {
+        let replacement = if let Some(u) = urls.and_then(|m| m.get(raw_path)) {
+            // OSS 图片：同名文件 + OSS 图片处理签名地址
+            u.replace('&', "&amp;")
+        } else if urls.is_some() {
+            // OSS 通道：普通附件不内联进媒体包（手机端也用不到文件字节，保留原 asset 链接即可）；
+            // 超过 20MB 或无法处理的图片用 1x1 透明占位，避免媒体对象膨胀。
+            match resolve_asset_path(raw_path, data_dir) {
+                Some(p) if mime_for_path(&p).starts_with("image/") => {
+                    "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==".to_string()
+                }
+                _ => format!("{PREFIX}{raw_path}"),
+            }
+        } else if let Some(v) = cache.get(raw_path) {
             v.clone()
         } else {
-            let decoded = urlencoding::decode(raw_path)
-                .map(|c| c.into_owned())
-                .unwrap_or_else(|_| raw_path.to_string());
-            let mut candidates: Vec<PathBuf> = Vec::new();
-            if decoded.starts_with('/') {
-                candidates.push(PathBuf::from(&decoded));
-            } else {
-                // 兼容单斜杠旧格式：asset://localhost/Users/... → /Users/...
-                candidates.push(PathBuf::from(format!("/{}", decoded)));
-                candidates.push(data_dir.join(&decoded));
-                candidates.push(data_dir.join("assets").join(&decoded));
-            }
-            // 兼容旧数据：asset://localhost//Users/... 或仅文件名
-            candidates.push(data_dir.join("assets").join(raw_path.trim_start_matches('/')));
             let mut data_url = String::new();
-            for p in &candidates {
-                if p.is_file() {
-                    let u = asset_data_url(p);
-                    if !u.is_empty() { data_url = u; break; }
-                }
+            if let Some(p) = resolve_asset_path(raw_path, data_dir) {
+                data_url = asset_data_url(&p);
             }
             cache.insert(raw_path.to_string(), data_url.clone());
             data_url
         };
-        out.push_str(&data_url);
+        out.push_str(&replacement);
         rest = &after[end..];
     }
     out.push_str(rest);

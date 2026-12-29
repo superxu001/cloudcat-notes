@@ -1018,7 +1018,7 @@ function seedContacts() {
       version: 1,
       contacts: seedContacts(),
       notes: seedNotes(),
-      selectedId: 'c1'
+      selectedId: 'sample_c1'
     };
   }
 
@@ -2265,6 +2265,23 @@ function seedContacts() {
       },
       getData() {
         return clone({ contacts: state.contacts, notes: state.notes, selectedId: state.selectedId });
+      },
+      replaceContacts(contacts) {
+        if (!Array.isArray(contacts)) return false;
+        const prevContacts = state.contacts;
+        const prevSelected = state.selectedId;
+        state.contacts = clone(contacts);
+        if (!state.selectedId || !state.contacts.some((c) => c.id === state.selectedId)) {
+          state.selectedId = state.contacts[0] ? state.contacts[0].id : null;
+        }
+        if (!saveState()) {
+          state.contacts = prevContacts;
+          state.selectedId = prevSelected;
+          return false;
+        }
+        renderAll();
+        emit('contact', { action: 'replace', total: state.contacts.length });
+        return true;
       },
       setTheme(theme) {
         const dark = theme === 'dark' || theme === 'ink';

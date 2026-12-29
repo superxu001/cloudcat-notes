@@ -1018,7 +1018,7 @@ function seedContacts() {
       version: 1,
       contacts: seedContacts(),
       notes: seedNotes(),
-      selectedId: 'c1'
+      selectedId: 'sample_c1'
     };
   }
 
@@ -2262,8 +2262,8 @@ function seedContacts() {
         const names = Array.isArray(list) ? list.filter((x) => typeof x === 'string' && x) : [];
         const inf = info && typeof info === 'object' ? info : {};
         const uniq = []; const seen = new Set();
+        // 只以主程序传入的联系人名单为准；peopleInfo 里残留的旧键不能复活成联系人
         names.forEach((n) => { if (!seen.has(n)) { seen.add(n); uniq.push(n); } });
-        Object.keys(inf).forEach((n) => { if (n && !seen.has(n)) { seen.add(n); uniq.push(n); } });
         const byName = new Map(state.contacts.map((c) => [String(c.name || ''), c]));
         const nowIso = new Date().toISOString();
         state.contacts = uniq.map((name) => {
@@ -2273,7 +2273,7 @@ function seedContacts() {
           base.name = name;
           base.role = String(p.role || ''); base.dept = String(p.dept || ''); base.company = String(p.company || '');
           base.phone = String(p.phone || ''); base.email = String(p.email || '');
-          if (p.note != null) base.note = String(p.note);
+          base.note = String(p.note || '');
           return base;
         });
         if (state.selectedId && !state.contacts.some((c) => c.id === state.selectedId)) state.selectedId = state.contacts[0] ? state.contacts[0].id : null;
@@ -2290,6 +2290,23 @@ function seedContacts() {
       },
       getData() {
         return clone({ contacts: state.contacts, notes: state.notes, selectedId: state.selectedId });
+      },
+      replaceContacts(contacts) {
+        if (!Array.isArray(contacts)) return false;
+        const prevContacts = state.contacts;
+        const prevSelected = state.selectedId;
+        state.contacts = clone(contacts);
+        if (!state.selectedId || !state.contacts.some((c) => c.id === state.selectedId)) {
+          state.selectedId = state.contacts[0] ? state.contacts[0].id : null;
+        }
+        if (!saveState()) {
+          state.contacts = prevContacts;
+          state.selectedId = prevSelected;
+          return false;
+        }
+        renderAll();
+        emit('contact', { action: 'replace', total: state.contacts.length });
+        return true;
       },
       setTheme(theme) {
         const dark = theme === 'dark' || theme === 'ink';
@@ -2317,7 +2334,7 @@ function seedContacts() {
     } catch (e) {}
     captureDom();
     const loaded = loadState();
-    state = loaded || seedState();
+    state = loaded || (document.documentElement.classList.contains('m-page-contacts') ? { version: 1, contacts: [], notes: [], selectedId: null } : seedState());
     state.ui = { query: '', filter: 'all' };
     if (!state.selectedId && state.contacts.length) state.selectedId = state.contacts[0].id;
     saveState();

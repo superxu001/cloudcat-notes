@@ -3,8 +3,8 @@
    底部 5 Tab 导航 + 右下悬浮 FAB + 双态顶部栏 + 卡片化笔记首页 + 月历/议程 */
 
 html.m-app{
-  --m-top: 52px;
-  --m-nav-h: 64px;
+  --m-top: 46px;
+  --m-nav-h: 54px;
   --m-safe-b: env(safe-area-inset-bottom, 0px);
   --m-safe-t: env(safe-area-inset-top, 0px);
   --m-home-bg: var(--bg-soft);
@@ -183,7 +183,6 @@ html[data-theme="dark"].m-app[data-nav-glass="1"] .m-tab.on .tb-cut{fill: rgba(4
 #mFab.m-fab:active{transform: scale(.93);}
 #mFab.m-fab svg{width: 26px; height: 26px; display: block; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round;}
 html.m-app.m-screen-doc #mFab,
-html.m-app.m-screen-contacts #mFab,
 html.m-app.m-subsheet-open #mFab,
 html.m-app.m-drawer-open #mFab,
 html.m-app.m-frame-overlay #mFab,
@@ -1469,3 +1468,173 @@ html.m-app #mNotesHome.m-notes-home{
 html.m-app .m-home-list{
   flex: 0 0 auto; min-height: auto; overflow: visible; overscroll-behavior: visible;
 }
+
+/* V4.27.0-mobile.4-web.9：阅读/展示模式下也能操作标题折叠、折叠块与代码块，但只改界面不改存储 */
+html.m-app #editor h1,
+html.m-app #editor h2,
+html.m-app #editor h3,
+html.m-app #editor h4,
+html.m-app #editor h5,
+html.m-app #editor h6{padding-left: 26px;}
+html.m-app #editor h1 > .hfold,
+html.m-app #editor h2 > .hfold,
+html.m-app #editor h3 > .hfold,
+html.m-app #editor h4 > .hfold,
+html.m-app #editor h5 > .hfold,
+html.m-app #editor h6 > .hfold,
+html.m-app #editor li .hfold{
+  left: 0; width: 24px; height: 24px; opacity: 1; border-radius: 6px;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+html.m-app #editor .hfold:active{background: rgba(51,112,255,.12);}
+html.m-app #editor .code-head{padding: 4px 8px; gap: 6px;}
+html.m-app #editor .code-head select{font-size: 12.5px; min-height: 24px;}
+html.m-app #editor .code-head .cbtn{min-height: 28px; padding: 4px 9px; font-size: 12px; -webkit-tap-highlight-color: transparent;}
+html.m-app #editor .code-head .code-fold{width: 28px; height: 28px;}
+html.m-app #editor .code-head .code-fold svg{width: 14px; height: 14px;}
+
+html.m-app.m-screen-doc.m-doc-read #editor .code-head select{pointer-events: none; opacity: .72; cursor: default;}
+html.m-app.m-screen-doc.m-doc-read #editor .hfold,
+html.m-app.m-screen-doc.m-doc-read #editor .toc-hd,
+html.m-app.m-screen-doc.m-doc-read #editor details.fold > summary,
+html.m-app.m-screen-doc.m-doc-read #editor .code-head .cbtn{
+  cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+}
+
+
+/* =========================================================
+   V4.34.0-mobile.1：整体上下留白收紧 / 上滑隐藏标题栏 / 侧栏知识库分组
+   ========================================================= */
+/* 1) 顶栏 / 底栏更紧凑，首页、文档、知识库页减少上下留白，释放可用高度 */
+html.m-app{--m-top: 46px; --m-nav-h: 52px;}
+/* Android 原生壳已经用系统栏 Insets 给 WebView 留过安全区；这里把 CSS 安全区归零，避免底部/顶部双重留白 */
+html.m-app.m-android-native{--m-safe-b: 0px; --m-safe-t: 0px;}
+html.m-app .m-topbar{padding: var(--m-safe-t) 4px 0 6px;}
+html.m-app .m-icon-btn{width: 40px; height: 40px;}
+html.m-app .m-icon-btn svg{width: 21px; height: 21px;}
+html.m-app .m-avatar{width: 30px; height: 30px; font-size: 13.5px;}
+html.m-app .m-title{font-size: 19px;}
+html.m-app .m-tabbar{padding: 2px 4px var(--m-safe-b);}
+html.m-app .m-tab{padding: 2px 0 0; gap: 2px; min-height: 46px;}
+html.m-app .m-tab-ico{height: 27px; width: 50px;}
+html.m-app .m-tab svg{width: 25px; height: 25px;}
+html.m-app .m-tab span.m-tab-lb{font-size: 10.5px;}
+html.m-app[data-nav-glass="1"] .m-tabbar{
+  bottom: calc(2px + var(--m-safe-b)); height: 50px; padding: 1px 5px; border-radius: 25px;
+}
+html.m-app[data-nav-glass="1"]:not(.m-screen-doc) .main{padding-bottom: calc(var(--m-nav-h) + var(--m-safe-b) + 4px);}
+html.m-app[data-nav-glass="1"] .m-tab{min-height: 44px; padding: 2px 0 1px;}
+html.m-app[data-nav-glass="1"] .m-tab-ico{height: 26px; width: 44px;}
+html.m-app[data-nav-glass="1"] .m-tab svg{width: 24px; height: 24px;}
+html.m-app[data-nav-glass="1"] #mFab.m-fab,
+#mFab.m-fab{bottom: calc(var(--m-nav-h) + var(--m-safe-b) + 8px);}
+html.m-app .m-home-top{padding: 2px 12px 4px;}
+html.m-app .m-home-list{padding: 0 12px 16px;}
+html.m-app .m-home-meta{padding: 0 2px 4px;}
+html.m-app.m-screen-doc .doc-inner{padding: 6px 14px 44px !important;}
+html.m-app.m-screen-doc.m-doc-edit .doc-inner{padding-bottom: calc(84px + var(--m-safe-b)) !important;}
+html.m-app .m-kb-view #mKbPage, html.m-app #mKbPage{padding: 0 12px 12px;}
+html.m-app .m-kb-topline{height: 38px; margin-bottom: 2px;}
+/* 日程页底部不再叠加额外大留白（.main 已为底栏预留空间） */
+html.m-app .schedule-pane{padding: 4px 14px 18px !important;}
+
+/* 2) 顶栏悬浮在内容之上：上滑隐藏只做 transform，不改变容器高度，避免滚动时反复回流与组件闪动 */
+html.m-app .m-topbar{
+  position: absolute; top: 0; left: 0; right: 0; z-index: 60;
+  padding: var(--m-safe-t) 4px 0 6px;
+  transform: translate3d(0, 0, 0);
+  transition: transform .18s cubic-bezier(.2, .7, .2, 1), opacity .14s ease;
+  will-change: transform;
+  overflow: hidden;
+}
+html.m-app #mNotesHome.m-notes-home,
+html.m-app #mKbPage,
+html.m-app #docWrap{
+  padding-top: calc(var(--m-top) + var(--m-safe-t));
+  box-sizing: border-box;
+}
+html.m-app.m-topbar-hidden .m-topbar{
+  transform: translate3d(0, -100%, 0);
+  opacity: 0; pointer-events: none; box-shadow: none !important; border-bottom-color: transparent;
+}
+html.m-app[data-hide-topbar="0"] .m-topbar{transition: none;}
+
+/* 3) 联系人页补回通用右下角 FAB */
+html.m-app.m-screen-contacts #mFab.m-fab{display: inline-flex !important;}
+html.m-app.m-screen-contacts.m-frame-overlay #mFab.m-fab{display: none !important;}
+
+/* 4) 侧栏：隐藏顶部旧知识库栏，改为与「工作区」一致的可折叠分组 */
+html.m-app .sidebar #kbBar,
+html.m-app .sidebar #kbNavGroup{display: none !important;}
+html.m-app .sidebar .sb-nav{padding-top: 2px;}
+html.m-app .m-kb-group{margin: 0 0 4px;}
+html.m-app .m-kb-group .nav-group-hd{
+  display: flex; align-items: center; color: var(--text-3); font-weight: 600; user-select: none;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+html.m-app .m-kb-group .nav-group-hd .ng-toggle{
+  margin-left: auto; border: 0; background: transparent; color: var(--text-3);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+html.m-app .m-kb-group .nav-group-body{padding: 0;}
+html.m-app .m-kb-nav-list{display: flex; flex-direction: column; gap: 1px;}
+html.m-app .m-kb-nav-item{
+  display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box;
+  border: 0; background: transparent; color: var(--text); font-family: inherit; text-align: left;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+html.m-app .m-kb-nav-ic{display: inline-flex; width: 18px; height: 18px; flex: 0 0 auto; color: var(--text-3);}
+html.m-app .m-kb-nav-ic svg{width: 18px; height: 18px; display: block;}
+html.m-app .m-kb-nav-name{flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px;}
+html.m-app .m-kb-nav-count{flex: 0 0 auto; font-size: 12px; color: var(--text-3); padding-right: 2px;}
+html.m-app .m-kb-nav-item.active{background: var(--brand-soft); color: var(--brand-dark); font-weight: 600;}
+html.m-app .m-kb-nav-item.active .m-kb-nav-ic{color: var(--brand);}
+html.m-app[data-theme="dark"] .m-kb-nav-item.active{color: var(--brand);}
+html.m-app .m-kb-nav-actions{
+  margin: 6px 0 2px; padding-top: 5px; border-top: 1px solid var(--line-2);
+  display: flex; flex-direction: column; gap: 1px;
+}
+html.m-app .m-kb-nav-act{
+  display: flex; align-items: center; gap: 9px; width: 100%; min-height: 38px; padding: 0 10px;
+  border: 0; border-radius: 9px; background: transparent; color: var(--text-2);
+  font-family: inherit; font-size: 13.5px; font-weight: 500; text-align: left;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+html.m-app .m-kb-nav-act-ic{display: inline-flex; width: 18px; height: 18px; flex: 0 0 auto;}
+html.m-app .m-kb-nav-act-ic svg{width: 17px; height: 17px; display: block;}
+html.m-app .m-kb-nav-act:active{background: var(--bg-hover);}
+html.m-app .m-kb-nav-act.active{color: var(--brand-dark); background: var(--brand-soft);}
+html.m-app[data-theme="dark"] .m-kb-nav-act.active{color: var(--brand);}
+
+
+/* =========================================================
+   V4.34.2-mobile.1：底栏穿透 / 面板上滑收起空白 / 功能面板对齐
+   ========================================================= */
+/* 1) 毛玻璃悬浮底栏不再用 .main 的整行底色板挡住弧形之后的内容；内容滚到屏幕底部并可从底栏周围穿透 */
+html.m-app[data-nav-glass="1"]:not(.m-screen-doc) .main{padding-bottom: 0;}
+html.m-app[data-nav-glass="1"] .m-tabbar{bottom: calc(10px + var(--m-safe-b));}
+html.m-app[data-nav-glass="1"] #mFab.m-fab{bottom: calc(var(--m-nav-h) + var(--m-safe-b) + 16px);}
+html.m-app[data-nav-glass="1"] .m-home-list{padding: 0 12px calc(74px + var(--m-safe-b));}
+html.m-app[data-nav-glass="1"] .m-kb-view #mKbPage, html.m-app[data-nav-glass="1"] #mKbPage{padding-bottom: calc(74px + var(--m-safe-b));}
+html.m-app[data-nav-glass="1"] .schedule-pane{padding: 4px 14px calc(78px + var(--m-safe-b)) !important;}
+
+/* 2) 小记 / 待办 / 日程面板：上滑隐藏顶栏时同步收起预留的 46px 高度，避免顶部留白 */
+html.m-app.m-screen-memo #docWrap,
+html.m-app.m-screen-todo #docWrap,
+html.m-app.m-screen-schedule #docWrap{transition: padding-top .18s cubic-bezier(.2, .7, .2, 1);}
+html.m-app.m-topbar-hidden.m-screen-memo #docWrap,
+html.m-app.m-topbar-hidden.m-screen-todo #docWrap,
+html.m-app.m-topbar-hidden.m-screen-schedule #docWrap{padding-top: 0;}
+
+/* 3) 项目 / 联系人页固定定位在宿主顶栏下方，避免项目当前名称栏被顶栏遮住；顶栏隐藏时同步上移 */
+html.m-app.m-screen-projects .projects-page,
+html.m-app.m-screen-contacts .contacts-page{
+  top: calc(var(--m-top) + var(--m-safe-t)); bottom: 0;
+  transition: top .18s cubic-bezier(.2, .7, .2, 1);
+}
+html.m-app.m-topbar-hidden.m-screen-projects .projects-page,
+html.m-app.m-topbar-hidden.m-screen-contacts .contacts-page{top: 0;}
+
+/* 联系人 / 项目全屏表单打开时，让 iframe 从屏幕顶部开始，隐藏宿主顶栏与底栏（类似日程全屏编辑） */
+html.m-app.m-frame-form-open.m-screen-contacts .contacts-page,
+html.m-app.m-frame-form-open.m-screen-projects .projects-page{top:0 !important;}

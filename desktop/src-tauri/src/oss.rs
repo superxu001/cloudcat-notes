@@ -7,7 +7,7 @@ use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha1::Sha1;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -193,6 +193,166 @@ pub async fn put_gzip_object(cfg: &OssConfig, key: &str, body: Vec<u8>) -> Resul
     }
 }
 
+/// 移动端图片同步使用的 OSS 图片处理参数：等比缩到宽 1200 以内，转 WebP 并压到约原图 10%~20% 体积。
+fn image_process_for_key(key: &str) -> Option<&'static str> {
+    let ext = key.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    match ext.as_str() {
+        // GIF 保留原图动画；SVG/ICO 不交给位图处理
+        "gif" | "svg" | "ico" => None,
+        _ => Some("image/resize,w_1200/quality,q_60/format,webp"),
+    }
+}
+
+fn encoded_oss_key(key: &str) -> String {
+    key.split('/')
+        .map(|seg| urlencoding::encode(seg).into_owned())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+/// 生成长期有效的同名图片预签名 URL（V1 签名，支持 x-oss-process 图片处理）。
+fn presigned_image_url(cfg: &OssConfig, full_key: &str, process: Option<&str>) -> String {
+    const EXPIRES: i64 = 4102444800; // 2100-01-01，固定值保证媒体 HTML 稳定可比较
+    let resource = match process {
+        Some(p) => format!("/{}/{}?x-oss-process={}", cfg.bucket, full_key, p),
+        None => format!("/{}/{}", cfg.bucket, full_key),
+    };
+    let sig = sign(&cfg.access_key_secret, &format!("GET\n\n\n{}\n{}", EXPIRES, resource));
+    let base = object_url(cfg, "");
+    let mut query = String::new();
+    if let Some(p) = process {
+        query.push_str("x-oss-process=");
+        query.push_str(p);
+        query.push('&');
+    }
+    format!(
+        "{}{}?{}OSSAccessKeyId={}&Expires={}&Signature={}",
+        base,
+        encoded_oss_key(full_key),
+        query,
+        urlencoding::encode(&cfg.access_key_id),
+        EXPIRES,
+        urlencoding::encode(&sig)
+    )
+}
+
+/// 上传原始图片字节（不做 gzip；Content-Type 与 Cache-Control 便于 WebView 长缓存）。
+async fn put_image_object(cfg: &OssConfig, key: &str, body: Vec<u8>, content_type: &str) -> Result<(), String> {
+    let date = chrono::Utc::now()
+        .format("%a, %d %b %Y %H:%M:%S GMT")
+        .to_string();
+    let resource = format!("/{}/{}", cfg.bucket, key);
+    let to_sign = format!("PUT\n\n{}\n{}\n{}", content_type, date, resource);
+    let signature = sign(&cfg.access_key_secret, &to_sign);
+    let base = object_url(cfg, "");
+    let url = format!("{}{}", base, encoded_oss_key(key));
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(120))
+        .build()
+        .map_err(|e| format!("创建 HTTP 客户端失败: {e}"))?;
+    let resp = client
+        .put(&url)
+        .body(body)
+        .header("Date", date)
+        .header("Content-Type", content_type)
+        .header("Cache-Control", "public, max-age=31536000, immutable")
+        .header("Authorization", format!("OSS {}:{}", cfg.access_key_id, signature))
+        .header("Connection", "close")
+        .send()
+        .await
+        .map_err(|e| format!("上传图片到 OSS 失败: {e}"))?;
+    let status = resp.status().as_u16();
+    if (200..300).contains(&status) {
+        Ok(())
+    } else {
+        let body = resp.text().await.unwrap_or_default();
+        Err(format!("OSS 上传图片 {} 返回 {status}: {}", key, body.chars().take(300).collect::<String>()))
+    }
+}
+
+fn is_image_asset_path(path: &Path) -> bool {
+    let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("").to_ascii_lowercase();
+    matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "avif" | "ico" | "svg")
+}
+
+/// 扫描当前快照引用的本地图片：按原文件名上传到 OSS 的 media-images/ 目录，并返回
+/// “文档里的 asset:// 原始 src → 带 OSS 图片压缩参数的签名 URL”映射。
+/// 已经上传过的同名对象不重复上传；超过 20MB 的图片由内联阶段过滤。
+pub(crate) async fn prepare_oss_images(
+    cfg: &OssConfig,
+    snap: &crate::sync_v2::Snapshot,
+    data_dir: &Path,
+    uploaded: &BTreeSet<String>,
+) -> Result<(HashMap<String, String>, Vec<String>, u64), String> {
+    let prefix = cfg.sync_prefix();
+    let mut src_to_key: Vec<(String, String)> = Vec::new();
+    let mut wanted: HashMap<String, PathBuf> = HashMap::new();
+    let mut seen_src: BTreeSet<String> = BTreeSet::new();
+
+    for srcs in snap.media_srcs_by_doc.values() {
+        for src in srcs {
+            let raw_path = match src.strip_prefix("asset://localhost/") {
+                Some(p) => p.to_string(),
+                None => continue,
+            };
+            let Some(path) = crate::sync_server::resolve_asset_path(&raw_path, data_dir) else { continue; };
+            if !is_image_asset_path(&path) { continue; }
+            match std::fs::metadata(&path) {
+                Ok(meta) if meta.len() <= crate::sync_server::MAX_SYNC_ASSET_BYTES => {}
+                _ => continue,
+            }
+            let fname = match path.file_name().and_then(|s| s.to_str()) {
+                Some(n) if !n.is_empty() => n.replace(['/', '\\', '\0'], "_"),
+                _ => continue,
+            };
+            let key = format!("media-images/{}", fname);
+            if seen_src.insert(raw_path.clone()) {
+                src_to_key.push((raw_path.clone(), key.clone()));
+            }
+            wanted.entry(key).or_insert(path);
+        }
+    }
+
+    let todo: Vec<(String, PathBuf)> = wanted
+        .iter()
+        .filter(|(k, _)| !uploaded.contains(*k))
+        .map(|(k, p)| (k.clone(), p.clone()))
+        .collect();
+
+    let mut new_keys: Vec<String> = Vec::new();
+    let mut new_image_bytes: u64 = 0;
+    if !todo.is_empty() {
+        use futures::stream::{self, StreamExt};
+        let results: Vec<Result<(String, u64), String>> = stream::iter(todo.into_iter().map(|(key, path)| async move {
+            let bytes = std::fs::read(&path).map_err(|e| format!("读取本地图片 {} 失败: {e}", path.display()))?;
+            let len = bytes.len() as u64;
+            let content_type = crate::sync_server::mime_for_path(&path);
+            let full_key = format!("{}{}", cfg.sync_prefix(), key);
+            put_image_object(cfg, &full_key, bytes, content_type).await?;
+            Ok((key, len))
+        }))
+        .buffer_unordered(6)
+        .collect()
+        .await;
+        for r in results {
+            let (key, len) = r?;
+            new_keys.push(key);
+            new_image_bytes += len;
+        }
+        new_keys.sort();
+        new_keys.dedup();
+    }
+
+    let mut urls: HashMap<String, String> = HashMap::new();
+    for (src, key) in src_to_key {
+        let full_key = format!("{}{}", prefix, key);
+        let process = image_process_for_key(&key);
+        urls.insert(src, presigned_image_url(cfg, &full_key, process));
+    }
+    let _ = prefix;
+    Ok((urls, new_keys, new_image_bytes))
+}
+
 pub async fn get_object(cfg: &OssConfig, key: &str) -> Result<Option<Vec<u8>>, String> {
     let (status, body) = request_object(cfg, "GET", key, None, "", 60).await?;
     if status == 200 { Ok(Some(body)) }
@@ -240,13 +400,21 @@ pub struct OssSyncState {
     pub media_keys: Vec<String>,
     #[serde(default, rename = "mediaVersion")]
     pub media_version: u32,
+    /// 已上传到 OSS 的同名图片对象键（相对 sync 前缀），避免重复上传
+    #[serde(default, rename = "imageKeys")]
+    pub image_keys: Vec<String>,
     #[serde(default)]
     pub packs: Vec<SyncPackRef>,
     #[serde(default, rename = "lastUploadAt")]
     pub last_upload_at: i64,
     #[serde(default, rename = "lastError")]
     pub last_error: String,
+    /// 联系人强制重发版本：升级后首次上传把全部联系人放进增量包，让手机端用电脑端名单覆盖本地旧/示例联系人
+    #[serde(default, rename = "contactsResyncVersion")]
+    pub contacts_resync_version: u32,
 }
+
+const CONTACTS_RESYNC_VERSION: u32 = 1;
 
 pub fn state_path(data_dir: &Path) -> PathBuf {
     data_dir.join("oss-sync-state.json")
@@ -273,6 +441,37 @@ fn new_epoch() -> String {
         .map(|d| d.subsec_nanos())
         .unwrap_or(0);
     format!("{:x}-{:x}-{:x}", ms, nanos, std::process::id())
+}
+
+/// 统计一次 OSS 上传实际写入的文件数与字节数，供同步日志展示。
+#[derive(Default, Clone)]
+struct UploadTally {
+    files: u64,
+    bytes: u64,
+    breakdown: Vec<(String, u64, u64)>,
+}
+
+impl UploadTally {
+    fn add(&mut self, label: &str, files: u64, bytes: u64) {
+        if files == 0 {
+            return;
+        }
+        self.files += files;
+        self.bytes += bytes;
+        if let Some(item) = self.breakdown.iter_mut().find(|(l, _, _)| l == label) {
+            item.1 += files;
+            item.2 += bytes;
+        } else {
+            self.breakdown.push((label.to_string(), files, bytes));
+        }
+    }
+
+    fn breakdown_json(&self) -> Vec<Value> {
+        self.breakdown
+            .iter()
+            .map(|(label, files, bytes)| json!({"label": label, "files": files, "bytes": bytes}))
+            .collect()
+    }
 }
 
 /// 把当前数据库快照增量上传到 OSS。
@@ -328,18 +527,38 @@ pub async fn upload_sync(
         st.snapshot_key = String::new();
         st.packs = Vec::new();
         st.media_keys = Vec::new();
+        // 更换存储位置/重开写端后必须重新确认同名图片对象
+        st.image_keys = Vec::new();
     }
 
-    // 媒体对象版本 2：修复 inline_assets 含空格路径截断后的历史媒体 HTML 需要全量重建一次
-    let refresh_all_media = st.media_version < 2;
-    let pack = crate::sync_v2::build_pack_against_manifest_opts(snap, data_dir, &st.manifest, refresh_all_media);
+    // 媒体对象版本 3：图片改为 OSS 同名文件 + 图片处理压缩（不再整包 base64 内联），历史媒体 HTML 全量重建一次
+    let refresh_all_media = st.media_version < 3;
+    let uploaded_images: BTreeSet<String> = st.image_keys.iter().cloned().collect();
+    let (image_urls, new_image_keys, new_image_bytes) = prepare_oss_images(cfg, snap, data_dir, &uploaded_images).await?;
+    let mut tally = UploadTally::default();
+    tally.add("图片", new_image_keys.len() as u64, new_image_bytes);
+    let force_contacts = st.contacts_resync_version < CONTACTS_RESYNC_VERSION;
+    let pack = crate::sync_v2::build_pack_against_manifest_with_images_force(
+        snap,
+        data_dir,
+        &st.manifest,
+        refresh_all_media,
+        &image_urls,
+        force_contacts,
+    );
     let current_manifest = pack.new_manifest.clone();
 
     // 无变化且远端指针正常：不上传新包
     if st.seq > 0 && pack.changes.is_empty() && pack.deleted.is_empty() && pack.media_objects.is_empty() {
         st.last_error.clear();
         st.last_upload_at = chrono::Utc::now().timestamp_millis();
-        if refresh_all_media { st.media_version = 2; }
+        if force_contacts { st.contacts_resync_version = CONTACTS_RESYNC_VERSION; }
+        if refresh_all_media { st.media_version = 3; }
+        if !new_image_keys.is_empty() {
+            let mut keys: BTreeSet<String> = st.image_keys.iter().cloned().collect();
+            keys.extend(new_image_keys.iter().cloned());
+            st.image_keys = keys.into_iter().collect();
+        }
         let _ = save_sync_state(data_dir, &st);
         return Ok(json!({
             "ok": true,
@@ -348,6 +567,9 @@ pub async fn upload_sync(
             "seq": st.seq,
             "writerEpoch": st.writer_epoch,
             "entities": current_manifest.len(),
+            "uploadedFiles": tally.files,
+            "uploadedBytes": tally.bytes,
+            "uploadBreakdown": tally.breakdown_json(),
             "lastUploadAt": st.last_upload_at
         }));
     }
@@ -358,7 +580,9 @@ pub async fn upload_sync(
     // 1. 先上传增量媒体对象（图片完整 HTML，gzip JSON）
     for (key, bytes) in &pack.media_objects {
         let full_key = format!("{}{}", prefix, key);
+        let len = bytes.len() as u64;
         put_gzip_object(cfg, &full_key, bytes.clone()).await?;
+        tally.add("媒体对象", 1, len);
         media_set.insert(key.clone());
     }
 
@@ -376,7 +600,9 @@ pub async fn upload_sync(
     let pack_gz = crate::sync_v2::gzip_json(&pack_body)?;
     let pack_hash = crate::sync_v2::sha256_hex(&pack_gz);
     let pack_key = format!("packs/{:06}-{}.json.gz", new_seq, &pack_hash[..12]);
+    let pack_len = pack_gz.len() as u64;
     put_gzip_object(cfg, &format!("{}{}", prefix, pack_key), pack_gz).await?;
+    tally.add("增量包", 1, pack_len);
 
     // 3. 按需上传全量快照（首次/重置，或每 30 个包）
     let need_snapshot = reset || st.snapshot_seq == 0 || new_seq.saturating_sub(st.snapshot_seq) >= 30;
@@ -384,10 +610,12 @@ pub async fn upload_sync(
     let mut snapshot_key = st.snapshot_key.clone();
     if need_snapshot {
         let (snap_changes, snap_media_objects, snap_media_keys) =
-            crate::sync_v2::build_full_snapshot_changes(snap, data_dir);
+            crate::sync_v2::build_full_snapshot_changes_with_images(snap, data_dir, &image_urls);
         for (key, bytes) in snap_media_objects {
             if !media_set.contains(&key) {
+                let len = bytes.len() as u64;
                 put_gzip_object(cfg, &format!("{}{}", prefix, key), bytes).await?;
+                tally.add("媒体对象", 1, len);
                 media_set.insert(key.clone());
             }
         }
@@ -403,8 +631,36 @@ pub async fn upload_sync(
         });
         let snap_gz = crate::sync_v2::gzip_json(&snap_body)?;
         snapshot_key = format!("snapshots/{:06}-{}.json.gz", new_seq, &crate::sync_v2::sha256_hex(&snap_gz)[..12]);
+        let snap_len = snap_gz.len() as u64;
         put_gzip_object(cfg, &format!("{}{}", prefix, snapshot_key), snap_gz).await?;
+        tally.add("全量快照", 1, snap_len);
         snapshot_seq = new_seq;
+    }
+
+    // 3.5 上传知识库归属元信息（轻量 JSON，供旧手机端一次性修复知识库与文档/文件夹归属，不拉完整快照）
+    {
+        let mut kb_changes: Vec<Value> = Vec::new();
+        for (_, e) in snap.entities.iter() {
+            if matches!(e.etype.as_str(), "kb" | "folder" | "doc_meta" | "kb_layout") {
+                kb_changes.push(json!({
+                    "type": e.etype,
+                    "id": e.id,
+                    "data": e.value,
+                    "hash": e.hash
+                }));
+            }
+        }
+        let kb_body = json!({
+            "protocol": 2,
+            "seq": new_seq,
+            "writerEpoch": st.writer_epoch,
+            "createdAt": created_at,
+            "changes": kb_changes
+        });
+        let kb_gz = crate::sync_v2::gzip_json(&kb_body)?;
+        let kb_len = kb_gz.len() as u64;
+        put_gzip_object(cfg, &format!("{}kb-meta.json", prefix), kb_gz).await?;
+        tally.add("知识库索引", 1, kb_len);
     }
 
     // 4. 更新当前指针（最后上传，保证手机不会读到缺包的版本）
@@ -427,7 +683,9 @@ pub async fn upload_sync(
         "writer": "cloudcat-desktop"
     });
     let current_gz = crate::sync_v2::gzip_json(&current_body)?;
+    let current_len = current_gz.len() as u64;
     put_gzip_object(cfg, &current_key, current_gz).await?;
+    tally.add("当前指针", 1, current_len);
 
     // 5. 成功后才更新本地同步状态
     st.protocol = 2;
@@ -436,7 +694,11 @@ pub async fn upload_sync(
     st.snapshot_seq = snapshot_seq;
     st.snapshot_key = snapshot_key;
     st.media_keys = media_keys;
-    st.media_version = 2;
+    let mut img_keys: BTreeSet<String> = st.image_keys.iter().cloned().collect();
+    img_keys.extend(new_image_keys);
+    st.image_keys = img_keys.into_iter().collect();
+    st.media_version = 3;
+    if force_contacts { st.contacts_resync_version = CONTACTS_RESYNC_VERSION; }
     st.last_upload_at = created_at;
     st.last_error.clear();
     save_sync_state(data_dir, &st)?;
@@ -452,6 +714,9 @@ pub async fn upload_sync(
         "snapshotSeq": st.snapshot_seq,
         "snapshotUploaded": need_snapshot,
         "resetReason": reset_reason,
+        "uploadedFiles": tally.files,
+        "uploadedBytes": tally.bytes,
+        "uploadBreakdown": tally.breakdown_json(),
         "lastUploadAt": st.last_upload_at
     }))
 }
@@ -509,5 +774,30 @@ pub async fn check_sync_target(cfg: &OssConfig, data_dir: &Path) -> Result<Value
             "localSeq": local.seq,
             "aligned": false
         }))
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::UploadTally;
+
+    #[test]
+    fn upload_tally_counts_files_bytes_and_merges_labels() {
+        let mut t = UploadTally::default();
+        t.add("图片", 2, 3000);
+        t.add("媒体对象", 1, 500);
+        t.add("媒体对象", 2, 700);
+        t.add("增量包", 0, 0);
+        assert_eq!(t.files, 5);
+        assert_eq!(t.bytes, 4200);
+        let j = t.breakdown_json();
+        assert_eq!(j.len(), 2);
+        assert_eq!(j[0]["label"], "图片");
+        assert_eq!(j[0]["files"], 2);
+        assert_eq!(j[0]["bytes"], 3000);
+        assert_eq!(j[1]["label"], "媒体对象");
+        assert_eq!(j[1]["files"], 3);
+        assert_eq!(j[1]["bytes"], 1200);
     }
 }

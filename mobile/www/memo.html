@@ -833,9 +833,11 @@ var MOD = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent
 var isEmbed = false;
 /* 关联文档索引：宿主可调用 MemoModule.setDocs([{name,path}]) 注入真实文档 */
 var docIndex = [
-  { name: '欢迎使用 · 云猫笔记', path: '入门指南' },
-  { name: '编辑器能力清单', path: '入门指南' },
-  { name: '示例 · 会议纪要', path: '示例资料' }
+  { name: '司机成本票优化点', path: '工作 / 需求' },
+  { name: '2026-12-W3', path: '工作 / 周报' },
+  { name: '2026-12-W2', path: '工作 / 周报' },
+  { name: '26年总结和27年规划', path: '工作 / 知识库' },
+  { name: '知识库', path: '工作 / 知识库' }
 ];
 var isMac = MOD === '⌘';
 
@@ -921,26 +923,34 @@ function seedMemos(){
   var now = Date.now(), H = 3600 * 1000, D = 24 * H;
   var items = [
     {
-      content: '把「小记」当作临时收件箱：先记下来，再慢慢整理成笔记。\n#示例 #记录方法',
+      content: '把「小记」的输入框重新想了一遍：\n- 打开就能写，不选分类\n- 标签在发布时自动长出来\n- 写完马上看见，形成正反馈\n#产品思考 #小记',
       createdAt: now - 42 * 60 * 1000,
       pinned: true
     },
     {
-      content: '读书卡片可以这样写：\n- 一句话结论\n- 自己的例子\n- 可以立刻用上的一步\n#示例 #读书',
+      content: '司机成本票的优化点：\n- 发票 OCR 自动校验抬头 / 税号\n- 行程与票据自动匹配，减少人工核对\n- 月底生成差异清单，直接推给财务\n#需求 #成本票',
       createdAt: now - 3 * H
     },
     {
-      content: '待办拆小一点更容易开始：\n- [ ] 明确下一步动作\n- [ ] 定一个开始时间\n#示例 #效率',
+      content: '待办：\n- [ ] 和财务确认成本票口径\n- [x] 重做小记的输入框\n- [ ] 知识库目录收敛到 3 层\n\n#待办',
       createdAt: now - 26 * H
     },
     {
-      content: '今天值得记住的一句话：持续记录，比偶尔写得很长更重要。\n#示例 #灵感',
+      content: '周报里的「本周思考」总是写得很干。\n试试换成一个判断 + 一个反例 + 下周的验证动作。\n#周报 #写作',
+      createdAt: now - 29 * H
+    },
+    {
+      content: '读到一句话：笔记的价值 = **被再次使用**的次数，而不是记录的字数。\n#阅读 #摘录',
       createdAt: now - 2 * D - 3 * H
+    },
+    {
+      content: '26 年总结先别急着写成绩，先把「今年做错的三个判断」列出来。\n#复盘 #26年总结',
+      createdAt: now - 4 * D - 2 * H
     }
   ];
   return items.map(function(item, i){
     return sanitizeMemo({
-      id: 'sample_memo_' + (i + 1),
+      id: 'seed-' + i,
       content: item.content,
       pinned: !!item.pinned,
       createdAt: item.createdAt,

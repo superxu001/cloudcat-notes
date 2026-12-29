@@ -19,14 +19,14 @@
 ## 打包
 
 ```bash
-# macOS → release/v1.2.0/云猫笔记-v1.2.0-macOS-arm64.dmg 和 .app.zip
+# macOS → release/v1.3.0/云猫笔记-v1.3.0-macOS-arm64.dmg 和 .app.zip
 bash scripts/build-mac.sh
 
-# Android → release/v1.2.0/云猫笔记-Android-v1.2.0.apk
+# Android → release/v1.3.0/云猫笔记-Android-v1.3.0.apk
 bash scripts/build-android.sh          # 直接用现成 mobile/www
 bash scripts/build-android.sh --sync   # 先由 desktop/dist 同步 mobile/www 再打包
 
-# Windows（交叉编译）→ release/v1.2.0/云猫笔记-v1.2.0-windows-x64-setup.exe 和 -portable.exe
+# Windows（交叉编译）→ release/v1.3.0/云猫笔记-v1.3.0-windows-x64-setup.exe 和 -portable.exe
 bash scripts/build-windows.sh
 ```
 

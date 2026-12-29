@@ -11,8 +11,8 @@ android {
         applicationId 'com.yunmao.notes.mobile'
         minSdk 26
         targetSdk 37
-        versionCode 10200
-        versionName 'v1.2.0'
+        versionCode 10300
+        versionName 'v1.3.0'
     }
 
     // 直接打包 mobile/www，避免复制一份 Web 产物

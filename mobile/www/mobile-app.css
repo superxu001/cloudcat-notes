@@ -2,7 +2,7 @@
    只在主应用 index.html 中加载，前缀 html.m-app 避免影响 iframe 子模块。 */
 
 html.m-app{
-  --m-top: 52px;
+  --m-top: 46px;
   --m-safe-b: env(safe-area-inset-bottom, 0px);
   --m-safe-t: env(safe-area-inset-top, 0px);
   height: 100%;
@@ -63,8 +63,10 @@ html.m-app .collapse-strip{display: none !important;}
   -webkit-tap-highlight-color: transparent;
 }
 html.m-app.m-drawer-open #mScrim,
-html.m-app.m-outline-open #mScrim{opacity: 1; pointer-events: auto;}
-html.m-app.m-outline-open #mScrim{z-index: 105;}
+html.m-app.m-outline-open #mScrim,
+html.m-app.m-tag-panel-open #mScrim{opacity: 1; pointer-events: auto;}
+html.m-app.m-outline-open #mScrim,
+html.m-app.m-tag-panel-open #mScrim{z-index: 105;}
 
 html.m-app .sb-head{padding: 12px 14px 8px;}
 html.m-app .account{min-height: 46px; padding: 8px 8px; border-radius: 10px;}
@@ -75,7 +77,7 @@ html.m-app .sb-search input{height: 42px; font-size: 15px; border-radius: 10px; 
 html.m-app .sb-tools .sb-search svg{left: 11px; width: 16px; height: 16px;}
 html.m-app .sb-add{width: 42px; height: 42px; border-radius: 10px;}
 html.m-app .sb-add svg{width: 19px; height: 19px;}
-html.m-app .sb-nav{padding: 0 8px 6px; gap: 2px; overflow-y: auto; flex: 0 0 auto; max-height: 46vh;}
+html.m-app .sb-nav{padding: 0 8px 6px; gap: 2px; overflow-y: auto; flex: 0 0 auto; max-height: 60vh;}
 html.m-app .nav-group{margin-bottom: 4px;}
 html.m-app .nav-group-hd{height: 32px; padding: 0 10px; font-size: 12.5px;}
 html.m-app .nav-group-hd .ng-toggle{opacity: 1; width: 32px; height: 32px; margin-right: -6px;}
@@ -244,6 +246,32 @@ html.m-app .outline a.h3{padding-left: 32px; font-size: 14px;}
 html.m-app .outline a.h4, html.m-app .outline a.h5, html.m-app .outline a.h6{padding-left: 42px; font-size: 14px;}
 html.m-app .outline .o-empty{padding: 16px 10px; font-size: 13.5px;}
 
+/* ---------- 标签右侧面板：展示全部标签与对应文档数量 ---------- */
+html.m-app .tag-panel{
+  display: block; position: fixed; top: 0; right: 0; bottom: 0; left: auto;
+  width: min(86vw, 340px); z-index: 110;
+  padding: calc(14px + var(--m-safe-t)) 12px calc(20px + var(--m-safe-b));
+  transform: translateX(105%); transition: transform .22s cubic-bezier(.2, .75, .25, 1);
+  background: var(--bg); border-left: 1px solid var(--line);
+  box-shadow: -10px 0 36px rgba(15, 23, 42, .18);
+  visibility: hidden;
+}
+html.m-app .tag-panel.show{transform: none; visibility: visible;}
+html.m-app .main.tag-panel-open .doc-wrap{margin-right: 0 !important;}
+html.m-app .tag-panel .tp-title{font-size: 15px; min-height: 40px; margin: 0 2px 12px; gap: 8px;}
+html.m-app .tag-panel .tp-title svg.tp-ico{width: 17px; height: 17px;}
+html.m-app .tag-panel .tp-count{font-size: 12px;}
+html.m-app .tag-panel .tp-close{
+  width: 40px; height: 40px; flex: 0 0 40px; margin-right: -8px; border-radius: 10px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+html.m-app .tag-panel .tp-close svg{width: 18px; height: 18px;}
+html.m-app .tag-panel .tp-list{gap: 4px;}
+html.m-app .tag-panel .tag-item{min-height: 46px; padding: 10px 12px; gap: 10px; font-size: 15px; border-radius: 10px;}
+html.m-app .tag-panel .tag-item .tdot{width: 8px; height: 8px;}
+html.m-app .tag-panel .tag-item .tcount{font-size: 12px; padding: 2px 8px; min-width: 24px;}
+html.m-app .tag-panel .tp-empty{padding: 18px 8px; font-size: 14px;}
+
 /* ---------- 历史版本抽屉 / 版本预览：全屏 ---------- */
 html.m-app .drawer{
   position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: 100%;
@@ -400,6 +428,10 @@ html.m-app .ctx-key{display: none;}
 html.m-app .ctx-arrow{font-size: 18px;}
 html.m-app .ctx-sep{margin: 5px 8px;}
 html.m-app .ctx-menu.ctx-sub{z-index: 340 !important;}
+/* 触屏长按操作面板：不保留悬停高亮，避免手指下方选项看起来已被默认选中；只用按下态反馈 */
+html.m-app .ctx-item:hover{background: transparent !important;color: inherit;}
+html.m-app .ctx-item.danger:hover{color: var(--danger);}
+html.m-app .ctx-item:active{background: var(--bg-hover) !important;}
 
 /* 斜杠菜单 / 块菜单 → 底部面板 */
 html.m-app .slash{
@@ -761,3 +793,198 @@ html.m-app.m-screen-contacts .contacts-page{padding-bottom: 0;}
 .m-more-ico .tb-cut{fill: var(--bg); stroke: currentColor; stroke-width: 1.75;}
 html[data-theme="dark"] .m-bt-ico .tb-cut{fill: #26282c;}
 html[data-theme="dark"] .m-more-ico .tb-cut{fill: #24262b;}
+
+/* ================= 知识库（移动端原生页面） ================= */
+#mKbPage{display:none;}
+html.m-app.m-screen-notes.m-kb-view #mNotesHome{display:none !important;}
+html.m-app.m-screen-notes.m-kb-view #mKbPage{
+  display:flex; flex-direction:column; flex:1 1 auto; min-height:0; width:100%;
+  overflow-y:auto; -webkit-overflow-scrolling:touch;
+  background:var(--m-home-bg);
+  padding:0 14px calc(28px + var(--m-safe-b));
+  box-sizing:border-box; overscroll-behavior:contain;
+}
+html.m-app.m-kb-view #mFab{display:none !important;}
+
+.m-kb-topline{display:flex;align-items:center;justify-content:space-between;flex:0 0 auto;height:42px;margin:0 0 4px;}
+.m-kb-back,.m-kb-top-act{
+  display:inline-flex;align-items:center;gap:3px;height:36px;padding:0 9px;
+  border:0;border-radius:10px;background:transparent;color:var(--text-2);
+  font:inherit;font-size:13.5px;font-weight:500;-webkit-tap-highlight-color:transparent;
+}
+.m-kb-back{margin-left:-7px;}
+.m-kb-back svg,.m-kb-top-act svg{width:18px;height:18px;flex:0 0 auto;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;}
+.m-kb-top-act svg{width:16px;height:16px;}
+.m-kb-back:active,.m-kb-top-act:active{background:var(--bg-hover);}
+
+.m-kb-hero{
+  flex:0 0 auto;padding:16px;border-radius:20px;background:var(--m-card-bg);
+  box-shadow:0 1px 2px rgba(15,23,42,.04),0 0 0 1px var(--m-card-line);
+}
+.m-kb-hero-head{display:flex;align-items:flex-start;gap:12px;}
+.m-kb-hero-ico{
+  width:46px;height:46px;flex:0 0 auto;border-radius:14px;
+  display:inline-flex;align-items:center;justify-content:center;
+  background:var(--brand);color:#fff;box-shadow:0 4px 12px rgba(var(--brand-rgb),.26);
+}
+.m-kb-hero-ico svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+.m-kb-hero-info{flex:1 1 auto;min-width:0;}
+.m-kb-hero-name{display:flex;align-items:center;gap:6px;font-size:19px;font-weight:700;line-height:1.25;color:var(--text);word-break:break-word;}
+.m-kb-tag{
+  flex:0 0 auto;font-style:normal;font-size:10.5px;font-weight:600;line-height:1.4;
+  padding:2px 6px;border-radius:5px;color:var(--brand-dark);background:var(--brand-soft);
+}
+.m-kb-hero-desc{
+  margin-top:4px;font-size:13px;line-height:1.45;color:var(--text-3);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+.m-kb-hero-meta{display:flex;align-items:center;flex-wrap:wrap;gap:5px 9px;margin-top:12px;font-size:12.5px;color:var(--text-3);line-height:1.4;}
+.m-kb-hero-meta b{color:var(--text);font-weight:650;font-variant-numeric:tabular-nums;}
+.m-kb-hero-meta i{width:3px;height:3px;border-radius:50%;background:var(--text-4);opacity:.7;}
+.m-kb-hero-acts{display:flex;gap:8px;margin-top:14px;}
+.m-kb-btn{
+  flex:1 1 0;min-width:0;min-height:42px;padding:0 12px;border-radius:12px;
+  border:1px solid var(--line);background:var(--bg);color:var(--text);
+  font:inherit;font-size:14px;font-weight:600;white-space:nowrap;
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  -webkit-tap-highlight-color:transparent;
+}
+.m-kb-btn svg{width:17px;height:17px;flex:0 0 auto;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+.m-kb-btn.primary{background:var(--brand);border-color:transparent;color:#fff;box-shadow:0 2px 8px rgba(var(--brand-rgb),.25);}
+.m-kb-btn:active{transform:scale(.985);opacity:.92;}
+
+.m-kb-sec{margin-top:18px;flex:0 0 auto;}
+.m-kb-sec-hd{display:flex;align-items:baseline;justify-content:space-between;padding:0 4px 8px;}
+.m-kb-sec-hd b{font-size:14px;font-weight:650;color:var(--text);}
+.m-kb-sec-hd span{font-size:12px;color:var(--text-3);}
+.m-kb-list{
+  border-radius:18px;overflow:hidden;background:var(--m-card-bg);
+  box-shadow:0 1px 2px rgba(15,23,42,.04),0 0 0 1px var(--m-card-line);
+}
+.m-kb-row{
+  position:relative;width:100%;display:flex;align-items:center;gap:9px;
+  min-height:52px;padding:8px 10px 8px 12px;border:0;background:transparent;
+  color:var(--text);font:inherit;text-align:left;box-sizing:border-box;
+  -webkit-tap-highlight-color:transparent;
+}
+.m-kb-row + .m-kb-row::before{content:"";position:absolute;left:12px;right:0;top:0;height:1px;background:var(--line-2);}
+.m-kb-row:active{background:var(--bg-hover);}
+.m-kb-row-chev{
+  width:16px;height:16px;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
+  color:var(--text-3);transition:transform .15s ease;
+}
+.m-kb-row-chev svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+.m-kb-row.folder.open .m-kb-row-chev{transform:rotate(90deg);}
+.m-kb-row-ic{
+  width:30px;height:30px;flex:0 0 auto;border-radius:9px;
+  display:inline-flex;align-items:center;justify-content:center;
+  background:var(--bg-soft);color:var(--text-2);
+}
+.m-kb-row-ic svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+.m-kb-row-ic.folder{background:rgba(var(--brand-rgb),.09);color:var(--brand-dark);}
+.m-kb-row-ic.mind{background:rgba(124,92,214,.11);color:#7c5cd6;}
+.m-kb-row-ic.board{background:rgba(208,138,36,.13);color:#d08a24;}
+.m-kb-row-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px;}
+.m-kb-row-name{
+  font-size:14.5px;font-weight:520;line-height:1.4;color:var(--text);
+  display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;
+}
+.m-kb-row.folder .m-kb-row-name{font-weight:600;}
+.m-kb-row-sub{font-size:11.5px;line-height:1.35;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.m-kb-row-count{flex:0 0 auto;font-size:11.5px;color:var(--text-3);padding:2px 7px;border-radius:999px;background:var(--bg-soft);font-variant-numeric:tabular-nums;}
+.m-kb-row-star{width:14px;height:14px;flex:0 0 auto;color:#e3a41d;display:inline-flex;align-items:center;justify-content:center;}
+.m-kb-row-star svg{width:14px;height:14px;}
+.m-kb-row-arrow{width:16px;height:16px;flex:0 0 auto;opacity:.5;display:inline-flex;align-items:center;justify-content:center;color:var(--text-3);}
+.m-kb-row-arrow svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+.m-kb-empty{padding:30px 16px;text-align:center;font-size:13.5px;color:var(--text-2);line-height:1.7;}
+.m-kb-empty span{font-size:12px;color:var(--text-3);}
+
+.m-kb-hub-sum{display:flex;align-items:center;gap:8px;flex:0 0 auto;padding:2px 4px 12px;font-size:13px;color:var(--text-3);}
+.m-kb-hub-sum b{color:var(--text);font-weight:650;font-variant-numeric:tabular-nums;}
+.m-kb-hub-sum i{width:3px;height:3px;border-radius:50%;background:var(--text-4);opacity:.7;}
+.m-kb-hub-new{flex:0 0 auto;width:100%;min-height:44px;margin-bottom:14px;}
+.m-kb-hub-list{display:flex;flex-direction:column;gap:10px;flex:0 0 auto;}
+.m-kb-hub-card{
+  position:relative;display:flex;align-items:flex-start;gap:12px;
+  padding:14px 6px 14px 14px;border-radius:18px;background:var(--m-card-bg);
+  box-shadow:0 1px 2px rgba(15,23,42,.04),0 0 0 1px var(--m-card-line);
+  cursor:pointer;-webkit-tap-highlight-color:transparent;
+}
+.m-kb-hub-card:active{background:var(--bg-hover);}
+.m-kb-hub-ico{
+  width:44px;height:44px;flex:0 0 auto;border-radius:13px;
+  display:inline-flex;align-items:center;justify-content:center;
+  background:rgba(var(--brand-rgb),.1);color:var(--brand-dark);
+}
+.m-kb-hub-ico svg{width:25px;height:25px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+.m-kb-hub-main{flex:1 1 auto;min-width:0;}
+.m-kb-hub-name{display:flex;align-items:center;gap:6px;font-size:16px;font-weight:650;line-height:1.3;color:var(--text);word-break:break-word;}
+.m-kb-hub-desc{
+  margin-top:3px;font-size:12.5px;line-height:1.4;color:var(--text-3);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+.m-kb-hub-meta{margin-top:7px;font-size:11.5px;line-height:1.4;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.m-kb-hub-more{
+  width:34px;height:34px;flex:0 0 auto;margin:-2px 0 0 0;padding:0;border:0;
+  border-radius:50%;background:transparent;color:var(--text-3);
+  display:inline-flex;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent;
+}
+.m-kb-hub-more svg{width:20px;height:20px;}
+.m-kb-hub-more:active{background:var(--bg-hover);}
+
+html[data-theme="dark"] .m-kb-hero,
+html[data-theme="dark"] .m-kb-list,
+html[data-theme="dark"] .m-kb-hub-card{background:#1c1d20;}
+html[data-theme="dark"] .m-kb-row-ic{background:#26282c;}
+html[data-theme="dark"] .m-kb-row-count{background:#26282c;}
+
+/* 设置 · 知识库管理页（手机卡片行） */
+html.m-app .m-set-sub-body .set-desc{display:none;}
+html.m-app .m-set-sub-body .kb-mgr{border:0;border-radius:0;margin:0;background:transparent;overflow:visible;gap:0;}
+html.m-app .m-set-sub-body .kb-mgr-row{
+  position:relative;align-items:center;gap:11px;padding:13px 0;border-radius:0;
+  -webkit-tap-highlight-color:transparent;
+}
+html.m-app .m-set-sub-body .kb-mgr-row + .kb-mgr-row{border-top:1px solid var(--line-2);}
+html.m-app .m-set-sub-body .kb-mgr-row:hover{background:transparent;}
+html.m-app .m-set-sub-body .kb-mgr-row:active{background:var(--bg-hover);}
+html.m-app .m-set-sub-body .kb-mgr-row .kb-ico{width:36px;height:36px;border-radius:11px;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;background:rgba(var(--brand-rgb),.1);color:var(--brand-dark);}
+html.m-app .m-set-sub-body .kb-mgr-row .kb-ico svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+html.m-app .m-set-sub-body .kb-mgr-main{flex:1;min-width:0;}
+html.m-app .m-set-sub-body .kb-mgr-name{gap:6px;font-size:15.5px;font-weight:600;line-height:1.35;color:var(--text);}
+html.m-app .m-set-sub-body .kb-mgr-desc{margin-top:2px;font-size:12.5px;line-height:1.45;color:var(--text-3);}
+html.m-app .m-set-sub-body .kb-mgr-meta{margin-top:2px;font-size:11.5px;line-height:1.4;color:var(--text-4);}
+html.m-app .m-set-sub-body .kb-mgr-go{font-size:0;gap:0;padding-left:2px;color:var(--text-4);}
+html.m-app .m-set-sub-body .kb-mgr-go::after{content:"";width:7px;height:7px;border-top:1.8px solid currentColor;border-right:1.8px solid currentColor;transform:rotate(45deg);border-radius:1px;display:block;}
+html.m-app .m-set-sub-body .kb-preset-tag{font-size:10.5px;line-height:17px;padding:0 5px;border-radius:5px;background:var(--bg-soft);border:1px solid var(--line-2);color:var(--text-3);}
+html.m-app .m-set-sub-body .m-kb-set-newrow{padding:10px 0 8px;gap:10px;}
+html.m-app .m-set-sub-body .m-kb-set-newrow .st{display:none;}
+html.m-app .m-set-sub-body #setNewKb{
+  display:block;width:100%;flex:1 1 auto;height:44px;padding:0 12px;border-radius:12px;border-color:transparent;
+  background:var(--brand);color:#fff;font-size:14.5px;font-weight:600;box-shadow:0 2px 8px rgba(var(--brand-rgb),.25);
+}
+html.m-app .m-set-sub-body #setNewKb:active{opacity:.9;}
+
+/* 新建 / 编辑知识库、移动目标选择：底部弹层在手机上的表单尺寸 */
+html.m-app .modal .kb-edit-top{margin:-6px 0 8px;}
+html.m-app .modal .kb-back{height:34px;padding:0 10px 0 4px;font-size:14px;color:var(--text-2);}
+html.m-app .modal .kb-edit-hd h3{font-size:20px !important;font-weight:700;line-height:1.3;padding-right:8px;}
+html.m-app .modal .kb-edit-count{font-size:11.5px;color:var(--text-3);white-space:nowrap;}
+html.m-app .modal .kb-edit-sub{margin:6px 0 14px !important;font-size:12.5px;line-height:1.55;color:var(--text-3);}
+html.m-app .modal .kb-field{margin-bottom:14px;}
+html.m-app .modal .kb-field label{font-size:13px;font-weight:550;color:var(--text-2);margin-bottom:6px;}
+html.m-app .modal .kb-field input[type=text]{height:46px;font-size:16px;border-radius:12px;padding:0 12px;margin-bottom:0;background:var(--bg-soft);border:1px solid var(--line);}
+html.m-app .modal .kb-field textarea{font-size:15px;line-height:1.55;border-radius:12px;padding:10px 12px;min-height:76px;background:var(--bg-soft);border:1px solid var(--line);}
+html.m-app .modal .kb-edit-acts{gap:10px;margin-top:16px;}
+html.m-app .modal .kb-edit-acts .mbtn{flex:1 1 0;min-height:46px;font-size:15px;border-radius:12px;}
+html.m-app .modal .kb-edit-note{font-size:12px;line-height:1.55;padding:10px 12px;border-radius:12px;background:var(--bg-soft);}
+html.m-app .modal .kb-danger-zone{margin-top:16px;padding-top:14px;gap:10px;align-items:center;}
+html.m-app .modal .kb-danger-zone .dz-txt{font-size:12px;line-height:1.5;}
+html.m-app .modal .kb-danger-zone .dz-txt b{font-size:13.5px;}
+html.m-app .modal .kb-del-link{height:38px;padding:0 12px;border:1px solid rgba(240,84,79,.3);border-radius:10px;font-size:13px;font-weight:600;flex:0 0 auto;}
+html.m-app .modal .folder-pick{gap:0;}
+html.m-app .modal .folder-pick .fp-kb-hd{margin:12px 0 2px;padding:6px 2px 4px;font-size:12.5px;}
+html.m-app .modal .folder-pick .fp-kb-hd:first-child{margin-top:1px;}
+html.m-app .modal .folder-pick .fp-kb-hd .kb-ico{width:22px;height:22px;}
+html.m-app .modal .folder-pick div{min-height:44px;display:flex;align-items:center;gap:8px;font-size:15px;border-radius:10px;padding-top:10px;padding-bottom:10px;}
+html.m-app .modal .folder-pick div[data-fid]{margin:1px 0;}

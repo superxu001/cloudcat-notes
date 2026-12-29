@@ -29,6 +29,8 @@ import android.os.VibratorManager;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Base64;
+import android.util.JsonReader;
+import android.util.JsonToken;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
@@ -36,8 +38,10 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -49,11 +53,14 @@ import android.widget.Toast;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
+import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.ConnectException;
 import java.net.HttpURLConnection;
@@ -69,8 +76,11 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipEntry;
@@ -355,6 +365,34 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
                 return handleUrl(Uri.parse(url));
             }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                Log.e(TAG, "WebView renderer gone, crash=" + (detail != null && detail.didCrash()));
+                if (view == null) return true;
+                if (view == mWebView) {
+                    // 页面渲染进程异常退出时不再让系统直接杀掉整个 App：销毁旧 WebView 后重建 Activity，
+                    // 页面重新从本地 SQLite 恢复，避免用户看到突然闪退回桌面。
+                    try { view.removeJavascriptInterface("AndroidHost"); } catch (Throwable ignored) {}
+                    try { view.stopLoading(); } catch (Throwable ignored) {}
+                    if (mRootView != null) {
+                        try { mRootView.removeView(view); } catch (Throwable ignored) {}
+                    }
+                    try { view.setWebChromeClient(null); } catch (Throwable ignored) {}
+                    try { view.setWebViewClient(null); } catch (Throwable ignored) {}
+                    try { view.destroy(); } catch (Throwable ignored) {}
+                    mWebView = null;
+                    if (!isFinishing() && !isDestroyed()) {
+                        try { recreate(); } catch (Throwable t) {
+                            Log.e(TAG, "recreate after renderer gone failed", t);
+                            finish();
+                        }
+                    }
+                    return true;
+                }
+                try { view.destroy(); } catch (Throwable ignored) {}
+                return true;
+            }
         });
 
         mWebView.setWebChromeClient(new WebChromeClient() {
@@ -571,7 +609,31 @@ public class MainActivity extends Activity {
         handleBackPress();
     }
 
+    private boolean isImeVisible() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                WindowInsets wi = getWindow().getDecorView().getRootWindowInsets();
+                return wi != null && wi.isVisible(WindowInsets.Type.ime());
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    private void hideIme() {
+        try {
+            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null && mWebView != null) {
+                imm.hideSoftInputFromWindow(mWebView.getWindowToken(), 0);
+            }
+        } catch (Throwable ignored) {}
+    }
+
     private void handleBackPress() {
+        // 正在改笔记名/正文时，返回键先收起软键盘，不能直接触发页面返回或退出 App
+        if (isImeVisible()) {
+            hideIme();
+            return;
+        }
         long now = SystemClock.uptimeMillis();
         if (mBackPending || now - mLastBackAt < 180) return;
         mLastBackAt = now;
@@ -597,6 +659,10 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         synchronized (mNotesDbLock) {
             if (mNotesDb != null) {
+                if (mNotesTx) {
+                    try { mNotesDb.endTransaction(); } catch (Exception ignored) {}
+                    mNotesTx = false;
+                }
                 try { mNotesDb.close(); } catch (Exception ignored) {}
                 mNotesDb = null;
             }
@@ -705,6 +771,23 @@ public class MainActivity extends Activity {
 
     private void initHotWebState() {
         try {
+            // 安装新 APK 后先清掉上一版遗留的热更新页面包，确保首次启动使用新 APK 内置页面与原生桥协议；
+            // 同一 APK 版本内后续下载的页面包仍按 current / previous 正常热切换。
+            try {
+                PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+                int code = Build.VERSION.SDK_INT >= 28 ? (int) pi.getLongVersionCode() : pi.versionCode;
+                android.content.SharedPreferences sp = getSharedPreferences("yunmao_shell", MODE_PRIVATE);
+                int last = sp.getInt("lastVersionCode", 0);
+                if (last != code) {
+                    if (last != 0 || hotWebCurrentDir().exists()) {
+                        deleteRecursive(hotWebRoot());
+                        Log.i(TAG, "app version changed " + last + " -> " + code + ", cleared old hot web bundle");
+                    }
+                    sp.edit().putInt("lastVersionCode", code).apply();
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "checkHotWebVersion failed", t);
+            }
             File current = hotWebCurrentDir();
             if (!new File(current, "index.html").isFile()) {
                 mHotWebDir = null;
@@ -1477,6 +1560,240 @@ public class MainActivity extends Activity {
                     });
                 }
             }, "yunmao-oss-get").start();
+        }
+
+        /* ---------- 同步 v2 内存安全传输：OSS 大响应分块回传 + 快照按清单差异筛选 ---------- */
+        private HttpURLConnection openOssGet(String endpoint, String bucket, String key, String ak, String sk, int timeoutMs) throws Exception {
+            String ep = endpoint == null ? "" : endpoint.trim();
+            if (ep.isEmpty()) throw new IllegalArgumentException("Endpoint 为空");
+            if (!ep.startsWith("http://") && !ep.startsWith("https://")) ep = "https://" + ep;
+            while (ep.endsWith("/")) ep = ep.substring(0, ep.length() - 1);
+            URL epUrl = new URL(ep);
+            String host = epUrl.getHost();
+            int port = epUrl.getPort();
+            String scheme = epUrl.getProtocol();
+            boolean pathStyle = "http".equalsIgnoreCase(scheme) || "localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host) || "::1".equals(host) || host.startsWith("10.") || host.startsWith("192.168.") || host.startsWith("172.");
+            String b = bucket == null ? "" : bucket.trim();
+            String k = key == null ? "" : key;
+            String encodedKey = encodeOssPath(k);
+            String portPart = port > 0 ? (":" + port) : "";
+            String fullUrl;
+            if (pathStyle) fullUrl = scheme + "://" + host + portPart + "/" + encodeOssPath(b) + "/" + encodedKey;
+            else fullUrl = scheme + "://" + b + "." + host + portPart + "/" + encodedKey;
+            URL u = new URL(fullUrl);
+            HttpURLConnection conn = (HttpURLConnection) u.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(Math.max(5000, Math.min(timeoutMs > 0 ? timeoutMs : 60000, 300000)));
+            conn.setUseCaches(false);
+            conn.setInstanceFollowRedirects(false);
+            conn.setRequestProperty("Accept-Encoding", "identity");
+            SimpleDateFormat df = new SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.US);
+            df.setTimeZone(TimeZone.getTimeZone("GMT"));
+            String date = df.format(new Date());
+            String resource = "/" + b + "/" + k;
+            String toSign = "GET\n\n\n" + date + "\n" + resource;
+            Mac mac = Mac.getInstance("HmacSHA1");
+            mac.init(new SecretKeySpec((sk == null ? "" : sk).getBytes(StandardCharsets.UTF_8), "HmacSHA1"));
+            String sig = Base64.encodeToString(mac.doFinal(toSign.getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP);
+            conn.setRequestProperty("Host", u.getHost() + (u.getPort() > 0 ? (":" + u.getPort()) : ""));
+            conn.setRequestProperty("Date", date);
+            conn.setRequestProperty("Authorization", "OSS " + (ak == null ? "" : ak.trim()) + ":" + sig);
+            conn.setRequestProperty("Connection", "close");
+            return conn;
+        }
+
+        private String ossErrorText(HttpURLConnection conn, int code) {
+            try {
+                byte[] errBytes = readAllBytes(conn.getErrorStream());
+                String msg = new String(errBytes, StandardCharsets.UTF_8).trim();
+                if (msg.length() > 400) msg = msg.substring(0, 400);
+                if (!msg.isEmpty()) return "OSS 返回 " + code + "：" + msg.replace("\n", " ").replace("@@", " ");
+            } catch (Exception ignored) {}
+            return "OSS 返回 " + code;
+        }
+
+        private void emitOssChunk(final String reqId, final String chunk, final boolean last, final String err) {
+            final WebView webView = mWebView;
+            if (webView == null) return;
+            final String id = reqId == null ? "" : reqId;
+            final String text = chunk == null ? "" : chunk;
+            final String error = err == null ? "" : err;
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    WebView w = mWebView;
+                    if (w == null) return;
+                    try {
+                        String js = "(function(){try{if(window.__mOssGetChunk)window.__mOssGetChunk("
+                                + JSONObject.quote(id) + "," + JSONObject.quote(text) + ","
+                                + (last ? "true" : "false") + "," + JSONObject.quote(error) + ");}catch(e){}})()";
+                        w.evaluateJavascript(js, null);
+                    } catch (Exception ignored) {}
+                }
+            });
+        }
+
+        private void emitOssTextChunks(final String reqId, String text) {
+            if (text == null) text = "";
+            final int step = 100000;
+            for (int i = 0; i < text.length(); i += step) {
+                emitOssChunk(reqId, text.substring(i, Math.min(text.length(), i + step)), false, "");
+            }
+        }
+
+        private InputStream openOssBodyStream(HttpURLConnection conn) throws Exception {
+            InputStream in = new BufferedInputStream(conn.getInputStream(), 65536);
+            in.mark(2);
+            int b0 = in.read();
+            int b1 = in.read();
+            if (b0 == 0x1f && b1 == 0x8b) {
+                in.reset();
+                return new GZIPInputStream(in, 65536);
+            }
+            if (b0 >= 0) in.reset();
+            return in;
+        }
+
+        @JavascriptInterface
+        public void ossGetChunkedAsync(final String endpoint, final String bucket, final String key, final String ak, final String sk, final int timeoutMs, final String reqId) {
+            new Thread(new Runnable() {
+                @Override public void run() { streamOssGet(endpoint, bucket, key, ak, sk, timeoutMs, reqId); }
+            }, "yunmao-oss-get-chunked").start();
+        }
+
+        private void streamOssGet(String endpoint, String bucket, String key, String ak, String sk, int timeoutMs, String reqId) {
+            HttpURLConnection conn = null;
+            InputStreamReader reader = null;
+            try {
+                conn = openOssGet(endpoint, bucket, key, ak, sk, timeoutMs);
+                int code = conn.getResponseCode();
+                if (code < 200 || code >= 300) { emitOssChunk(reqId, "", true, ossErrorText(conn, code)); return; }
+                reader = new InputStreamReader(openOssBodyStream(conn), StandardCharsets.UTF_8);
+                char[] buf = new char[32768];
+                StringBuilder sb = new StringBuilder(131072);
+                int n;
+                while ((n = reader.read(buf)) != -1) {
+                    if (n <= 0) continue;
+                    sb.append(buf, 0, n);
+                    if (sb.length() >= 100000) {
+                        emitOssTextChunks(reqId, sb.toString());
+                        sb.setLength(0);
+                    }
+                }
+                if (sb.length() > 0) emitOssChunk(reqId, sb.toString(), false, "");
+                emitOssChunk(reqId, "", true, "");
+            } catch (Throwable e) {
+                Log.w(TAG, "streamOssGet failed: " + key, e);
+                String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                if (e instanceof SocketTimeoutException) msg = "OSS 请求超时";
+                else if (e instanceof UnknownHostException) msg = "无法解析 OSS Endpoint 域名";
+                emitOssChunk(reqId, "", true, msg.replace("\n", " ").replace("@@", " "));
+            } finally {
+                if (reader != null) try { reader.close(); } catch (Exception ignored) {}
+                if (conn != null) try { conn.disconnect(); } catch (Exception ignored) {}
+            }
+        }
+
+        @JavascriptInterface
+        public void ossGetSnapshotFilteredAsync(final String endpoint, final String bucket, final String key, final String ak, final String sk, final int timeoutMs, final String reqId, final String neededJson) {
+            new Thread(new Runnable() {
+                @Override public void run() { streamOssSnapshotFiltered(endpoint, bucket, key, ak, sk, timeoutMs, reqId, neededJson); }
+            }, "yunmao-oss-snapshot").start();
+        }
+
+        private Object readJsonValue(JsonReader r) throws IOException, org.json.JSONException {
+            JsonToken t = r.peek();
+            switch (t) {
+                case BEGIN_OBJECT: {
+                    JSONObject o = new JSONObject();
+                    r.beginObject();
+                    while (r.hasNext()) { String name = r.nextName(); o.put(name, readJsonValue(r)); }
+                    r.endObject();
+                    return o;
+                }
+                case BEGIN_ARRAY: {
+                    JSONArray a = new JSONArray();
+                    r.beginArray();
+                    while (r.hasNext()) a.put(readJsonValue(r));
+                    r.endArray();
+                    return a;
+                }
+                case STRING: return r.nextString();
+                case NUMBER: {
+                    String raw = r.nextString();
+                    try {
+                        if (raw.indexOf('.') < 0 && raw.indexOf('e') < 0 && raw.indexOf('E') < 0) return Long.parseLong(raw);
+                    } catch (Exception ignored) {}
+                    return Double.parseDouble(raw);
+                }
+                case BOOLEAN: return r.nextBoolean();
+                case NULL: r.nextNull(); return JSONObject.NULL;
+                default: r.skipValue(); return JSONObject.NULL;
+            }
+        }
+
+        private void streamOssSnapshotFiltered(String endpoint, String bucket, String key, String ak, String sk, int timeoutMs, String reqId, String neededJson) {
+            HttpURLConnection conn = null;
+            JsonReader jr = null;
+            try {
+                HashSet<String> needed = new HashSet<>();
+                try {
+                    JSONObject nm = new JSONObject(neededJson == null || neededJson.isEmpty() ? "{}" : neededJson);
+                    Iterator<String> it = nm.keys();
+                    while (it.hasNext()) needed.add(it.next());
+                } catch (Throwable ignored) {}
+                conn = openOssGet(endpoint, bucket, key, ak, sk, timeoutMs);
+                int code = conn.getResponseCode();
+                if (code < 200 || code >= 300) { emitOssChunk(reqId, "", true, ossErrorText(conn, code)); return; }
+                jr = new JsonReader(new InputStreamReader(openOssBodyStream(conn), StandardCharsets.UTF_8));
+                boolean wroteArray = false;
+                int emitted = 0;
+                if (jr.peek() == JsonToken.BEGIN_OBJECT) {
+                    jr.beginObject();
+                    while (jr.hasNext()) {
+                        String name = jr.nextName();
+                        if (!"changes".equals(name) || jr.peek() != JsonToken.BEGIN_ARRAY) { jr.skipValue(); continue; }
+                        jr.beginArray();
+                        emitOssChunk(reqId, "[", false, "");
+                        wroteArray = true;
+                        boolean first = true;
+                        while (jr.hasNext()) {
+                            if (jr.peek() != JsonToken.BEGIN_OBJECT) { jr.skipValue(); continue; }
+                            Object val = readJsonValue(jr);
+                            if (!(val instanceof JSONObject)) continue;
+                            JSONObject ch = (JSONObject) val;
+                            String type = ch.optString("type", "");
+                            Object idv = ch.opt("id");
+                            String id = idv == null || idv == JSONObject.NULL ? "" : String.valueOf(idv);
+                            if (type.isEmpty() || id.isEmpty()) continue;
+                            if (!needed.contains(type + ":" + id)) continue;
+                            JSONObject out = new JSONObject();
+                            out.put("type", type);
+                            out.put("id", id);
+                            out.put("data", ch.opt("data") == null ? JSONObject.NULL : ch.opt("data"));
+                            if (!first) emitOssChunk(reqId, ",", false, "");
+                            emitOssTextChunks(reqId, out.toString());
+                            first = false;
+                            emitted++;
+                        }
+                        jr.endArray();
+                        emitOssChunk(reqId, "]", false, "");
+                    }
+                    jr.endObject();
+                }
+                if (!wroteArray) emitOssChunk(reqId, "[]", false, "");
+                emitOssChunk(reqId, "", true, "");
+                Log.i(TAG, "snapshot filtered emitted=" + emitted + " needed=" + needed.size());
+            } catch (Throwable e) {
+                Log.w(TAG, "streamOssSnapshotFiltered failed: " + key, e);
+                String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                if (e instanceof SocketTimeoutException) msg = "OSS 请求超时";
+                else if (e instanceof UnknownHostException) msg = "无法解析 OSS Endpoint 域名";
+                emitOssChunk(reqId, "", true, msg.replace("\n", " ").replace("@@", " "));
+            } finally {
+                if (jr != null) try { jr.close(); } catch (Exception ignored) {}
+                if (conn != null) try { conn.disconnect(); } catch (Exception ignored) {}
+            }
         }
 
         /* ---------- Web 页面包热更新：查询当前页面包、健康确认、下载 zip 并切换 ---------- */

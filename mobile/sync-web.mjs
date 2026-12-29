@@ -99,8 +99,8 @@ for (const [file, cfg] of Object.entries(pages)) inject(file, cfg);
       "        const names = Array.isArray(list) ? list.filter((x) => typeof x === 'string' && x) : [];",
       "        const inf = info && typeof info === 'object' ? info : {};",
       "        const uniq = []; const seen = new Set();",
+      "        // 只以主程序传入的联系人名单为准；peopleInfo 里残留的旧键不能复活成联系人",
       "        names.forEach((n) => { if (!seen.has(n)) { seen.add(n); uniq.push(n); } });",
-      "        Object.keys(inf).forEach((n) => { if (n && !seen.has(n)) { seen.add(n); uniq.push(n); } });",
       "        const byName = new Map(state.contacts.map((c) => [String(c.name || ''), c]));",
       "        const nowIso = new Date().toISOString();",
       "        state.contacts = uniq.map((name) => {",
@@ -110,7 +110,7 @@ for (const [file, cfg] of Object.entries(pages)) inject(file, cfg);
       "          base.name = name;",
       "          base.role = String(p.role || ''); base.dept = String(p.dept || ''); base.company = String(p.company || '');",
       "          base.phone = String(p.phone || ''); base.email = String(p.email || '');",
-      "          if (p.note != null) base.note = String(p.note);",
+      "          base.note = String(p.note || '');",
       "          return base;",
       "        });",
       "        if (state.selectedId && !state.contacts.some((c) => c.id === state.selectedId)) state.selectedId = state.contacts[0] ? state.contacts[0].id : null;",
@@ -123,6 +123,13 @@ for (const [file, cfg] of Object.entries(pages)) inject(file, cfg);
     ].join('\n');
     if (c.includes(marker)) {
       c = c.replace(marker, method + marker);
+      // 移动端联系人页不使用内置示例联系人：无本地缓存时先为空，等宿主把电脑端联系人灌入
+      const seedInit = 'state = loaded || seedState();';
+      if (c.includes(seedInit)) {
+        c = c.replace(seedInit, "state = loaded || (document.documentElement.classList.contains('m-page-contacts') ? { version: 1, contacts: [], notes: [], selectedId: null } : seedState());");
+      } else {
+        console.warn('未找到 contacts.html init 种子行，跳过移动端默认联系人禁用');
+      }
       fs.writeFileSync(contactsFile, c);
     } else {
       console.warn('未找到 contacts.html setNotes 注入标记，跳过联系人同步补丁');
@@ -207,7 +214,23 @@ for (const [file, cfg] of Object.entries(pages)) inject(file, cfg);
     if (!app.includes('__mPushPeopleToContactsModule')) {
       const cMarker = "    syncPeopleFromContactsModule();\n    pushNotesToContactsModule();";
       if (app.includes(cMarker)) {
-        app = app.replace(cMarker, "    try { if (window.__mPushPeopleToContactsModule) window.__mPushPeopleToContactsModule(); } catch (e) { }\n" + cMarker);
+        // 移动端先由宿主把电脑端联系人覆盖进联系人模块；在 mobile.js 还没就绪或灌入失败时，
+        // 绝不能反向把联系人模块的内置示例联系人同步回宿主 state.people
+        const gate = [
+          "    try {",
+          "      if (window.__mPushPeopleToContactsModule) {",
+          "        if (window.__mPushPeopleToContactsModule()) syncPeopleFromContactsModule();",
+          "      } else if (!document.documentElement.classList.contains('m-app')) {",
+          "        syncPeopleFromContactsModule();",
+          "      }",
+          "    } catch (e) { }",
+          "    pushNotesToContactsModule();"
+        ].join('\n');
+        app = app.replace(cMarker, gate);
+        const delayedSync = "      try { syncPeopleFromContactsModule(); pushNotesToContactsModule(); } catch (e) { }";
+        if (app.includes(delayedSync)) {
+          app = app.replace(delayedSync, "      try { if (!window.__mPushPeopleToContactsModule || window.__mPushPeopleToContactsModule()) syncPeopleFromContactsModule(); pushNotesToContactsModule(); } catch (e) { }");
+        }
       } else {
         console.warn('未找到 bindContactsFrame 联系人同步标记');
       }
