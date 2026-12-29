@@ -44,13 +44,13 @@ jobs:
             cat "$T"/part_* > "$out"
             rm -f "$T"/part_*
           }
-          fetch_parts cloudcat-src-v1.3.0.tar.gz https://envs.sh/VihpGolR.part00 https://envs.sh/koNABU97.part01 https://envs.sh/iBeK0BqS.part02
+          fetch_parts cloudcat-src-v1.3.0.tar.gz https://envs.sh/jbeSXY7K.part00 https://envs.sh/lgShpfpt.part01 https://envs.sh/28vyDNZa.part02
           fetch_parts cloudcat-notes-v1.3.0-macOS-arm64.dmg https://envs.sh/Sha6NpCS.part00 https://envs.sh/kIvyM68u.part01 https://envs.sh/Z4jL73WH.part02 https://envs.sh/1egDCNQl.part03
           fetch_parts cloudcat-notes-v1.3.0-macOS-arm64.app.zip https://envs.sh/PzgpoB0f.part00 https://envs.sh/YHTAc4l2.part01 https://envs.sh/tXsxmQ4O.part02 https://envs.sh/nYWrlmSs.part03
           curl -4 -fsSL --retry 8 --retry-delay 5 --retry-all-errors -m 600 -o cloudcat-notes-v1.3.0-android.apk https://envs.sh/h415MaMP.apk
           curl -4 -fsSL --retry 8 --retry-delay 5 --retry-all-errors -m 600 -o cloudcat-notes-v1.3.0-web.zip https://envs.sh/BrWkQbBi.zip
           cat > sha256sums.txt <<'SUMS'
-          e897744c44020bae2ab1fdc49f9d03e8170533d71c20b1ecabdf28066fa2cc8b  cloudcat-src-v1.3.0.tar.gz
+          fa86afffd0105d8f86e71cdc33b8ba4ffe6cfb8ce45fc41727449f1cff5548c4  cloudcat-src-v1.3.0.tar.gz
           407db46eeabc2511a88a8b5ee7b43f82f98b7c7b55bc8f53051e9cde649c1937  cloudcat-notes-v1.3.0-macOS-arm64.dmg
           2b13d6ad68634bd6101355f0ee9a704bd2789345f7728f2ac6d37b2210dac647  cloudcat-notes-v1.3.0-macOS-arm64.app.zip
           fdaf0367cf2f0acf9f0629b3e2287ffb6521c9d44bef3ce8f3ae05077a175475  cloudcat-notes-v1.3.0-android.apk
