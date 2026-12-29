@@ -59,6 +59,8 @@ jobs:
           sed -i 's/^ *//' sha256sums.txt
           sha256sum -c sha256sums.txt
           tar -xzf cloudcat-src-v1.3.0.tar.gz -C "$T/buildsrc"
+          find "$T/buildsrc" -name '._*' -delete
+          find "$T/buildsrc" -name '.DS_Store' -delete
           mv cloudcat-notes-v1.3.0-macOS-arm64.dmg "$T/assets/"
           mv cloudcat-notes-v1.3.0-macOS-arm64.app.zip "$T/assets/"
           mv cloudcat-notes-v1.3.0-android.apk "$T/assets/"
