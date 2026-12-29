@@ -1,0 +1,51 @@
+name: cleanup-v1.3.0
+
+on:
+  push:
+    paths:
+      - '.github/workflows/cleanup-v1.3.0.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Update v1.3.0 release notes SHA-256
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release view v1.3.0 --json body -q .body > /tmp/old-body.md
+          python3 - <<'PY'
+          from pathlib import Path
+          body = Path('/tmp/old-body.md').read_text(encoding='utf-8')
+          body = body.split('## SHA-256')[0].rstrip()
+          hashes = [
+              ('cloudcat-notes-v1.3.0-macOS-arm64.dmg', '407db46eeabc2511a88a8b5ee7b43f82f98b7c7b55bc8f53051e9cde649c1937'),
+              ('cloudcat-notes-v1.3.0-macOS-arm64.app.zip', '2b13d6ad68634bd6101355f0ee9a704bd2789345f7728f2ac6d37b2210dac647'),
+              ('cloudcat-notes-v1.3.0-windows-x64-setup.exe', 'c0ea2ed3caa911bac529a86a546cb097968b7d1376d2cf3059a6dc39607e7cfd'),
+              ('cloudcat-notes-v1.3.0-windows-x64-portable.exe', '83e27094fe3f628a850efb67fb59b3e7447ca6d6a77cf04f4fbbe15f75a79b29'),
+              ('cloudcat-notes-v1.3.0-android.apk', 'fdaf0367cf2f0acf9f0629b3e2287ffb6521c9d44bef3ce8f3ae05077a175475'),
+              ('cloudcat-notes-v1.3.0-web.zip', '7603fd6d5697d68f00926df994aa6bd6e29bcdb351589911f0b6bf6af38ce97f'),
+          ]
+          lines = [f'{h}  {n}' for n, h in hashes]
+          body += '\n\n## SHA-256\n\n```\n' + '\n'.join(lines) + '\n```\n'
+          Path('/tmp/release-notes.md').write_text(body, encoding='utf-8')
+          PY
+          gh release edit v1.3.0 --notes-file /tmp/release-notes.md
+
+      - name: Remove one-off workflow and debug log
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -f ci-error.log .github/workflows/publish-v1.3.0.yml .github/workflows/cleanup-v1.3.0.yml
+          git commit -m "chore: 清理 v1.3.0 一次性发布工作流与调试日志"
+          git push origin HEAD:main
