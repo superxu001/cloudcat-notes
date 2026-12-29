@@ -74,11 +74,19 @@ jobs:
       - name: Build Windows NSIS + portable
         shell: bash
         run: |
-          set -euo pipefail
+          set -uo pipefail
           T="$(cygpath -u "$RUNNER_TEMP")"
+          W="$(cygpath -u "$GITHUB_WORKSPACE")"
           cd "$T/buildsrc/desktop"
-          npm ci --no-audit --no-fund
-          npx tauri build --bundles nsis
+          set +e
+          (npm ci --no-audit --no-fund && npx tauri build --bundles nsis) > "$T/build.log" 2>&1
+          RC=$?
+          set -e
+          tail -80 "$T/build.log" || true
+          if [ "$RC" -ne 0 ]; then
+            tail -300 "$T/build.log" > "$W/ci-error.log"
+            exit "$RC"
+          fi
           SETUP="$(ls src-tauri/target/release/bundle/nsis/*setup.exe | head -1)"
           test -f "$SETUP"
           cp "$SETUP" "$T/assets/cloudcat-notes-v1.3.0-windows-x64-setup.exe"
@@ -86,6 +94,20 @@ jobs:
           test -f "$PORTABLE"
           cp "$PORTABLE" "$T/assets/cloudcat-notes-v1.3.0-windows-x64-portable.exe"
           ls -lh "$T/assets"
+
+      - name: Save build failure log
+        if: failure()
+        shell: bash
+        run: |
+          W="$(cygpath -u "$GITHUB_WORKSPACE")"
+          if [ -f "$W/ci-error.log" ]; then
+            cd "$W"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add ci-error.log
+            git commit -m "ci: build failure log" || true
+            git push origin HEAD:main || true
+          fi
 
       - name: Commit source to main
         shell: bash
