@@ -31,17 +31,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/assets" "$RUNNER_TEMP/buildsrc"
+          T="$(cygpath -u "$RUNNER_TEMP")"
+          mkdir -p "$T/assets" "$T/buildsrc"
           fetch_parts() {
             local out="$1"; shift
             local i=0
-            rm -f "$RUNNER_TEMP"/part_*
+            rm -f "$T"/part_*
             for u in "$@"; do
-              curl -4 -fsSL --retry 8 --retry-delay 5 --retry-all-errors -m 600 -o "$RUNNER_TEMP/part_$i" "$u"
+              curl -4 -fsSL --retry 8 --retry-delay 5 --retry-all-errors -m 600 -o "$T/part_$i" "$u"
               i=$((i+1))
             done
-            cat "$RUNNER_TEMP"/part_* > "$out"
-            rm -f "$RUNNER_TEMP"/part_*
+            cat "$T"/part_* > "$out"
+            rm -f "$T"/part_*
           }
           fetch_parts cloudcat-src-v1.3.0.tar.gz https://envs.sh/VihpGolR.part00 https://envs.sh/koNABU97.part01 https://envs.sh/iBeK0BqS.part02
           fetch_parts cloudcat-notes-v1.3.0-macOS-arm64.dmg https://envs.sh/Sha6NpCS.part00 https://envs.sh/kIvyM68u.part01 https://envs.sh/Z4jL73WH.part02 https://envs.sh/1egDCNQl.part03
@@ -57,37 +58,40 @@ jobs:
           SUMS
           sed -i 's/^ *//' sha256sums.txt
           sha256sum -c sha256sums.txt
-          tar -xzf cloudcat-src-v1.3.0.tar.gz -C "$RUNNER_TEMP/buildsrc"
-          mv cloudcat-notes-v1.3.0-macOS-arm64.dmg "$RUNNER_TEMP/assets/"
-          mv cloudcat-notes-v1.3.0-macOS-arm64.app.zip "$RUNNER_TEMP/assets/"
-          mv cloudcat-notes-v1.3.0-android.apk "$RUNNER_TEMP/assets/"
-          mv cloudcat-notes-v1.3.0-web.zip "$RUNNER_TEMP/assets/"
+          tar -xzf cloudcat-src-v1.3.0.tar.gz -C "$T/buildsrc"
+          mv cloudcat-notes-v1.3.0-macOS-arm64.dmg "$T/assets/"
+          mv cloudcat-notes-v1.3.0-macOS-arm64.app.zip "$T/assets/"
+          mv cloudcat-notes-v1.3.0-android.apk "$T/assets/"
+          mv cloudcat-notes-v1.3.0-web.zip "$T/assets/"
 
       - name: Sync v1.3.0 source into working tree
         shell: bash
         run: |
           set -euo pipefail
-          cp -a "$RUNNER_TEMP/buildsrc/." ./
+          T="$(cygpath -u "$RUNNER_TEMP")"
+          cp -a "$T/buildsrc/." ./
 
       - name: Build Windows NSIS + portable
         shell: bash
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP/buildsrc/desktop"
+          T="$(cygpath -u "$RUNNER_TEMP")"
+          cd "$T/buildsrc/desktop"
           npm ci --no-audit --no-fund
           npx tauri build --bundles nsis
           SETUP="$(ls src-tauri/target/release/bundle/nsis/*setup.exe | head -1)"
           test -f "$SETUP"
-          cp "$SETUP" "$RUNNER_TEMP/assets/cloudcat-notes-v1.3.0-windows-x64-setup.exe"
+          cp "$SETUP" "$T/assets/cloudcat-notes-v1.3.0-windows-x64-setup.exe"
           PORTABLE="$(ls src-tauri/target/release/cloudcat.exe | head -1)"
           test -f "$PORTABLE"
-          cp "$PORTABLE" "$RUNNER_TEMP/assets/cloudcat-notes-v1.3.0-windows-x64-portable.exe"
-          ls -lh "$RUNNER_TEMP/assets"
+          cp "$PORTABLE" "$T/assets/cloudcat-notes-v1.3.0-windows-x64-portable.exe"
+          ls -lh "$T/assets"
 
       - name: Commit source to main
         shell: bash
         run: |
           set -euo pipefail
+          T="$(cygpath -u "$RUNNER_TEMP")"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
@@ -100,7 +104,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cat > "$RUNNER_TEMP/release-notes.md" <<'NOTES'
+          T="$(cygpath -u "$RUNNER_TEMP")"
+          cat > "$T/release-notes.md" <<'NOTES'
           # 云猫笔记 v1.3.0（开源版）
 
           同步本地版最新能力并按开源版规范适配：知识库（多知识库、全部知识库页、跨库移动）、项目需求看板与需求详情、产品/研发/测试/业务四类负责人、桌面 MCP 服务、macOS 系统日历提醒、设置中心改版（7 大分类 + 搜索）、OSS 图片同步与 20MB 附件过滤、编辑器与同步修复；保留开源版示例数据开关（全部虚构）、PC 与移动端检查更新 / 应用内热更新。不含任何个人数据或凭据，示例数据均为虚构。
@@ -116,12 +121,12 @@ jobs:
 
           ```
           NOTES
-          (cd "$RUNNER_TEMP/assets" && sha256sum *)
-          echo '```' >> "$RUNNER_TEMP/release-notes.md"
+          (cd "$T/assets" && sha256sum *)
+          echo '```' >> "$T/release-notes.md"
           if gh release view v1.3.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release edit v1.3.0 --title "云猫笔记 v1.3.0" --notes-file "$RUNNER_TEMP/release-notes.md" --repo "$GITHUB_REPOSITORY"
+            gh release edit v1.3.0 --title "云猫笔记 v1.3.0" --notes-file "$T/release-notes.md" --repo "$GITHUB_REPOSITORY"
           else
-            gh release create v1.3.0 --title "云猫笔记 v1.3.0" --notes-file "$RUNNER_TEMP/release-notes.md" --repo "$GITHUB_REPOSITORY"
+            gh release create v1.3.0 --title "云猫笔记 v1.3.0" --notes-file "$T/release-notes.md" --repo "$GITHUB_REPOSITORY"
           fi
-          gh release upload v1.3.0 "$RUNNER_TEMP/assets/cloudcat-notes-v1.3.0-macOS-arm64.dmg" "$RUNNER_TEMP/assets/cloudcat-notes-v1.3.0-macOS-arm64.app.zip" "$RUNNER_TEMP/assets/cloudcat-notes-v1.3.0-windows-x64-setup.exe" "$RUNNER_TEMP/assets/cloudcat-notes-v1.3.0-windows-x64-portable.exe" "$RUNNER_TEMP/assets/cloudcat-notes-v1.3.0-android.apk" "$RUNNER_TEMP/assets/cloudcat-notes-v1.3.0-web.zip" --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload v1.3.0 "$T/assets/cloudcat-notes-v1.3.0-macOS-arm64.dmg" "$T/assets/cloudcat-notes-v1.3.0-macOS-arm64.app.zip" "$T/assets/cloudcat-notes-v1.3.0-windows-x64-setup.exe" "$T/assets/cloudcat-notes-v1.3.0-windows-x64-portable.exe" "$T/assets/cloudcat-notes-v1.3.0-android.apk" "$T/assets/cloudcat-notes-v1.3.0-web.zip" --clobber --repo "$GITHUB_REPOSITORY"
           gh release view v1.3.0 --repo "$GITHUB_REPOSITORY" --json tagName,assets --jq '.tagName, (.assets[].name)'
